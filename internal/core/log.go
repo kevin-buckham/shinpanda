@@ -135,6 +135,19 @@ func (l *Log) Len() int {
 	return len(l.accepted)
 }
 
+// MaxHLC returns the greatest accepted timestamp, or zero for an empty log.
+func (l *Log) MaxHLC() HLC {
+	var latest HLC
+	found := false
+	for _, event := range l.accepted {
+		if !found || event.HLC.Compare(latest) > 0 {
+			latest = event.HLC
+			found = true
+		}
+	}
+	return latest
+}
+
 func orderedEvents(events map[EventID]Event) []Event {
 	result := make([]Event, 0, len(events))
 	for _, event := range events {

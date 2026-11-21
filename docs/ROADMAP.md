@@ -8,10 +8,11 @@ Everything is built on the event log from Phase 1, so later phases extend earlie
 
 Goal: the domain model and log, with no UI, proven by tests.
 
-- [ ] Event envelope (ID, HLC, wall time, device, operator, type, payload, supersedes, signature) and Ed25519 signing (Event envelope)
-- [ ] Event types as a closed set, checked exhaustively (Core event types)
-- [ ] Hybrid logical clock (Ordering and conflicts)
-- [ ] Append-only log, fold to derived state, merge as set union, idempotent import
+- [x] Event envelope (ID, HLC, wall time, device, operator, type, payload, supersedes, signature) and Ed25519 signing (Event envelope)
+- [x] Event types as a closed set, checked exhaustively (Core event types)
+- [x] Hybrid logical clock (Ordering and conflicts)
+- [x] Append-only log, merge as set union, idempotent import
+- [ ] Fold to derived tournament state (Phase 1b)
 - [ ] Entities with stable IDs; competitor with the international name model and scheme-tagged external IDs (Identity, D14)
 - [ ] Club record linking members across sessions (Club record, D16)
 - [ ] Divisions, stages, match rules, tie policy with per-stage/round overrides (Divisions, D10)
@@ -21,9 +22,10 @@ Goal: the domain model and log, with no UI, proven by tests.
 - [ ] Team matches: point match and kachinuki, any team size, daihyosen, someone fighting twice (Team matches, D15)
 - [ ] Special outcomes: fusen, kiken with cause, hantei, hikiwake, out-of-rules results flagged not rejected (Special outcomes, D8, D9)
 - [ ] Late-arrival placement logic (Late arrivals, D12)
-- [ ] SQLite store (`modernc.org/sqlite`, WAL), atomic writes, automatic backups
+- [x] SQLite store (`modernc.org/sqlite`, WAL), atomic writes, manual `Backup`
 - [ ] Golden-file tests: pool of 5, 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams
-- [ ] Property tests: convergence and determinism (Invariants to test)
+- [x] Property tests: accepted event ordering and log convergence under shuffle, duplication, and partition (Invariants to test)
+- [ ] Property tests: convergence and deterministic replay of derived tournament state (Phase 1d)
 - [ ] Basic tournament simulator (drives tests now, practice mode later)
 
 **Gate:** a recorded 300-competitor tournament replays deterministically from the log.
@@ -69,6 +71,7 @@ Registration (Registration, D18):
 - [ ] Google Forms via downloaded sheet, plus a ready-made form template
 
 Other:
+- [ ] Automatic backup scheduling (Failure modes and recovery)
 - [ ] Paper mode (Paper mode)
 - [ ] Practice mode: sample club tournament, sandbox marking, one-button reset, guided tour, fast-forward (D5)
 - [ ] Newcomer UX: kendo terms with plain-language explanations, in-app glossary

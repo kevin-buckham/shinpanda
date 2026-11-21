@@ -309,3 +309,24 @@ func TestAddQuarantinesDeviceWithMalformedInitialKey(t *testing.T) {
 		t.Fatalf("Trust() = %d, %v; want 1, no errors", released, errs)
 	}
 }
+
+func TestMaxHLCAcceptedBeforeUnixEpoch(t *testing.T) {
+	private, public := logTestKey(1)
+	log := NewLog(KeyRing{"a": public})
+	if got := log.MaxHLC(); got != (HLC{}) {
+		t.Fatalf("empty MaxHLC() = %v; want zero", got)
+	}
+
+	later := logTestEvent(t, "a", private)
+	later.HLC = HLC{Wall: -20, Logical: 9}
+	requireLogAdd(t, log, Sign(later, private), Added)
+
+	earlier := later
+	earlier.ID.Seq++
+	earlier.HLC.Logical--
+	requireLogAdd(t, log, Sign(earlier, private), Added)
+
+	if got := log.MaxHLC(); got != later.HLC {
+		t.Fatalf("MaxHLC() = %v; want %v", got, later.HLC)
+	}
+}

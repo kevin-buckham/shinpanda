@@ -335,7 +335,7 @@ git commit -m "feat(core): version vectors, missing-event sync, convergence prop
   - `func (s *Store) MaxHLC() (core.HLC, error)` (zero HLC if empty)
   - `func (s *Store) Backup(dest string) error` (`VACUUM INTO`; error if `dest` exists)
 
-The store persists whatever the caller hands it: accepted and quarantined events alike. Signature checks and quarantine stay in `core.Log`; on load, the caller re-adds events to a `Log`, which re-classifies them.
+The store persists whatever the caller hands it: accepted and quarantined events alike. Signature checks and quarantine stay in `core.Log`. Use Task 7's `RestoreLog` on load to preserve event IDs from historical quarantine.
 
 Schema (`PRAGMA user_version = 1`):
 
@@ -400,38 +400,40 @@ git commit -m "feat(store): SQLite event store with atomic batches and backups"
 
 ---
 
-### Task 7: Restart test and docs
+### Task 7: Restart replay, test, and docs
 
 **Files:**
+- Create: `internal/store/restore.go`
 - Test: `internal/store/restart_test.go`
-- Modify: `docs/ROADMAP.md`, `docs/STATUS.md`
+- Modify: `internal/core/log.go`, `internal/core/log_test.go`, `docs/ROADMAP.md`, `docs/STATUS.md`
 
 **Interfaces:**
-- Consumes: `store.Open`, `Store.Events`, `Store.LastSeq`, `Store.MaxHLC`, `core.NewAuthor`, `core.NewClock`, `core.NewLog`, `Log.Merge`
+- Consumes: `store.Open`, `Store.Events`, `Store.LastSeq`, `core.NewAuthor`, `core.NewClock`, `core.NewLog`, `Log.Merge`, `Log.Trust`
+- Produces:
+  - `func (s *Store) RestoreLog(keys core.KeyRing) (log *core.Log, diagnostics []error, err error)` (reserves persisted event IDs in quarantine before rechecking them with current enrollment keys; diagnostics are recoverable and a read failure is fatal)
+  - `func (l *Log) MaxHLC() HLC` (greatest accepted timestamp, or zero for an empty log)
 
-- [ ] **Step 1: Write the test**
+- [x] **Step 1: Write the restart tests**
 
-```go
-// Author writes 5 events through a Log into a Store; close everything (simulated crash/power blip).
-// Reopen: rebuild the Log from Store.Events(); rebuild the Author with
-// NewAuthor(dev, key, LastSeq(dev), NewClock(MaxHLC())).
-// Assert: Log.Len()==5; the next event has Seq 6 and an HLC greater than every stored event,
-// even when the physical time passed in is earlier than before the "crash".
-func TestRestartResumesSeqAndClock(t *testing.T)
-```
+Write and persist five events, close the store, then reopen it. Rebuild the log and resume the author using `LastSeq(device)` and `NewClock(log.MaxHLC())`. The durable sequence high-water mark conservatively avoids reusing any persisted ID, including one reserved by quarantine. The clock uses accepted events to ensure a rejected timestamp cannot move it. Verify that the author writes sequence 6 at a strictly greater HLC even when the wall clock goes backwards.
 
-- [ ] **Step 2: Run it**
+Check that a persisted event that failed enrollment verification still reserves its ID after restart, that the rejected event cannot set the restored clock, and that fatal read errors are separate from verification diagnostics.
 
-Run: `go test ./internal/store/ -run Restart -v`
-Expected: PASS (it exercises only existing code; if it fails, fix the defect in the owning task's code)
+- [x] **Step 2: Verify the tests fail before adding the restore APIs**
 
-- [ ] **Step 3: Update docs**
+Run `go test ./internal/store/ -run Restart -v`. Expect compilation to fail on the missing restore APIs.
 
-In `docs/ROADMAP.md` Phase 1, tick: event envelope and signing; HLC; append-only log, merge, idempotent import; SQLite store (backups ticked as "manual `Backup`; automatic scheduling in Phase 2"). In `docs/STATUS.md`, set "Current state" to Phase 1a complete and "Next steps" to writing the Phase 1b plan.
+- [x] **Step 3: Implement and verify restart replay**
 
-- [ ] **Step 4: Commit**
+Replay into an empty key ring, then enroll devices in device ID order. Check the accepted clock watermark, including empty logs and clocks entirely before the Unix epoch.
+
+- [x] **Step 4: Update docs**
+
+Record the delivered log and persistence features. Automatic backup scheduling remains in Phase 2. Tournament-state folding, convergence, and simulator work remain in Phases 1b–1d. The scope of event IDs across logs and enrollments remains open.
+
+- [x] **Step 5: Commit**
 
 ```bash
-git add internal/store/restart_test.go docs/ROADMAP.md docs/STATUS.md
-git commit -m "test(store): restart resumes sequence and clock; update roadmap"
+git add internal/core/log.go internal/core/log_test.go internal/store/restore.go internal/store/restart_test.go docs/ROADMAP.md docs/STATUS.md docs/plans/2026-11-21-phase-1a-event-log.md
+git commit -m "feat(store): restore event log and trusted clock across restart"
 ```
