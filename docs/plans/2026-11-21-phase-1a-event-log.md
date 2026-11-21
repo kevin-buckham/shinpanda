@@ -231,7 +231,7 @@ git commit -m "feat(core): author creates sequenced, signed events"
   - `func (l *Log) Trust(device DeviceID, pub ed25519.PublicKey) (released int, errs []error)` (adds the key, re-checks that device's quarantined events)
   - `func (l *Log) Len() int` (accepted events only)
 
-Rules for `Add`, in order: an ID already accepted or quarantined → `Duplicate` if `SameContent`, else `ErrIDConflict` (original kept). Invalid event ID or supersedes ID → refused before storage. Device not in the key ring → store in quarantine, `Quarantined`. Signature invalid → `ErrBadSignature`, not stored. Otherwise accepted, `Added`. Unknown event types are accepted like any other (forward compatibility). Stored events and enrolled keys own copies of caller-provided data. Trust rechecks quarantined events with the supplied key and keeps failed events in quarantine. An enrolled key can be corrected only until the device has accepted events, preserving replay with the enrolled key.
+Rules for `Add`, in order: an ID already accepted or quarantined → `Duplicate` if `SameContent`, else `ErrIDConflict` (original kept). Invalid event ID or supersedes ID → refused before storage. Device not in the key ring → store in quarantine, `Quarantined`. Signature invalid → `ErrBadSignature`, not stored. Otherwise accepted, `Added`. Unknown event types are accepted like any other (forward compatibility). Stored events and enrolled keys own copies of caller-provided data. Initial key ring entries with invalid device IDs or malformed key lengths are treated as unenrolled. Trust refuses those same entries before mutating the log. Trust rechecks quarantined events with the supplied key and keeps failed events in quarantine. An enrolled key can be corrected only until the device has accepted events, preserving replay with the enrolled key.
 
 - [x] **Step 1: Write the failing tests**
 
@@ -283,7 +283,7 @@ git commit -m "feat(core): event log with idempotent merge, conflicts, quarantin
   - `func (l *Log) VersionVector() VersionVector` (per device, the highest seq N such that seqs 1..N are all accepted; devices with no seq 1 are omitted)
   - `func (l *Log) Missing(remote VersionVector) []Event` (accepted events with `Seq > remote[device]`, in `Ordered` order)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestVersionVectorContiguous(t *testing.T) // device "a" seqs 1,2,4 accepted → VersionVector()["a"] == 2
@@ -293,21 +293,21 @@ func TestMissing(t *testing.T)                 // a:1,2,4 and b:1 → Missing({"
 func TestConvergenceUnderShuffleDuplicationAndPartition(t *testing.T)
 ```
 
-`TestConvergenceUnderShuffleDuplicationAndPartition`: for seeds 1..200 (`rand.New(rand.NewPCG(seed, 0))`), three authors (`dev-a`, `dev-b`, `dev-c`, keys from seeds 1–3) each create 20 events of type `Note` at random physical times that sometimes go backwards; occasionally an author `Observe`s another's last HLC first. Deliver the full set to log X in one shuffled order with ~20% duplicates; to log Y as two partitions merged in a different shuffled order, then synced by `Y.Merge(X.Missing(Y.VersionVector()))`. Assert X and Y: equal `Len()`, `SameContent` pairwise over `Ordered()`, equal `VersionVector()`. Also assert `Ordered()` called twice returns identical sequences (determinism).
+`TestConvergenceUnderShuffleDuplicationAndPartition`: for seeds 1..200 (`rand.New(rand.NewPCG(seed, 0))`), three authors (`dev-a`, `dev-b`, `dev-c`, keys from seeds 1–3) each create 20 events of type `Note` at random physical times that sometimes go backwards; occasionally an author `Observe`s another's last HLC first. Deliver the full set to log X in one shuffled order with ~20% duplicates; to log Y as two partitions merged in a different shuffled order with a sequence gap on each device, then synced by `Y.Merge(X.Missing(Y.VersionVector()))`. Assert X and Y: equal `Len()`, `SameContent` pairwise over `Ordered()`, equal `VersionVector()`. Also assert `Ordered()` called twice returns identical sequences (determinism).
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/core/ -run 'VersionVector|Missing|Convergence' -v`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `internal/core/version.go`**
+- [x] **Step 3: Implement `internal/core/version.go`**
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/core/ -v -count=1`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/core/

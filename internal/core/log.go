@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"unicode/utf8"
 )
 
 // ErrIDConflict indicates that a different event already has the specified ID.
@@ -30,10 +31,13 @@ type Log struct {
 }
 
 // NewLog creates an empty log with the provided enrolled device keys.
+// Entries with invalid device IDs or key lengths are ignored.
 func NewLog(keys KeyRing) *Log {
 	trusted := make(KeyRing, len(keys))
 	for device, key := range keys {
-		trusted[device] = slices.Clone(key)
+		if validateEnrollment(device, key) == nil {
+			trusted[device] = slices.Clone(key)
+		}
 	}
 	return &Log{
 		keys:        trusted,
@@ -100,6 +104,9 @@ func (l *Log) Quarantined() []Event {
 // Trust enrolls a device and releases its quarantined events that verify.
 // Once events have been accepted, the device must retain the same key.
 func (l *Log) Trust(device DeviceID, pub ed25519.PublicKey) (released int, errs []error) {
+	if err := validateEnrollment(device, pub); err != nil {
+		return 0, []error{fmt.Errorf("trust %q: %w", device, err)}
+	}
 	if existing, trusted := l.keys[device]; trusted && !bytes.Equal(existing, pub) {
 		for id := range l.accepted {
 			if id.Device == device {
@@ -153,4 +160,14 @@ func cloneEvent(event Event) Event {
 		event.Supersedes = &supersedes
 	}
 	return event
+}
+
+func validateEnrollment(device DeviceID, pub ed25519.PublicKey) error {
+	if device == "" || !utf8.ValidString(string(device)) {
+		return errors.New("invalid device ID")
+	}
+	if len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("invalid Ed25519 public key length %d", len(pub))
+	}
+	return nil
 }

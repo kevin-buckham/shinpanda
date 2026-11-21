@@ -279,3 +279,33 @@ func TestAddRejectsInvalidIdentityBeforeQuarantine(t *testing.T) {
 		})
 	}
 }
+
+func TestTrustRejectsMalformedEnrollment(t *testing.T) {
+	private, public := logTestKey(1)
+	for _, tc := range []struct {
+		name   string
+		device DeviceID
+		key    ed25519.PublicKey
+	}{
+		{"empty device", "", public},
+		{"invalid UTF-8 device", DeviceID("\xff"), public},
+		{"short key", "a", public[:1]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			log := NewLog(nil)
+			if released, errs := log.Trust(tc.device, tc.key); released != 0 || len(errs) != 1 {
+				t.Fatalf("Trust() = %d, %v; want 0, one error", released, errs)
+			}
+			requireLogAdd(t, log, logTestEvent(t, "a", private), Quarantined)
+		})
+	}
+}
+
+func TestAddQuarantinesDeviceWithMalformedInitialKey(t *testing.T) {
+	private, public := logTestKey(1)
+	log := NewLog(KeyRing{"a": public[:1]})
+	requireLogAdd(t, log, logTestEvent(t, "a", private), Quarantined)
+	if released, errs := log.Trust("a", public); released != 1 || len(errs) != 0 {
+		t.Fatalf("Trust() = %d, %v; want 1, no errors", released, errs)
+	}
+}
