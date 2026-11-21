@@ -358,12 +358,12 @@ CREATE INDEX IF NOT EXISTS events_order ON events (hlc_wall, hlc_logical, device
 
 Open with driver `"sqlite"` and DSN `file:<path>?_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_pragma=busy_timeout(5000)`.
 
-- [ ] **Step 1: Add the dependency**
+- [x] **Step 1: Add the dependency**
 
 Run: `go get modernc.org/sqlite@latest`
 Expected: `go.mod` lists `modernc.org/sqlite`; `CGO_ENABLED=0 GOOS=windows go build ./...` succeeds.
 
-- [ ] **Step 2: Write the failing tests** (each uses `filepath.Join(t.TempDir(), "log.db")`)
+- [x] **Step 2: Write the failing tests** (each uses `filepath.Join(t.TempDir(), "log.db")`)
 
 ```go
 func TestOpenUsesWAL(t *testing.T)            // PRAGMA journal_mode → "wal"; PRAGMA user_version → 1
@@ -377,21 +377,21 @@ func TestLastSeqAndMaxHLC(t *testing.T)       // events a/1..3, b/1 → LastSeq(
 func TestBackup(t *testing.T)                 // Backup(dest) → Open(dest).Events() equals source; Backup to existing dest → error
 ```
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `go test ./internal/store/ -v`
 Expected: FAIL
 
-- [ ] **Step 4: Implement `internal/store/schema.go` and `internal/store/store.go`**
+- [x] **Step 4: Implement `internal/store/schema.go` and `internal/store/store.go`**
 
 `Append` and `AppendBatch` share one helper that, inside a transaction, tries `INSERT ... ON CONFLICT(device, seq) DO NOTHING`; when no row was inserted, it reads the existing row and compares with `SameContent` to return either "duplicate" or `core.ErrIDConflict`. Store `supersedes` as `EventID.String()`, parse back with `core.ParseEventID`. Store `seq` as `int64`.
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `go test ./... && go vet ./... && gofmt -l . && CGO_ENABLED=0 GOOS=windows go build ./... && CGO_ENABLED=0 GOOS=linux go build ./...`
 Expected: tests PASS, nothing printed by `gofmt -l`, both builds succeed
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/store/
