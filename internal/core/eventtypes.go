@@ -1,0 +1,57 @@
+package core
+
+// EventType identifies the kind of change recorded in an event.
+type EventType string
+
+const (
+	TournamentCreated    EventType = "TournamentCreated"
+	DivisionDefined      EventType = "DivisionDefined"
+	CompetitorRegistered EventType = "CompetitorRegistered"
+	TeamDefined          EventType = "TeamDefined"
+	CourtDefined         EventType = "CourtDefined"
+	DeviceEnrolled       EventType = "DeviceEnrolled"
+
+	PoolsDrawn       EventType = "PoolsDrawn"
+	BracketGenerated EventType = "BracketGenerated"
+	SeedingOverride  EventType = "SeedingOverride"
+	FeedRuleDefined  EventType = "FeedRuleDefined"
+
+	OwnershipTransferRequested EventType = "OwnershipTransferRequested"
+	OwnershipTransferAcked     EventType = "OwnershipTransferAcked"
+	OwnershipForced            EventType = "OwnershipForced"
+
+	MatchCalled   EventType = "MatchCalled"
+	MatchStarted  EventType = "MatchStarted"
+	PointAwarded  EventType = "PointAwarded"
+	HansokuGiven  EventType = "HansokuGiven"
+	EnchoStarted  EventType = "EnchoStarted"
+	HanteiDecided EventType = "HanteiDecided"
+	MatchEnded    EventType = "MatchEnded"
+	Fusen         EventType = "Fusen"
+	Kiken         EventType = "Kiken"
+
+	CompetitorEdited     EventType = "CompetitorEdited"
+	CompetitorWithdrawn  EventType = "CompetitorWithdrawn"
+	Substitution         EventType = "Substitution"
+	ParticipantCorrected EventType = "ParticipantCorrected"
+	ResultVoided         EventType = "ResultVoided"
+
+	CheckIn      EventType = "CheckIn"
+	NoShowCalled EventType = "NoShowCalled"
+	Note         EventType = "Note"
+)
+
+// Known reports whether this version recognizes the event type.
+func (t EventType) Known() bool {
+	switch t {
+	case TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled,
+		PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined,
+		OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced,
+		MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken,
+		CompetitorEdited, CompetitorWithdrawn, Substitution, ParticipantCorrected, ResultVoided,
+		CheckIn, NoShowCalled, Note:
+		return true
+	default:
+		return false
+	}
+}

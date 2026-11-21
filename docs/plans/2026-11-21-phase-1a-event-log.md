@@ -128,7 +128,7 @@ git commit -m "feat(core): hybrid logical clock"
   - `type KeyRing map[DeviceID]ed25519.PublicKey`
   - `func Sign(e Event, key ed25519.PrivateKey) Event`; `func Verify(e Event, pub ed25519.PublicKey) error` (returns `ErrBadSignature`)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestEventIDStringRoundTrip(t *testing.T) // EventID{"dev-a", 42} → "dev-a/42" → same ID; device containing "/" ("a/b",3) round-trips
@@ -142,21 +142,21 @@ func TestVerifyRejectsTamperedPayload(t *testing.T) // signed event, then Payloa
 func TestVerifyRejectsWrongKey(t *testing.T)        // verify with seed-2 public key → ErrBadSignature
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/core/ -run 'EventID|Known|SigningBytes|Sign|Verify' -v`
 Expected: FAIL (undefined identifiers)
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `SigningBytes` = the prefix `"shinpanda-event-v1\n"` followed by `json.Marshal` of an unexported struct with fields in this order: `Device, Seq, Wall, Logical, WallTime, Operator, Type, Payload (json.RawMessage), Supersedes (*string, the EventID's String())`. Struct-field order makes the encoding deterministic; `json.Marshal` compacts `RawMessage`, so whitespace differences in a payload do not change the bytes. A nil and an empty payload must encode identically (normalize empty to `null`).
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/core/
