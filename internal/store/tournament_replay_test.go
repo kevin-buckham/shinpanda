@@ -34,7 +34,7 @@ func TestTournamentReplayAcrossPartitionsAndRestart(t *testing.T) {
 	var history []core.Event
 	record := func(a *core.Author, typ core.EventType, body any, previous *core.EventID) core.EventID {
 		t.Helper()
-		e, err := a.New(typ, body, "", previous, int64(len(history)+1))
+		e, err := a.New(typ, body, "AB", previous, int64(len(history)+1))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -3,10 +3,12 @@ package core
 import (
 	"fmt"
 	"math"
+	"slices"
+	"strings"
 )
 
 func isResultEvent(t EventType) bool {
-	return t == MatchEnded || t == HanteiDecided || t == Fusen || t == Kiken || t == ResultVoided
+	return t == MatchEnded || t == HanteiDecided || t == Fusen || t == Kiken || t == ResultVoided || t == ResultCorrected
 }
 
 func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
@@ -16,56 +18,103 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	}
 	m, ok := s.Matches[ref.MatchID]
 	if !ok {
-		return fmt.Errorf("unknown match %q", ref.MatchID)
+		m, err = s.scheduledBout(ref.MatchID, e)
+		if err != nil {
+			return err
+		}
 	}
-	correction := e.Supersedes != nil && m.Result != nil && *e.Supersedes == m.ResultEvent
-	if s.Courts[m.CourtID].DeviceID != e.ID.Device && (e.ID.Device != main || !correction) {
+	resultEdit := e.Supersedes != nil && m.Result != nil && *e.Supersedes == m.ResultEvent
+	liveEdit := e.Type == ScorecardCorrected && m.Result == nil
+	mainEdit := e.ID.Device == main && (resultEdit || liveEdit && m.ScorecardEvent.Valid())
+	if s.Courts[m.CourtID].DeviceID != e.ID.Device && !mainEdit {
 		return fmt.Errorf("result or action from a non-owning device for match %s", m.ID)
 	}
-	if e.Supersedes != nil && !correction {
+	if liveEdit {
+		var previous EventID
+		if e.Supersedes != nil {
+			previous = *e.Supersedes
+		}
+		if previous != m.ScorecardEvent {
+			return fmt.Errorf("edit must reference the latest live card")
+		}
+	} else if e.Supersedes != nil && (!resultEdit || !isResultEvent(e.Type)) {
 		return fmt.Errorf("correction must reference the active result for this match")
 	}
-	if m.Result != nil && !correction {
+	if m.Result != nil && !resultEdit {
 		return fmt.Errorf("match has a confirmed result; correction must supersede it")
 	}
-	if m.Rules == nil && e.Type != MatchCalled {
-		stage := s.Stages[m.StageID]
-		rules := ResolveRules(s.Divisions[stage.DivisionID].Rules, stage.Rules, stage.RoundRules[m.Round])
+	if e.Type == ResultCorrected && !resultEdit {
+		return fmt.Errorf("correction requires a confirmed result")
+	}
+	ctx, err := decode[boutContext](e)
+	if err != nil {
+		return err
+	}
+	if (e.Type == ResultCorrected || e.Type == ScorecardCorrected || ctx.Rules != nil && resultEdit) && strings.TrimSpace(e.Operator) == "" {
+		return fmt.Errorf("correction requires operator initials")
+	}
+	var before ScoreRevision
+	if resultEdit || liveEdit {
+		before = m.revision()
+	}
+	if ctx.Rules != nil {
+		if err := ctx.Rules.validateSnapshot(); err != nil {
+			return err
+		}
+		if ctx.RedID != m.RedID || ctx.WhiteID != m.WhiteID {
+			return fmt.Errorf("recorded participants differ from the actual bout")
+		}
+		if m.RulesRecorded && *ctx.Rules != *m.Rules {
+			return fmt.Errorf("rules differ from the court's recorded bout rules")
+		}
+		m.Rules = ctx.Rules
+		m.RulesRecorded = true
+	} else if m.Rules == nil && e.Type != MatchCalled {
+		rules := s.effectiveBoutRules(m)
 		m.Rules = &rules
 	}
 	// Only match actions reach this helper.
 	//exhaustive:ignore
 	switch e.Type {
 	case MatchCalled:
+		if scheduled, ok := s.Schedule[m.ID]; ok {
+			scheduled.Called = true
+			s.Schedule[m.ID] = scheduled
+			if _, exists := s.Matches[m.ID]; !exists {
+				return nil
+			}
+		}
 		m.Called = true
 	case MatchStarted:
 		m.Started = true
-	case EnchoStarted:
-		if err := incrementScore(&m.Score.Encho); err != nil {
+	case ScorecardCorrected:
+		p, err := decode[ScorecardEdit](e)
+		if err != nil {
 			return err
 		}
-	case PointAwarded, HansokuGiven:
+		if p.Marks == nil {
+			return fmt.Errorf("live edit requires a complete scorecard")
+		}
+		score, err := tallyCard(m, *p.Marks)
+		if err != nil {
+			return err
+		}
+		m.Scorecard = slices.Clone(*p.Marks)
+		m.Score = score
+	case PointAwarded, HansokuGiven, EnchoStarted:
 		p, err := decode[ScoreAction](e)
 		if err != nil {
 			return err
 		}
-		if p.CompetitorID != m.RedID && p.CompetitorID != m.WhiteID {
-			return fmt.Errorf("scorer is not in the match")
-		}
-		score := &m.Score.RedIppon
-		if e.Type == PointAwarded && p.CompetitorID == m.WhiteID {
-			score = &m.Score.WhiteIppon
-		}
-		if e.Type == HansokuGiven {
-			score = &m.Score.RedHansoku
-			if p.CompetitorID == m.WhiteID {
-				score = &m.Score.WhiteHansoku
-			}
-		}
-		if err := incrementScore(score); err != nil {
+		mark := ScoreMark{Kind: e.Type, CompetitorID: p.CompetitorID, Target: p.Target}
+		if err := m.Score.addMark(m, mark); err != nil {
 			return err
 		}
-	case MatchEnded, HanteiDecided, Fusen, Kiken:
+		if err := m.Score.Validate(); err != nil {
+			return err
+		}
+		m.Scorecard = append(m.Scorecard, mark)
+	case MatchEnded, HanteiDecided, Fusen, Kiken, ResultCorrected:
 		p, err := decode[ResultPayload](e)
 		if err != nil {
 			return err
@@ -74,7 +123,25 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			return fmt.Errorf("decision kind does not match %s", e.Type)
 		}
 		m.Score = m.LiveScore
-		if p.Score != nil {
+		m.OfficialScorecard = slices.Clone(m.Scorecard)
+		if e.Type == ResultCorrected && p.Scorecard == nil && p.Score == nil {
+			m.Score = before.Score
+			m.OfficialScorecard = before.Marks
+		}
+		if p.Scorecard != nil {
+			score, err := tallyCard(m, *p.Scorecard)
+			if err != nil {
+				return err
+			}
+			if p.Score != nil && *p.Score != score {
+				return fmt.Errorf("score and scorecard disagree")
+			}
+			m.Score = score
+			m.OfficialScorecard = slices.Clone(*p.Scorecard)
+		} else if p.Score != nil {
+			if *p.Score != m.LiveScore || e.Type == ResultCorrected {
+				m.OfficialScorecard = nil
+			}
 			m.Score = *p.Score
 		}
 		if err := p.Outcome.ValidateScore(m.RedID, m.WhiteID, m.Score, *m.Rules); err != nil {
@@ -88,20 +155,28 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			s.Diagnostics = append(s.Diagnostics, Diagnostic{e.ID, flag})
 		}
 	case ResultVoided:
-		if !correction {
+		if !resultEdit {
 			return fmt.Errorf("void must supersede the active result")
 		}
 		m.Score = m.LiveScore
+		m.OfficialScorecard = nil
 		m.Result = nil
 		m.Outcome = nil
 		m.ResultEvent = EventID{}
 	default:
 		return fmt.Errorf("unsupported match event %s", e.Type)
 	}
-	if e.Type == PointAwarded || e.Type == HansokuGiven || e.Type == EnchoStarted {
+	if e.Type == ScorecardCorrected || e.Type == PointAwarded || e.Type == HansokuGiven || e.Type == EnchoStarted {
+		m.ScorecardEvent = e.ID
 		m.LiveScore = m.Score
 	}
+	if resultEdit || liveEdit {
+		m.Corrections = append(m.Corrections, ScoreCorrection{Source: ctx.Source, Note: ctx.Note, Event: e.ID, Initials: strings.TrimSpace(e.Operator), Attribution: e.Attribution.clone(), Before: before, After: m.revision()})
+	}
 	s.Matches[m.ID] = m
+	if !ok || isResultEvent(e.Type) {
+		s.refreshSchedule(e.ID)
+	}
 	return nil
 }
 
