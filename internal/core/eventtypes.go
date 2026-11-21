@@ -3,6 +3,7 @@ package core
 // EventType identifies the kind of change recorded in an event.
 type EventType string
 
+// These event types are defined by the current event model.
 const (
 	TournamentCreated    EventType = "TournamentCreated"
 	DivisionDefined      EventType = "DivisionDefined"

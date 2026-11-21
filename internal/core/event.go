@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -22,6 +23,13 @@ func (id EventID) String() string {
 	return string(id.Device) + "/" + strconv.FormatUint(id.Seq, 10)
 }
 
+// Valid reports whether the ID names a device and has a sequence that fits
+// in the event store's signed 64-bit INTEGER column.
+func (id EventID) Valid() bool {
+	return id.Device != "" && utf8.ValidString(string(id.Device)) &&
+		id.Seq > 0 && id.Seq <= math.MaxInt64
+}
+
 // ParseEventID parses an event ID in device/sequence form.
 func ParseEventID(s string) (EventID, error) {
 	i := strings.LastIndexByte(s, '/')
@@ -32,10 +40,11 @@ func ParseEventID(s string) (EventID, error) {
 	if err != nil {
 		return EventID{}, fmt.Errorf("invalid event ID %q: %w", s, err)
 	}
-	if seq == 0 {
-		return EventID{}, fmt.Errorf("invalid event ID %q: sequence must be positive", s)
+	id := EventID{Device: DeviceID(s[:i]), Seq: seq}
+	if !id.Valid() {
+		return EventID{}, fmt.Errorf("invalid event ID %q: invalid device or sequence", s)
 	}
-	return EventID{Device: DeviceID(s[:i]), Seq: seq}, nil
+	return id, nil
 }
 
 // Event records a single signed change in the log.
@@ -65,13 +74,13 @@ type signingEnvelope struct {
 // SigningBytes returns the canonical, versioned encoding of the unsigned event.
 // It returns nil if the event cannot be encoded.
 func (e Event) SigningBytes() []byte {
-	if !utf8.ValidString(string(e.ID.Device)) || !utf8.ValidString(e.Operator) ||
+	if !e.ID.Valid() || !utf8.ValidString(e.Operator) ||
 		!utf8.ValidString(string(e.Type)) || !utf8.Valid(e.Payload) {
 		return nil
 	}
 	var supersedes *string
 	if e.Supersedes != nil {
-		if !utf8.ValidString(string(e.Supersedes.Device)) {
+		if !e.Supersedes.Valid() {
 			return nil
 		}
 		id := e.Supersedes.String()

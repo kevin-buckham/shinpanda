@@ -119,7 +119,7 @@ git commit -m "feat(core): hybrid logical clock"
 - Consumes: `HLC` (Task 1)
 - Produces:
   - `type DeviceID string`
-  - `type EventID struct { Device DeviceID; Seq uint64 }`; `func (id EventID) String() string` → `"<device>/<seq>"`; `func ParseEventID(s string) (EventID, error)` (splits on the last `/`; error on empty device or non-numeric/zero seq)
+  - `type EventID struct { Device DeviceID; Seq uint64 }`; `func (id EventID) String() string` → `"<device>/<seq>"`; `func ParseEventID(s string) (EventID, error)` (splits on the last `/`; error on an empty or invalid UTF-8 device or a sequence outside 1..MaxInt64)
   - `type EventType string`; one constant per type in DESIGN.md "Core event types" (e.g. `TournamentCreated EventType = "TournamentCreated"`, ..., `Note EventType = "Note"`), named exactly as listed there; `func (t EventType) Known() bool`
   - `type Event struct { ID EventID; HLC HLC; WallTime int64; Operator string; Type EventType; Payload json.RawMessage; Supersedes *EventID; Sig []byte }`
   - `func (e Event) SigningBytes() []byte`
@@ -178,7 +178,7 @@ git commit -m "feat(core): event envelope, event types, Ed25519 signing"
   - `func NewAuthor(device DeviceID, key ed25519.PrivateKey, lastSeq uint64, clock *Clock) *Author` (`lastSeq` and `clock` restore state after restart; Task 6 supplies them from the store)
   - `func (a *Author) New(t EventType, payload any, operator string, supersedes *EventID, physical int64) (Event, error)`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestAuthorAssignsSequentialSeqs(t *testing.T)   // three New calls → Seq 1, 2, 3; ID.Device == author's device
@@ -189,21 +189,21 @@ func TestAuthorRejectsUnknownType(t *testing.T)      // EventType("Nope") → er
 func TestAuthorMarshalsPayload(t *testing.T)         // payload map[string]int{"b":2,"a":1} → Payload == `{"a":1,"b":2}`
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/core/ -run Author -v`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `internal/core/author.go`**
+- [x] **Step 3: Implement `internal/core/author.go`**
 
 Validate the type and marshal the payload before consuming a sequence number, so a failed call leaves no gap.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/core/

@@ -12,6 +12,7 @@ func TestEventIDStringRoundTrip(t *testing.T) {
 	}{
 		{EventID{"dev-a", 42}, "dev-a/42"},
 		{EventID{"a/b", 3}, "a/b/3"},
+		{EventID{"dev-a", 1<<63 - 1}, "dev-a/9223372036854775807"},
 	}
 	for _, tt := range tests {
 		if got := tt.id.String(); got != tt.want {
@@ -24,7 +25,7 @@ func TestEventIDStringRoundTrip(t *testing.T) {
 }
 
 func TestParseEventIDRejects(t *testing.T) {
-	for _, input := range []string{"", "dev", "/5", "dev/0", "dev/x", "dev/", "dev/+1", "dev/18446744073709551616"} {
+	for _, input := range []string{"", "dev", "/5", "dev/0", "dev/x", "dev/", "dev/+1", "dev/9223372036854775808", "dev/18446744073709551616"} {
 		if _, err := ParseEventID(input); err == nil {
 			t.Errorf("ParseEventID(%q) succeeded", input)
 		}
