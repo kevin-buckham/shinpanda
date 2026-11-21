@@ -530,7 +530,7 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 
 ### Repository layout
 
-One Go module (`shinpanda`); packages are added when their phase starts.
+One Go module (`github.com/kevin-buckham/shinpanda`); packages are added when their phase starts.
 
 - `cmd/shinpanda`: the executable: starts the server, opens the browser, status page
 - `internal/core`: entities, events, feed rules, standings, bracket derivation

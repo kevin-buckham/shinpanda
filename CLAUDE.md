@@ -37,7 +37,7 @@ Phase 1 (core log and model) leading to Phase 2: a single-laptop club session (U
 
 ## Code layout and rules
 
-- Go module `shinpanda`, single binary.
+- Go module `github.com/kevin-buckham/shinpanda`, single binary.
 - `internal/core`: entities, events, derivations. Pure functions: no I/O, no `time.Now()`, no unseeded randomness, no goroutines.
 - `internal/store`: SQLite (WAL) persistence and backups via `modernc.org/sqlite` (pure Go, no cgo). No domain logic.
 - Later packages (`internal/server`, `internal/sync`, `internal/pack`), `cmd/shinpanda`, and `web/` are added when their phase starts, not before.

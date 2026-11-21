@@ -14,7 +14,7 @@ Phase 1 is split into four plans: **1a event log (this plan)**, 1b tournament mo
 
 ## Global Constraints
 
-- Go module `shinpanda`; builds must succeed with `CGO_ENABLED=0` for `GOOS=windows`, `linux`, `darwin`.
+- Go module `github.com/kevin-buckham/shinpanda`; builds must succeed with `CGO_ENABLED=0` for `GOOS=windows`, `linux`, `darwin`.
 - `internal/core`: no I/O, no `time.Now()`, no unseeded randomness, no goroutines.
 - No `panic` outside `main` and tests; wrap errors with `fmt.Errorf("...: %w", err)`; sentinel errors compared with `errors.Is`.
 - Total order = (HLC, device ID, seq). Wall time is never used for ordering.
