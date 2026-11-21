@@ -17,7 +17,10 @@ Last updated: 2026-11-21.
 
 - Design complete enough to start Phases 1 and 2. All original open questions are resolved except those listed below.
 - Repository scaffolded: Go module `github.com/kevin-buckham/shinpanda`, empty `internal/core` and `internal/store` packages with placeholder tests, lint config, Apache-2.0 licence. No domain code yet.
-- Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`).
+- Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
+- Phase 1a plan written and approved; implementation not started.
+- Logo drafts (AI-generated) are in `docs/branding/logo-ideas/`, deliberately not committed; only the chosen logo will be committed, as a clean SVG/PNG.
+- Repository description and topics on GitHub not yet set (candidate: "Offline-first kendo tournament software: run a club practice day or a multi-court taikai, from one laptop to every shiaijo. 🐼").
 
 ## Environment
 
@@ -29,15 +32,12 @@ Last updated: 2026-11-21.
 
 ## Next steps
 
-1. **Write the Phase 1 implementation plan** (`docs/plans/`) from the Phase 1 checklist in `docs/ROADMAP.md`, covering:
-   - Event envelope, event types as a closed set, signing (Ed25519).
-   - Hybrid logical clock.
-   - Append-only log and fold to derived state; merge as set union.
-   - Entities and IDs: competitor (international name model), club record and members, division, stage, match, team.
-   - Derived views: round robin standings with configurable tiebreaks, single elimination with byes, point-match team results, kachinuki.
-   - SQLite store (`modernc.org/sqlite`, WAL), atomic writes, backups.
-   - Golden-file tests: pool of 5, 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams; property tests for convergence and determinism.
-2. **Phase 1 gate:** a recorded 300-competitor tournament replays deterministically from the log.
+Phase 1 is split into four plans: **1a event log**, 1b tournament model, 1c brackets and teams, 1d simulator and the Phase 1 gate.
+
+1. **Execute the Phase 1a plan:** `docs/plans/2026-11-21-phase-1a-event-log.md` (reviewed and approved by the maintainer; not started). Seven tasks, test-first, one commit per task. Work through them in order: each task's Interfaces block names the exact types and signatures later tasks rely on. Task 6 needs network access once for `go get modernc.org/sqlite@latest`. Every later phase builds on this log, so prefer an independent review of each task before starting the next.
+2. **Write and execute plan 1b:** tournament model, from the Phase 1 checklist in `docs/ROADMAP.md`: entities and IDs (competitor with the international name model, club record and members, division, stage, match, team), event payload schemas and folding the log to tournament state with exhaustive switches over event types, divisions and tie policy, round robin standings with configurable tiebreaks, special outcomes.
+3. **Write and execute plan 1c:** single elimination with byes, feed rules, reproducible draws, team matches (point match and kachinuki, any size, daihyosen, someone fighting twice), late-arrival placement. Golden-file tests: pool of 5, 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams.
+4. **Write and execute plan 1d:** tournament simulator and the **Phase 1 gate:** a recorded 300-competitor tournament replays deterministically from the log.
 3. **Then Phase 2:** the single-laptop club session (see DESIGN.md, MVP scope and phases), including results export to Excel, CSV, and PDF (D27). Decide the UI framework (Svelte or React) at the start of Phase 2.
 
 ## Still open

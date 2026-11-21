@@ -10,6 +10,8 @@ Offline-first kendo tournament system.
 4. `docs/DESIGN.md`: the full design; read the relevant section before changing behaviour.
 5. `docs/DECISIONS.md`: why decisions were made and what was rejected; don't reopen one without new information.
 
+`AGENTS.md` points other coding agents (e.g. Codex) here; keep this file the single source of agent instructions.
+
 When a decision changes, update `DESIGN.md` and add or amend the entry in `DECISIONS.md`. Tick features in `ROADMAP.md` as they ship. Update `STATUS.md` at the end of each work session.
 
 ## Current focus
