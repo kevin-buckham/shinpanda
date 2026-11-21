@@ -1,0 +1,285 @@
+package core
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// EntityID uses the lowercase hyphenated UUID representation so a map has one key per identity.
+type EntityID string
+
+// Valid reports whether id is a nonzero canonical UUID.
+func (id EntityID) Valid() bool {
+	if len(id) != 36 || id == "00000000-0000-0000-0000-000000000000" {
+		return false
+	}
+	for i, c := range id {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if !strings.ContainsRune("0123456789abcdef", c) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Name preserves the spelling and order chosen by the competitor.
+type Name struct {
+	Full      string `json:"full"`
+	Nafuda    string `json:"nafuda"`
+	Family    string `json:"family,omitempty"`
+	Given     string `json:"given,omitempty"`
+	Romanized string `json:"romanized,omitempty"`
+	Reading   string `json:"reading,omitempty"`
+	SortKey   string `json:"sort_key,omitempty"`
+}
+
+func (n Name) valid() bool {
+	return strings.TrimSpace(n.Full) != "" && strings.TrimSpace(n.Nafuda) != ""
+}
+
+// ExternalID identifies a competitor within a named external system.
+type ExternalID struct {
+	Scheme string `json:"scheme"`
+	Value  string `json:"value"`
+}
+
+// Club is the persistent organization referenced by its session tournaments.
+type Club struct {
+	ID   EntityID `json:"id"`
+	Name string   `json:"name"`
+}
+
+// ClubMember records a member’s current name and quick level.
+type ClubMember struct {
+	ID    EntityID `json:"id"`
+	Name  Name     `json:"name"`
+	Level string   `json:"level,omitempty"`
+}
+
+// ClubSession links a separate tournament log by its tournament UUID.
+type ClubSession struct {
+	TournamentID EntityID `json:"tournament_id"`
+}
+
+// Diagnostic identifies the event responsible for a projection warning.
+type Diagnostic struct {
+	EventID EventID
+	Message string
+}
+
+// ClubState contains the club record reconstructed from one verified log.
+type ClubState struct {
+	Club        Club
+	Members     map[EntityID]ClubMember
+	Sessions    map[EntityID]ClubSession
+	Diagnostics []Diagnostic
+}
+
+// Tournament identifies a tournament or practice session and its optional club.
+type Tournament struct {
+	ID     EntityID `json:"id"`
+	Name   string   `json:"name"`
+	ClubID EntityID `json:"club_id,omitempty"`
+}
+
+// Dojo identifies a competitor’s dojo within the tournament.
+type Dojo struct {
+	ID   EntityID `json:"id"`
+	Name string   `json:"name"`
+}
+
+// Court binds a physical court to its authorized signing device.
+type Court struct {
+	ID       EntityID `json:"id"`
+	Name     string   `json:"name"`
+	DeviceID DeviceID `json:"device_id"`
+}
+
+// Competitor is one tournament registration, optionally linked to a club member.
+type Competitor struct {
+	ID           EntityID     `json:"id"`
+	Name         Name         `json:"name"`
+	DojoID       EntityID     `json:"dojo_id,omitempty"`
+	ClubMemberID EntityID     `json:"club_member_id,omitempty"`
+	ExternalIDs  []ExternalID `json:"external_ids,omitempty"`
+	Rank         string       `json:"rank,omitempty"`
+	Withdrawn    bool         `json:"-"`
+	CheckedIn    bool         `json:"-"`
+}
+
+// Division groups competitors by eligibility and supplies match and pool rules.
+type Division struct {
+	ID        EntityID     `json:"id"`
+	Name      string       `json:"name"`
+	CourtID   EntityID     `json:"court_id,omitempty"`
+	RankBand  string       `json:"rank_band,omitempty"`
+	AgeBand   string       `json:"age_band,omitempty"`
+	Gender    string       `json:"gender,omitempty"`
+	Team      bool         `json:"team,omitempty"`
+	Rules     RuleOverride `json:"rules"`
+	PoolRules PoolRules    `json:"pool_rules"`
+}
+
+// StageKind identifies the format of an activity in a division.
+type StageKind string
+
+// Supported stage formats.
+const (
+	RoundRobin   StageKind = "round_robin"
+	Elimination  StageKind = "elimination"
+	FreeMatches  StageKind = "free_matches"
+	TeamActivity StageKind = "team"
+)
+
+// Stage defines an activity, participant list and rule overrides.
+type Stage struct {
+	ID            EntityID             `json:"id"`
+	DivisionID    EntityID             `json:"division_id"`
+	Name          string               `json:"name"`
+	Kind          StageKind            `json:"kind"`
+	CompetitorIDs []EntityID           `json:"competitor_ids"`
+	Rules         RuleOverride         `json:"rules"`
+	RoundRules    map[int]RuleOverride `json:"round_rules,omitempty"`
+}
+
+// Pool groups round-robin participants and optionally assigns their court.
+type Pool struct {
+	ID            EntityID   `json:"id"`
+	StageID       EntityID   `json:"stage_id"`
+	CourtID       EntityID   `json:"court_id,omitempty"`
+	CompetitorIDs []EntityID `json:"competitor_ids"`
+}
+
+// Team names a roster of registered competitors.
+type Team struct {
+	ID            EntityID   `json:"id"`
+	Name          string     `json:"name"`
+	CompetitorIDs []EntityID `json:"competitor_ids"`
+}
+
+// MatchDefinition pairs two registered competitors in a stage.
+type MatchDefinition struct {
+	PoolID  EntityID `json:"pool_id,omitempty"`
+	ID      EntityID `json:"id"`
+	StageID EntityID `json:"stage_id"`
+	CourtID EntityID `json:"court_id,omitempty"`
+	RedID   EntityID `json:"red_id"`
+	WhiteID EntityID `json:"white_id"`
+	Round   int      `json:"round"`
+}
+
+// Match combines the scheduled pairing, live tally and confirmed decision.
+type Match struct {
+	LiveScore                                    BoutScore // Tally from point, penalty and extension events before confirmation.
+	ID, StageID, PoolID, CourtID, RedID, WhiteID EntityID
+	Round                                        int
+	Called, Started                              bool
+	Score                                        BoutScore
+	Rules                                        *MatchRules
+	Outcome                                      *RecordedOutcome
+	Result                                       *MatchResult
+	ResultEvent                                  EventID
+}
+
+// TournamentState contains tournament entities and event diagnostics in canonical order.
+type TournamentState struct {
+	Pools       map[EntityID]Pool
+	Tournament  Tournament
+	Dojos       map[EntityID]Dojo
+	Courts      map[EntityID]Court
+	Competitors map[EntityID]Competitor
+	Divisions   map[EntityID]Division
+	Stages      map[EntityID]Stage
+	Teams       map[EntityID]Team
+	Matches     map[EntityID]Match
+	Diagnostics []Diagnostic
+}
+
+// MatchRef identifies the subject of a match action.
+type MatchRef struct {
+	MatchID EntityID `json:"match_id"`
+}
+
+// CompetitorRef identifies the subject of a roster action.
+type CompetitorRef struct {
+	CompetitorID EntityID `json:"competitor_id"`
+}
+
+// CompetitorPatch replaces only the named registration fields.
+type CompetitorPatch struct {
+	CompetitorID EntityID      `json:"competitor_id"`
+	Full         *string       `json:"full,omitempty"`
+	Nafuda       *string       `json:"nafuda,omitempty"`
+	Family       *string       `json:"family,omitempty"`
+	Given        *string       `json:"given,omitempty"`
+	Reading      *string       `json:"reading,omitempty"`
+	Romanized    *string       `json:"romanized,omitempty"`
+	SortKey      *string       `json:"sort_key,omitempty"`
+	Rank         *string       `json:"rank,omitempty"`
+	DojoID       *EntityID     `json:"dojo_id,omitempty"`
+	ExternalIDs  *[]ExternalID `json:"external_ids,omitempty"`
+}
+
+// TeamPatch updates team fields independently.
+type TeamPatch struct {
+	TeamID        EntityID    `json:"team_id"`
+	Name          *string     `json:"name,omitempty"`
+	CompetitorIDs *[]EntityID `json:"competitor_ids,omitempty"`
+}
+
+// DivisionRuleChange replaces the division match override and optionally its standings settings.
+type DivisionRuleChange struct {
+	DivisionID EntityID     `json:"division_id"`
+	Rules      RuleOverride `json:"rules"`
+	PoolRules  *PoolRules   `json:"pool_rules,omitempty"`
+}
+
+// StageRuleChange replaces rules for a stage or one numbered round.
+type StageRuleChange struct {
+	StageID EntityID     `json:"stage_id"`
+	Round   int          `json:"round,omitempty"`
+	Rules   RuleOverride `json:"rules"`
+}
+
+// ResultPayload confirms a decision using the supplied score or the live tally.
+type ResultPayload struct {
+	MatchID EntityID        `json:"match_id"`
+	Outcome RecordedOutcome `json:"outcome"`
+	Score   *BoutScore      `json:"score,omitempty"`
+}
+
+// ScoreAction identifies the competitor receiving a point or committing a foul.
+type ScoreAction struct {
+	MatchID      EntityID `json:"match_id"`
+	CompetitorID EntityID `json:"competitor_id"`
+	Target       string   `json:"target,omitempty"`
+}
+
+func decode[T any](event Event) (T, error) {
+	var value T
+	if len(event.Payload) == 0 || strings.TrimSpace(string(event.Payload)) == "null" {
+		return value, fmt.Errorf("%s needs a payload", event.Type)
+	}
+	if err := json.Unmarshal(event.Payload, &value); err != nil {
+		return value, fmt.Errorf("decode %s: %w", event.Type, err)
+	}
+	return value, nil
+}
+
+func setNew[T any](records map[EntityID]T, id EntityID, value T) error {
+	if !id.Valid() {
+		return fmt.Errorf("invalid entity ID %q", id)
+	}
+	if _, ok := records[id]; ok {
+		return fmt.Errorf("ID %s already defined", id)
+	}
+	records[id] = value
+	return nil
+}

@@ -1,0 +1,257 @@
+package core
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// FoldTournament replays only accepted events. The identity supplied for the main table
+// is a trust anchor established when opening the log, independent of event payloads.
+func FoldTournament(log *Log, main DeviceID) TournamentState {
+	state := TournamentState{
+		Pools:       make(map[EntityID]Pool),
+		Courts:      make(map[EntityID]Court),
+		Dojos:       make(map[EntityID]Dojo),
+		Competitors: make(map[EntityID]Competitor),
+		Divisions:   make(map[EntityID]Division),
+		Stages:      make(map[EntityID]Stage),
+		Teams:       make(map[EntityID]Team),
+		Matches:     make(map[EntityID]Match),
+	}
+	edits := fieldHistory{}
+	for _, event := range log.Ordered() {
+		if err := state.apply(event, main, edits); err != nil {
+			state.Diagnostics = append(state.Diagnostics, Diagnostic{event.ID, err.Error()})
+		}
+	}
+	return state
+}
+
+func (s *TournamentState) apply(e Event, main DeviceID, edits fieldHistory) error {
+	if s.Tournament.ID == "" && e.Type != TournamentCreated {
+		return fmt.Errorf("tournament must be created first")
+	}
+	if e.Supersedes != nil && !isResultEvent(e.Type) {
+		return fmt.Errorf("unsupported correction for %s", e.Type)
+	}
+	switch e.Type {
+	case ClubCreated, ClubMemberDefined, ClubSessionLinked:
+		return fmt.Errorf("%s belongs to a club log", e.Type)
+	case TournamentCreated, DojoDefined, CourtDefined, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged:
+		if e.ID.Device != main {
+			return fmt.Errorf("main table required for %s", e.Type)
+		}
+		return s.structure(e)
+	case CompetitorRegistered, CompetitorEdited, CompetitorWithdrawn, CheckIn, TeamEdited:
+		if e.ID.Device != main && !s.courtDevice(e.ID.Device) {
+			return fmt.Errorf("roster edit requires a court or main table")
+		}
+		return s.roster(e, edits, main)
+	case MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided:
+		return s.matchEvent(e, main)
+	case PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, ParticipantCorrected, DeviceEnrolled, NoShowCalled:
+		return fmt.Errorf("%s has no projection in this version", e.Type)
+	case Note:
+		return nil // Notes remain in the signed history.
+	default:
+		return fmt.Errorf("unknown event type %q", e.Type)
+	}
+}
+
+func (s *TournamentState) courtDevice(device DeviceID) bool {
+	for _, court := range s.Courts {
+		if court.DeviceID == device {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *TournamentState) structure(e Event) error {
+	// Only structural events reach this helper.
+	//exhaustive:ignore
+	switch e.Type {
+	case TournamentCreated:
+		p, err := decode[Tournament](e)
+		if err != nil {
+			return err
+		}
+		if s.Tournament.ID != "" || !p.ID.Valid() || strings.TrimSpace(p.Name) == "" || (p.ClubID != "" && !p.ClubID.Valid()) {
+			return fmt.Errorf("invalid or duplicate tournament")
+		}
+		s.Tournament = p
+	case DojoDefined:
+		p, err := decode[Dojo](e)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(p.Name) == "" {
+			return fmt.Errorf("missing dojo name")
+		}
+		return setNew(s.Dojos, p.ID, p)
+	case CourtDefined:
+		p, err := decode[Court](e)
+		if err != nil {
+			return err
+		}
+		if p.DeviceID == "" || strings.TrimSpace(p.Name) == "" {
+			return fmt.Errorf("court requires name and device")
+		}
+		return setNew(s.Courts, p.ID, p)
+
+	case DivisionDefined:
+		p, err := decode[Division](e)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(p.Name) == "" || (p.CourtID != "" && s.Courts[p.CourtID].ID == "") {
+			return fmt.Errorf("invalid division name or court")
+		}
+		if err := p.Rules.Validate(); err != nil {
+			return err
+		}
+		if err := p.PoolRules.Validate(); err != nil {
+			return err
+		}
+		return setNew(s.Divisions, p.ID, p)
+	case StageDefined:
+		p, err := decode[Stage](e)
+		if err != nil {
+			return err
+		}
+		if s.Divisions[p.DivisionID].ID == "" || strings.TrimSpace(p.Name) == "" || !s.validRoster(p.CompetitorIDs) {
+			return fmt.Errorf("invalid stage division, name or roster")
+		}
+		switch p.Kind {
+		case RoundRobin, Elimination, FreeMatches, TeamActivity:
+		default:
+			return fmt.Errorf("invalid stage kind %q", p.Kind)
+		}
+		if err := p.Rules.Validate(); err != nil {
+			return err
+		}
+		for round, rules := range p.RoundRules {
+			if round <= 0 || rules.Validate() != nil {
+				return fmt.Errorf("invalid round override")
+			}
+		}
+		return setNew(s.Stages, p.ID, p)
+	case PoolDefined:
+		p, err := decode[Pool](e)
+		if err != nil {
+			return err
+		}
+		stage := s.Stages[p.StageID]
+		if stage.Kind != RoundRobin || !s.validRoster(p.CompetitorIDs) || (p.CourtID != "" && s.Courts[p.CourtID].ID == "") {
+			return fmt.Errorf("invalid pool stage, roster or court")
+		}
+		for _, id := range p.CompetitorIDs {
+			if len(stage.CompetitorIDs) > 0 && !slices.Contains(stage.CompetitorIDs, id) {
+				return fmt.Errorf("pool competitor outside stage roster")
+			}
+			for _, other := range s.Pools {
+				if other.StageID == stage.ID && slices.Contains(other.CompetitorIDs, id) {
+					return fmt.Errorf("competitor already assigned to a pool in this stage")
+				}
+			}
+		}
+		return setNew(s.Pools, p.ID, p)
+	case TeamDefined:
+		p, err := decode[Team](e)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(p.Name) == "" || !s.validRoster(p.CompetitorIDs) {
+			return fmt.Errorf("invalid team name or roster")
+		}
+		return setNew(s.Teams, p.ID, p)
+	case MatchDefined:
+		p, err := decode[MatchDefinition](e)
+		if err != nil {
+			return err
+		}
+		stage := s.Stages[p.StageID]
+		if stage.ID == "" || p.Round < 0 || p.RedID == p.WhiteID || s.Competitors[p.RedID].ID == "" || s.Competitors[p.WhiteID].ID == "" {
+			return fmt.Errorf("invalid match stage, round or participants")
+		}
+		if stage.Kind == RoundRobin {
+			pool := s.Pools[p.PoolID]
+			if pool.StageID != stage.ID || !slices.Contains(pool.CompetitorIDs, p.RedID) || !slices.Contains(pool.CompetitorIDs, p.WhiteID) {
+				return fmt.Errorf("match participants outside pool roster or unknown pool")
+			}
+			if p.CourtID == "" {
+				p.CourtID = pool.CourtID
+			}
+		} else if p.PoolID != "" {
+			return fmt.Errorf("pool match needs round robin stage")
+		}
+		if len(stage.CompetitorIDs) > 0 {
+			if !slices.Contains(stage.CompetitorIDs, p.RedID) || !slices.Contains(stage.CompetitorIDs, p.WhiteID) {
+				return fmt.Errorf("match participants outside stage roster")
+			}
+		}
+		if p.CourtID == "" {
+			p.CourtID = s.Divisions[stage.DivisionID].CourtID
+		}
+		if s.Courts[p.CourtID].ID == "" {
+			return fmt.Errorf("match needs an owning court")
+		}
+		return setNew(s.Matches, p.ID, Match{ID: p.ID, PoolID: p.PoolID, StageID: p.StageID, CourtID: p.CourtID, RedID: p.RedID, WhiteID: p.WhiteID, Round: p.Round})
+	case DivisionRulesChanged:
+		p, err := decode[DivisionRuleChange](e)
+		if err != nil {
+			return err
+		}
+		d, ok := s.Divisions[p.DivisionID]
+		if !ok {
+			return fmt.Errorf("unknown division")
+		}
+		if err := p.Rules.Validate(); err != nil {
+			return err
+		}
+		d.Rules = p.Rules
+		if p.PoolRules != nil {
+			if err := p.PoolRules.Validate(); err != nil {
+				return err
+			}
+			d.PoolRules = *p.PoolRules
+		}
+		s.Divisions[d.ID] = d
+	case StageRulesChanged:
+		p, err := decode[StageRuleChange](e)
+		if err != nil {
+			return err
+		}
+		stage, ok := s.Stages[p.StageID]
+		if !ok || p.Round < 0 {
+			return fmt.Errorf("invalid stage or round")
+		}
+		if err := p.Rules.Validate(); err != nil {
+			return err
+		}
+		if p.Round == 0 {
+			stage.Rules = p.Rules
+		} else {
+			if stage.RoundRules == nil {
+				stage.RoundRules = map[int]RuleOverride{}
+			}
+			stage.RoundRules[p.Round] = p.Rules
+		}
+		s.Stages[stage.ID] = stage
+	default:
+		return fmt.Errorf("unsupported structural event %s", e.Type)
+	}
+	return nil
+}
+
+func (s *TournamentState) validRoster(ids []EntityID) bool {
+	seen := make(map[EntityID]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] || s.Competitors[id].ID == "" {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}

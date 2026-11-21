@@ -5,6 +5,17 @@ type EventType string
 
 // These event types are defined by the current event model.
 const (
+	ClubCreated          EventType = "ClubCreated"
+	ClubMemberDefined    EventType = "ClubMemberDefined"
+	ClubSessionLinked    EventType = "ClubSessionLinked"
+	DojoDefined          EventType = "DojoDefined"
+	PoolDefined          EventType = "PoolDefined"
+	StageDefined         EventType = "StageDefined"
+	MatchDefined         EventType = "MatchDefined"
+	DivisionRulesChanged EventType = "DivisionRulesChanged"
+	StageRulesChanged    EventType = "StageRulesChanged"
+	TeamEdited           EventType = "TeamEdited"
+
 	TournamentCreated    EventType = "TournamentCreated"
 	DivisionDefined      EventType = "DivisionDefined"
 	CompetitorRegistered EventType = "CompetitorRegistered"
@@ -45,7 +56,7 @@ const (
 // Known reports whether this version recognizes the event type.
 func (t EventType) Known() bool {
 	switch t {
-	case TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled,
+	case ClubCreated, ClubMemberDefined, ClubSessionLinked, DojoDefined, PoolDefined, StageDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged, TeamEdited, TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled,
 		PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined,
 		OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced,
 		MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken,
