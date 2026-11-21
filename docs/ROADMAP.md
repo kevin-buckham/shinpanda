@@ -1,0 +1,138 @@
+# Roadmap
+
+Phases, their features, and the gate each must pass before the next starts. This is the source of truth for scope and progress: tick items as they ship. Section names in parentheses refer to `docs/DESIGN.md`; decision numbers (D#) to `docs/DECISIONS.md`.
+
+Everything is built on the event log from Phase 1, so later phases extend earlier ones rather than replace them.
+
+## Phase 1: Core log and model
+
+Goal: the domain model and log, with no UI, proven by tests.
+
+- [ ] Event envelope (ID, HLC, wall time, device, operator, type, payload, supersedes, signature) and Ed25519 signing (Event envelope)
+- [ ] Event types as a closed set, checked exhaustively (Core event types)
+- [ ] Hybrid logical clock (Ordering and conflicts)
+- [ ] Append-only log, fold to derived state, merge as set union, idempotent import
+- [ ] Entities with stable IDs; competitor with the international name model and scheme-tagged external IDs (Identity, D14)
+- [ ] Club record linking members across sessions (Club record, D16)
+- [ ] Divisions, stages, match rules, tie policy with per-stage/round overrides (Divisions, D10)
+- [ ] Round robin standings with configurable tiebreak order (Stages, D9)
+- [ ] Single elimination with byes, feed rules (Stages, Feed rules)
+- [ ] Reproducible draws from a recorded seed (Draw rules)
+- [ ] Team matches: point match and kachinuki, any team size, daihyosen, someone fighting twice (Team matches, D15)
+- [ ] Special outcomes: fusen, kiken with cause, hantei, hikiwake, out-of-rules results flagged not rejected (Special outcomes, D8, D9)
+- [ ] Late-arrival placement logic (Late arrivals, D12)
+- [ ] SQLite store (`modernc.org/sqlite`, WAL), atomic writes, automatic backups
+- [ ] Golden-file tests: pool of 5, 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams
+- [ ] Property tests: convergence and determinism (Invariants to test)
+- [ ] Basic tournament simulator (drives tests now, practice mode later)
+
+**Gate:** a recorded 300-competitor tournament replays deterministically from the log.
+
+## Phase 2: Single-laptop club session (first release)
+
+Goal: run a UVic Kendo in-house practice day on one laptop with no TV, usable by people new to kendo (D2–D5).
+
+App shell (D22):
+- [ ] `cmd/taikai`: local server on 127.0.0.1, opens the existing browser, "Taikai is running" status page with Quit
+- [ ] UI framework chosen (Svelte or React), embedded with `go:embed`
+- [ ] Builds for macOS, Linux, and Windows; signed macOS build
+
+Roster (Quick entry, Late arrivals, D4, D12):
+- [ ] Quick entry: type, Enter, next; paste a list; names shown as typed
+- [ ] Duplicate-name hint and "(2)" display
+- [ ] Right-click for details, withdraw, remove
+- [ ] "Not here yet" and late arrivals with proposed placement
+- [ ] Club member list with autocomplete across days
+
+Activities (Club sessions, D3, D13):
+- [ ] Round robin on any subset, with match count and time estimate
+- [ ] Red/white team match: team builder suggestions, balance indicator, shuffle, drag to swap, uneven teams (someone fights twice); point match default, kachinuki option
+- [ ] Bracket
+- [ ] Free matches: "Next match" box and "Random pair"
+- [ ] Quick rule presets (Normal, Short, Lightning, custom), changeable mid-activity
+
+Scoring (Match flow):
+- [ ] Score screen: M/K/D/T, hansoku, undo; encho and hantei per tie policy; out-of-rules outcomes with confirmation
+- [ ] Final-result-only entry as smooth as live scoring
+- [ ] Optional timer using the current match length
+- [ ] Optional shinpan record per match
+
+Results and export (D27):
+- [ ] Day results: each activity plus a summary
+- [ ] Excel export (`excelize`): one sheet per activity plus summary
+- [ ] CSV export
+- [ ] Print-friendly results page ("Print / Save as PDF")
+
+Registration (Registration, D18):
+- [ ] Registration inbox with review step
+- [ ] Excel/CSV import with remembered column mapping
+- [ ] Google Forms via downloaded sheet, plus a ready-made form template
+
+Other:
+- [ ] Paper mode (Paper mode)
+- [ ] Practice mode: sample club tournament, sandbox marking, one-button reset, guided tour, fast-forward (D5)
+- [ ] Newcomer UX: kendo terms with plain-language explanations, in-app glossary
+
+**Gate:** a UVic in-house tournament run end to end by someone who has not used the app before, after a practice-mode walkthrough; results match the paper record.
+
+## Phase 3: Court stations and sync
+
+Goal: several laptops run courts and stay in sync, with or without a network.
+
+- [ ] Court match flow, court-side edits, court authority with initials (Court stations, D11)
+- [ ] Device enrollment by QR or USB (Device enrollment)
+- [ ] mDNS discovery, connect by code, hub-and-spoke sync with version vectors (Network sync, D19)
+- [ ] USB update packs: export, auto-detect, idempotent import (USB update packs)
+- [ ] Device replacement (Device replacement)
+- [ ] Pre-event self-test, including the firewall prompt (Failure modes and recovery)
+- [ ] "Remove this tournament from this laptop" (Hardware reality)
+- [ ] MCP server for registration proposals (Registration, D18)
+- [ ] CI builds for all OSes; signed Windows release with the hardware token (D25)
+- [ ] Windows laptop verification checklist completed (Implementation notes)
+
+**Gate:** a simulated 6-court event with random network drops and USB-only courts converges to identical state on every device.
+
+## Phase 4: Displays
+
+- [ ] Court view, hall overview, bracket view, results view, announcement overlay (Layouts)
+- [ ] Nafuda-name display with same-name disambiguation (Identity, D14)
+- [ ] One browser window per external display; Wails v3 fallback if too fragile (Multiple TVs per laptop, D22)
+- [ ] Display pairing codes, offline banner and last-update stamp (Pairing a display)
+
+**Gate:** 8 hours of continuous display with no reconnect intervention.
+
+## Phase 5: Main table operations
+
+- [ ] Ownership transfers, forced moves (Moving work between courts)
+- [ ] Corrections and last-minute changes (Last-minute changes)
+- [ ] Flags inbox and oversight dashboard with estimated finish times (Oversight dashboard)
+- [ ] Paper check with QR codes on printed sheets (Paper record, D6)
+- [ ] Spreadsheet export templates (D17)
+
+**Gate:** shadow run at a multi-court club tournament; results match the official paper record.
+
+## Phase 6: Full feature set
+
+- [ ] Formal team divisions: team registration, order modes, substitutions (Team matches)
+- [ ] Consolation ladders and feed-rules UI (Feed rules, D9)
+- [ ] Dojo separation and seeding in draws (Draw rules)
+- [ ] Shinpan assignment and rotation; youth name privacy; day-of check-in desk; phone results page; shinai inspection log; kantosho (Additional features)
+- [ ] Printing: court sheets, pool sheets, bracket posters, placings, certificates
+- [ ] Fire TV / Google TV kiosk app; Raspberry Pi image (Streaming devices)
+- [ ] Internationalized UI: French, then Japanese (D14)
+- [ ] Statistics and audit export
+
+**Gate:** shadow run at a large event (e.g. Steveston) driving spectator TVs.
+
+## Phase 7: Primary use
+
+- [ ] The organizer may make the software the official record, with paper as backup (D6)
+
+## Later and exploratory (not scheduled)
+
+- Registration website feeding the inbox; direct Google Sheets link (D18)
+- Court PINs or approval on the shunin's phone (D11)
+- Recording individual shinpan flags against decisions, for training
+- Native Go PDF generation without a browser (D27)
+- Federation results formats beyond export templates (D17)
+- Backup links outside Wi-Fi bands: powerline, Wi-Fi HaLow, SX1262 FSK/LoRa (D21)

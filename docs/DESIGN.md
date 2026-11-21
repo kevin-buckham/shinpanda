@@ -488,23 +488,19 @@ Estimated finish times per court come cheaply from recorded match durations and 
 
 ## MVP scope and phases
 
-The first release is a single-laptop club tournament with no external display, aimed at a UVic Kendo in-house event run by people who may be new to kendo. Multi-court sync and TVs follow. Everything is built on the event log from day one, so later phases extend the first release rather than replace it. Each phase ends with a gate it must pass before the next starts.
+The first release is a single-laptop club session with no external display, aimed at a UVic Kendo in-house event run by people who may be new to kendo. Multi-court sync and TVs follow. Everything is built on the event log from day one, so later phases extend the first release rather than replace it. Each phase ends with a gate it must pass before the next starts.
 
-1. **Core log and model.** Event envelope, HLC, SQLite store, derived views for pools and single elimination, individual divisions only. The international name model (full name, nafuda name, optional parts, reading, romanized form, sort key) and scheme-tagged external IDs are in the model from the start, as is the club record that links members across sessions.
-   - Gate: a recorded 300-competitor tournament replays deterministically from the log.
-2. **Single-laptop club tournament (first release).** Club session flow for newcomers: enter the day's roster, then add activities as the day goes (round robin on any subset, red/white team match with team builder and shuffle, bracket, free matches), then day results. Team matches (point match and kachinuki, any team size) are in this phase because club days use them. Whiteboard-fast quick entry (type a name, Enter, next; paste a list; first names only is fine), plus registration inbox with Excel/CSV and Google Forms (via download) import and review step. Pools and single elimination, scoring on the same screen, results, Paper mode, practice mode with sample tournament, guided tour and fast-forward. Results export: Excel (`.xlsx`, one sheet per activity plus a day summary), CSV alongside, and PDF via a print-friendly results page ("Print / Save as PDF" in the browser). Runs on macOS, Linux, and Windows; first tests on macOS and Pop!_OS.
-   - Gate: a UVic in-house tournament run end to end by someone who has not used the app before, after a practice-mode walkthrough; results match the paper record.
-3. **Court station and sync.** Court match flow, court-side edits and authority, mDNS discovery and connect-by-code, network sync, USB update packs, device enrollment. MCP registration import.
-   - Gate: simulated 6-court event with random network drops and USB-only courts converges to identical state on every device.
-4. **Displays.** Court view, hall overview, multi-output kiosk windows, pairing codes. HDMI first.
-   - Gate: 8 hours of continuous display with no reconnect intervention.
-5. **Main table operations.** Ownership transfers, forced moves, corrections, flags inbox, oversight dashboard, paper check, spreadsheet export.
-   - Gate: shadow run at a multi-court club tournament, results match the official paper record.
-6. **Full feature set.** Formal team divisions (registration, order modes, substitutions), consolation ladders, feed rules UI, shinpan rotation, youth privacy, printing, Fire TV / Google TV kiosk app.
-   - Gate: shadow run at a large event (e.g. Steveston) driving spectator TVs.
-7. **Primary use (organizer's choice).** Software may become the official record with paper as backup; many events will keep paper official, with paper checks at the main table.
+1. **Core log and model**: event log, HLC, entities, standings and brackets, store. No UI.
+2. **Single-laptop club session (first release)**: quick entry, club activities, scoring, results export, practice mode.
+3. **Court stations and sync**: multiple laptops over LAN or USB packs.
+4. **Displays**: TVs and pairing.
+5. **Main table operations**: ownership transfers, corrections, flags, paper check.
+6. **Full feature set**: formal team divisions, consolation, shinpan rotation, printing, kiosk apps, translations.
+7. **Primary use**: organizer may make the software the official record.
 
-Deferred: federation results reporting formats (export templates cover most needs), registration website. Out of scope: payments, cloud hosting, live video, federation ranking integration.
+The feature checklist and gate for each phase are in `docs/ROADMAP.md`, the source of truth for scope and progress.
+
+Out of scope: payments, cloud hosting, live video, federation ranking integration.
 
 ## Implementation notes
 

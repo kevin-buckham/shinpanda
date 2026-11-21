@@ -6,10 +6,11 @@ Offline-first kendo tournament system.
 
 1. `docs/STATUS.md`: current state, environment, next steps.
 2. `docs/GLOSSARY.md`: kendo and project terms.
-3. `docs/DESIGN.md`: the full design; read the relevant section before changing behaviour.
-4. `docs/DECISIONS.md`: why decisions were made and what was rejected; don't reopen one without new information.
+3. `docs/ROADMAP.md`: phases, feature checklists, and gates; the source of truth for scope and progress.
+4. `docs/DESIGN.md`: the full design; read the relevant section before changing behaviour.
+5. `docs/DECISIONS.md`: why decisions were made and what was rejected; don't reopen one without new information.
 
-When a decision changes, update `DESIGN.md` and add or amend the entry in `DECISIONS.md`. Update `STATUS.md` at the end of each work session.
+When a decision changes, update `DESIGN.md` and add or amend the entry in `DECISIONS.md`. Tick features in `ROADMAP.md` as they ship. Update `STATUS.md` at the end of each work session.
 
 ## Current focus
 

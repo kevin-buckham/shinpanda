@@ -9,8 +9,9 @@ Last updated: 2026-11-21.
 1. `CLAUDE.md`: principles, invariants, code rules, commands.
 2. This file: current state and next steps.
 3. `docs/GLOSSARY.md`: kendo and project terms (read before the design if you don't know kendo).
-4. `docs/DESIGN.md`: the full design. For Phase 1–2 work, focus on Data model, Tournament structure (especially Club sessions, Late arrivals, Special outcomes), Paper mode, Registration, MVP scope and phases, Implementation notes.
-5. `docs/DECISIONS.md`: why things are the way they are. Don't reopen a decision without new information.
+4. `docs/ROADMAP.md`: phases, feature checklists, and gates. Tick items as they ship.
+5. `docs/DESIGN.md`: the full design. For Phase 1–2 work, focus on Data model, Tournament structure (especially Club sessions, Late arrivals, Special outcomes), Paper mode, Registration, Implementation notes.
+6. `docs/DECISIONS.md`: why things are the way they are. Don't reopen a decision without new information.
 
 ## Current state
 
@@ -28,7 +29,7 @@ Last updated: 2026-11-21.
 
 ## Next steps
 
-1. **Write the Phase 1 implementation plan** (`docs/plans/`), covering:
+1. **Write the Phase 1 implementation plan** (`docs/plans/`) from the Phase 1 checklist in `docs/ROADMAP.md`, covering:
    - Event envelope, event types as a closed set, signing (Ed25519).
    - Hybrid logical clock.
    - Append-only log and fold to derived state; merge as set union.
