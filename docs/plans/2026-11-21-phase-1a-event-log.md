@@ -231,9 +231,9 @@ git commit -m "feat(core): author creates sequenced, signed events"
   - `func (l *Log) Trust(device DeviceID, pub ed25519.PublicKey) (released int, errs []error)` (adds the key, re-checks that device's quarantined events)
   - `func (l *Log) Len() int` (accepted events only)
 
-Rules for `Add`, in order: an ID already accepted or quarantined → `Duplicate` if `SameContent`, else `ErrIDConflict` (original kept). Device not in the key ring → store in quarantine, `Quarantined`. Signature invalid → `ErrBadSignature`, not stored. Otherwise accepted, `Added`. Unknown event types are accepted like any other (forward compatibility).
+Rules for `Add`, in order: an ID already accepted or quarantined → `Duplicate` if `SameContent`, else `ErrIDConflict` (original kept). Invalid event ID or supersedes ID → refused before storage. Device not in the key ring → store in quarantine, `Quarantined`. Signature invalid → `ErrBadSignature`, not stored. Otherwise accepted, `Added`. Unknown event types are accepted like any other (forward compatibility). Stored events and enrolled keys own copies of caller-provided data. Trust rechecks quarantined events with the supplied key and keeps failed events in quarantine. An enrolled key can be corrected only until the device has accepted events, preserving replay with the enrolled key.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestAddThenDuplicate(t *testing.T)            // Add(e) → Added; Add(e) again → Duplicate; Len()==1
@@ -247,21 +247,21 @@ func TestOrderedByHLCThenDeviceThenSeq(t *testing.T) // events with equal HLC fr
 func TestMergeCollectsErrorsAndContinues(t *testing.T) // [good1, tampered, good2] → added==2, len(errs)==1
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/core/ -run 'Add|Trust|Ordered|Merge' -v`
 Expected: FAIL
 
-- [ ] **Step 3: Implement `internal/core/log.go`**
+- [x] **Step 3: Implement `internal/core/log.go`**
 
 Two maps keyed by `EventID` (accepted, quarantined); sort on read in `Ordered`/`Quarantined` with `slices.SortFunc` using HLC `Compare`, then device, then seq.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/core/

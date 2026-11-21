@@ -1,0 +1,156 @@
+package core
+
+import (
+	"bytes"
+	"cmp"
+	"crypto/ed25519"
+	"errors"
+	"fmt"
+	"slices"
+)
+
+// ErrIDConflict indicates that a different event already has the specified ID.
+var ErrIDConflict = errors.New("event ID already used with different content")
+
+// AddResult describes what happened to an event after a successful Add.
+type AddResult int
+
+// The three successful outcomes of adding an event.
+const (
+	Added AddResult = iota
+	Duplicate
+	Quarantined
+)
+
+// Log holds the accepted and quarantined events for one event log.
+type Log struct {
+	keys        KeyRing
+	accepted    map[EventID]Event
+	quarantined map[EventID]Event
+}
+
+// NewLog creates an empty log with the provided enrolled device keys.
+func NewLog(keys KeyRing) *Log {
+	trusted := make(KeyRing, len(keys))
+	for device, key := range keys {
+		trusted[device] = slices.Clone(key)
+	}
+	return &Log{
+		keys:        trusted,
+		accepted:    make(map[EventID]Event),
+		quarantined: make(map[EventID]Event),
+	}
+}
+
+// Add verifies and records one event, or quarantines it pending device enrollment.
+func (l *Log) Add(e Event) (AddResult, error) {
+	existing, found := l.accepted[e.ID]
+	if !found {
+		existing, found = l.quarantined[e.ID]
+	}
+	if found {
+		if existing.SameContent(e) {
+			return Duplicate, nil
+		}
+		return 0, fmt.Errorf("add %s: %w", e.ID, ErrIDConflict)
+	}
+
+	if !e.ID.Valid() {
+		return 0, fmt.Errorf("add %s: invalid event ID", e.ID)
+	}
+	if e.Supersedes != nil && !e.Supersedes.Valid() {
+		return 0, fmt.Errorf("add %s: invalid supersedes ID %s", e.ID, e.Supersedes)
+	}
+
+	key, trusted := l.keys[e.ID.Device]
+	if !trusted {
+		l.quarantined[e.ID] = cloneEvent(e)
+		return Quarantined, nil
+	}
+	if err := Verify(e, key); err != nil {
+		return 0, fmt.Errorf("add %s: %w", e.ID, err)
+	}
+	l.accepted[e.ID] = cloneEvent(e)
+	return Added, nil
+}
+
+// Merge adds all supplied events, counting newly accepted ones and collecting errors.
+func (l *Log) Merge(events []Event) (added int, errs []error) {
+	for _, event := range events {
+		result, err := l.Add(event)
+		if err != nil {
+			errs = append(errs, err)
+		} else if result == Added {
+			added++
+		}
+	}
+	return added, errs
+}
+
+// Ordered returns a sorted copy of the accepted events.
+func (l *Log) Ordered() []Event {
+	return orderedEvents(l.accepted)
+}
+
+// Quarantined returns a sorted copy of the quarantined events.
+func (l *Log) Quarantined() []Event {
+	return orderedEvents(l.quarantined)
+}
+
+// Trust enrolls a device and releases its quarantined events that verify.
+// Once events have been accepted, the device must retain the same key.
+func (l *Log) Trust(device DeviceID, pub ed25519.PublicKey) (released int, errs []error) {
+	if existing, trusted := l.keys[device]; trusted && !bytes.Equal(existing, pub) {
+		for id := range l.accepted {
+			if id.Device == device {
+				return 0, []error{fmt.Errorf("device %q already has events signed by its enrolled key", device)}
+			}
+		}
+	}
+	l.keys[device] = slices.Clone(pub)
+	for _, event := range l.Quarantined() {
+		if event.ID.Device != device {
+			continue
+		}
+		if err := Verify(event, pub); err != nil {
+			errs = append(errs, fmt.Errorf("release %s: %w", event.ID, err))
+			continue
+		}
+		l.accepted[event.ID] = event
+		delete(l.quarantined, event.ID)
+		released++
+	}
+	return released, errs
+}
+
+// Len returns the number of accepted events.
+func (l *Log) Len() int {
+	return len(l.accepted)
+}
+
+func orderedEvents(events map[EventID]Event) []Event {
+	result := make([]Event, 0, len(events))
+	for _, event := range events {
+		result = append(result, cloneEvent(event))
+	}
+	slices.SortFunc(result, func(a, b Event) int {
+		if order := a.HLC.Compare(b.HLC); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(a.ID.Device, b.ID.Device); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.ID.Seq, b.ID.Seq)
+	})
+	return result
+}
+
+func cloneEvent(event Event) Event {
+	event.Payload = slices.Clone(event.Payload)
+	event.Sig = slices.Clone(event.Sig)
+	if event.Supersedes != nil {
+		supersedes := *event.Supersedes
+		event.Supersedes = &supersedes
+	}
+	return event
+}
