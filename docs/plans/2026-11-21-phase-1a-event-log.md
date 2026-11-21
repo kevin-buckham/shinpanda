@@ -50,7 +50,7 @@ Phase 1 is split into four plans: **1a event log (this plan)**, 1b tournament mo
   - `type Clock struct` with `func NewClock(last HLC) *Clock`, `func (c *Clock) Now(physical int64) HLC`, `func (c *Clock) Observe(remote HLC, physical int64) HLC`, `func (c *Clock) Last() HLC`
   - `const MaxDriftMillis int64 = 5 * 60 * 1000`; `func ExcessiveDrift(remote HLC, physical int64) bool` (true when `|remote.Wall − physical| > MaxDriftMillis`)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 func TestCompare(t *testing.T) // table: {1,0}<{2,0}; {2,0}<{2,1}; {2,1}=={2,1}; {3,0}>{2,9}
@@ -83,24 +83,24 @@ func TestObservePhysicalAhead(t *testing.T) {
 func TestExcessiveDrift(t *testing.T) // 5 min exactly → false; 5 min + 1 ms ahead or behind → true
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/core/ -run 'Compare|Now|Observe|Drift' -v`
 Expected: FAIL (undefined: HLC, NewClock, ...)
 
-- [ ] **Step 3: Implement `internal/core/hlc.go`**
+- [x] **Step 3: Implement `internal/core/hlc.go`**
 
 Standard HLC rules, with `last` the clock's previous value:
 - `Now`: `w = max(last.Wall, physical)`; `Logical = last.Logical+1` if `w == last.Wall`, else `0`.
 - `Observe`: `w = max(last.Wall, remote.Wall, physical)`; if `w` equals both `last.Wall` and `remote.Wall` → `max(last.Logical, remote.Logical)+1`; else if `w == last.Wall` → `last.Logical+1`; else if `w == remote.Wall` → `remote.Logical+1`; else `0`.
 Both update `last` to the returned value.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/core/ -v`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/core/
