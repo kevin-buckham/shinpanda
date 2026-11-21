@@ -1,0 +1,104 @@
+# Decision log
+
+Settled decisions with their reasons and rejected alternatives. Read this before proposing a change to any of them; reopen one only with new information, and record the outcome here. `docs/DESIGN.md` holds the full design; this file explains why.
+
+Dates are when the decision was made (all 2026).
+
+## Product and scope
+
+**D1. Offline-first, append-only event log** (Nov 16)
+Every device holds the full log; merge is set union on event ID; all views are derived. Reason: venues have unreliable networks, volunteers are non-technical, and nothing may be lost or silently overwritten. Rejected: a central server or cloud database (single point of failure; no internet at many venues).
+
+**D2. First release is a single-laptop club session, not the multi-court system** (Nov 21)
+Phase 2 targets a UVic Kendo in-house practice on one laptop with no TV. Reason: real users quickly, smallest useful scope, and the club day is where the maintainer can test. Multi-court sync, TVs, and main-table operations follow (Phases 3–5). Everything is still built on the event log so later phases extend rather than replace it.
+
+**D3. Club days are a sequence of activities, not a pre-planned tournament** (Nov 21)
+One roster for the day; activities (round robin on any subset, red/white team match, bracket, free matches) are added as the day goes, each a stage in the same model. Reason: that is how club days actually run (a round robin, then kohaku-sen, then reshuffled teams; rules shortened when time runs out; last-second pairings for shinpan training).
+
+**D4. Quick entry must be whiteboard-fast** (Nov 21)
+Type a name, Enter, next; first names only is normal; typed entries skip review. Reason: the current tool is a whiteboard, and nobody has time to enter details. Details are optional (right-click).
+
+**D5. Newcomer-friendly UX** (Nov 21)
+Users may be new to kendo as well as the software: guided flow, kendo terms with plain-language explanations, defaults pre-chosen, undo everywhere, practice mode with a sample tournament and guided tour in the first release.
+
+**D6. Paper is usually the official record** (Nov 21)
+Court volunteers score live on a laptop while paper sheets remain official; runners carry sheets to the main table, which marks matches "checked against paper". Software becoming the official record is the organizer's choice (Phase 7), not an assumption.
+
+## Rules and behaviour
+
+**D7. Organizer decides; the software provides defaults and guidance** (Nov 21)
+Tournament rules vary by event, so tiebreak order, tie policy, consolation eligibility, team order mode, team format, and similar are per-division settings with a sensible default and built-in explanation. Never hard-code a rule.
+
+**D8. Record reality, never block** (Nov 21)
+Rules guide what the UI offers but never prevent recording what happened (e.g. shinpan give hantei in a semi-final meant to have unlimited encho; a rule changed on the day without telling the software). Out-of-rules outcomes are recorded with a confirmation and an informational flag. Rule changes apply to unstarted matches; recorded results stand.
+
+**D9. Defaults for special outcomes** (Nov 21)
+- Consolation: a bye does not count as a first match; a fusen win counts like a bye; kiken and fusen losses don't qualify (kiken losers can be reinstated if a doctor clears them).
+- Kiken: cause recorded; self-caused or unclear → injured competitor loses, opponent gets two ippon; opponent's foul → opponent loses.
+- Hantei: a win, but adds no ippon to pool tiebreak totals.
+- Pool tiebreak default: wins, head-to-head (two tied), ippon scored, ippon conceded, play-off.
+- Team order: fixed at registration by default; per stage or per match available.
+- Club red/white: point match by default, kachinuki available; uneven teams → someone on the smaller team fights twice.
+These follow FIK rules as understood; verify against the current FIK edition.
+
+**D10. Tie policy is per division, overridable per stage and round** (Nov 21)
+Pools may go to hantei after regulation or one encho while semi-finals and finals use unlimited encho, within one division.
+
+**D11. Court authority uses initials, not PINs** (Nov 21)
+The court shunin or shinpan-cho approves court-level decisions (late undo, out-of-rules outcome, clearing flags) by entering initials. Reason: large events' main tables are too busy; PINs get forgotten. PINs or phone-based approval are later options for formal events. Cross-court corrections always go to the main table.
+
+**D12. Late arrivals are always included** (Nov 21)
+The app proposes the fairest placement (expected-late competitors scheduled last; pools append matches; brackets use a bye slot, then a play-in, then consolation/friendly) and the organizer accepts with one click.
+
+**D13. Team builder suggests, the organizer decides** (Nov 21)
+Suggestions balance bout-by-bout using rank, today's results, and club history; a live balance indicator; deliberate mismatches allowed without warnings.
+
+## Data model
+
+**D14. International name model** (Nov 21)
+Full name as written (required), an explicitly stored nafuda name (shown large on displays), optional family/given parts, reading, romanized form, sort key. Never assume a Western given/family split. Display defaults: kanji in Japan, romanized elsewhere (nafuda convention observed across Canada, US, GB, Switzerland, Netherlands, France). Same-name collisions on one screen add a given-name initial, then dojo.
+
+**D15. Kachinuki is required** (Nov 21)
+Used locally (UBC Taikai) and in Japan, rarely at club level. Needs its own match flow.
+
+**D16. Club record separate from tournament logs** (Nov 21)
+A club keeps a long-lived log of members and levels; each club day is its own tournament log referencing member IDs. Reason: team suggestions and autocomplete improve over time without merging tournaments together.
+
+**D17. Results reporting formats deferred** (Nov 21)
+No known BCKF/CKF requirement. Configurable export templates (column mapping) cover regional formats later.
+
+## Registration
+
+**D18. All sources feed one registration inbox with one review step** (Nov 21)
+Typed (quick entry, no review), Excel/CSV, Google Forms via download, MCP server so the organizer's own AI assistant can propose entries from messy emails (AI proposes, never confirms), and a registration website later. No AI or API key is built into the app.
+
+## Networking and security
+
+**D19. Hub-and-spoke sync through the main table** (Nov 21)
+Court stations connect outbound to the main table. Reason: Windows Firewall blocks inbound connections on Public networks (venue Wi-Fi), and a non-admin answering the firewall prompt creates block rules. Only the hub needs an admin to allow inbound once. Fallbacks: mDNS discovery → connect by code → USB packs. A travel router is recommended.
+
+**D20. Frame authentication** (Nov 21)
+Per-frame Ed25519 signature by default; a truncated MAC with a per-device key (not a shared group key) only when a link's constraints force it (slow radio). Stored and relayed events always keep full signatures.
+
+**D21. Radio is exploratory** (Nov 21)
+No known tournament uses radio links. Goal: a backup link outside the 2.4/5 GHz Wi-Fi bands. Candidates: powerline adapters (likely the cheapest to try first), Wi-Fi HaLow, SX1262 FSK/LoRa. Sub-GHz bands differ by region.
+
+## Technology
+
+**D22. Single portable executable + the existing browser** (Nov 21)
+One signed executable per OS embeds the web UI, runs a local web server, and opens the laptop's existing browser, with a small status page and Quit button. Reason: laptops are volunteers' own (mostly Windows) and must not need anything installed. Rejected for Phase 2: Tauri and Wails (installers; depend on WebView2, missing on a small number of Windows 10 machines, or WebKitGTK on Linux). Wails v3 remains the fallback if browser-window control proves too fragile for multi-TV output (Phase 4). Electron rejected (size, no portability gain); hosted PWA rejected (cannot run a LAN server, mDNS, or USB import).
+
+**D23. Go, not Rust or Zig** (Nov 21)
+History: Rust was chosen first (Tauri windows, Android reuse, `no_std` radio codec, exhaustive enums), then reconsidered once D22 removed Tauri. Go chosen because AI agents produce working Go fastest (simple language, fast build-test loop), the maintainer reads and debugs Go fluently at venues, and `CGO_ENABLED=0` with `modernc.org/sqlite` cross-compiles to all OSes from one machine. Accepted costs: exhaustiveness via the `exhaustive` linter instead of the compiler; more antivirus false positives (mitigated by signing); radio firmware cannot share the codec. Zig rejected: pre-1.0 churn, thin ecosystem, manual memory management.
+
+**D24. Windows first for volunteer events; macOS and Linux for the first tests** (Nov 21)
+Volunteers mostly bring Windows laptops. Phase 2 is tested on the maintainer's macOS laptop and a Framework laptop running Pop!_OS, so it must work on both.
+
+**D25. Signing locally** (Nov 21)
+Windows releases signed with AppLocation's code-signing certificate on a hardware token (publisher shows as AppLocation; approved by its owners), using jsign from macOS or signtool on Windows. macOS signed and notarized locally. CI produces unsigned artifacts. Signing is required even for USB copies (Smart App Control blocks unsigned files without reputation).
+
+**D26. Apache-2.0, open source** (Nov 21)
+Reason: widest adoption by clubs and federations (no AGPL policy friction), explicit patent grant, project name not licensed. Copied code must be Apache-compatible; reusing ideas is unrestricted.
+
+**D27. Phase 2 results export: Excel, CSV, and PDF via the browser** (Nov 21)
+UVic tests need results files. Excel via `excelize` (pure Go, BSD-3, no cgo), one sheet per activity plus a day summary; CSV alongside for anything that only reads CSV. PDF via a print stylesheet and the browser's "Save as PDF". Reason: no extra dependency, every script renders with the bundled fonts, output matches the screen. A native Go PDF library can be added later if PDFs are needed without a browser (e.g. automatic exports).

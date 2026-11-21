@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  enable:
+    # Every switch over an event or outcome type must handle every case.
+    - exhaustive
+    - errorlint
+    - gosec
+    - revive
+
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: false

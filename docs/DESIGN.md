@@ -1,0 +1,577 @@
+# Kendo Tournament System — Design Doc
+
+Nov 16, 2026 · @Kevin Buckham
+
+## Overview and principles
+
+An offline-first kendo tournament system: every court runs its own copy, results merge over the local network when it exists and by USB when it doesn't, and TVs show live court status. Target: a 300-competitor, multi-court event like Steveston, run by non-technical volunteers.
+
+Design principles:
+
+- **Fails like paper.** No single machine or network failure stops a court. Any court can drop to Paper mode, a fully independent "almost paper" sheet: type names, record results, keep going. The same mode runs a small event on one laptop with no setup at all.
+- **Just works.** One signed executable per OS with nothing to install, no IP addresses, no accounts, no config files. Devices find each other automatically.
+- **Easy for newcomers.** Users may be new to kendo as well as to the software: a guided step-by-step flow, plain-language explanations alongside kendo terms ("Men (head strike)"), sensible defaults pre-chosen, undo everywhere, and no internal jargon in the simple flow.
+- **Nothing is overwritten.** All changes are appended events. Corrections supersede; history is always recoverable and auditable.
+- **Courts own their matches.** Only the owning court writes a match result, which removes most conflicts by construction.
+- **Spreadsheet in, spreadsheet out.** Import registrations from the organizers' existing spreadsheet; export results back to one. Organizers keep their familiar artifact.
+- **Record reality, never block.** Rules guide what the UI offers; they never prevent recording what actually happened on the court. An outcome outside the configured rules is recorded with a confirmation and surfaced to the main table, and play continues.
+- **Humans resolve ambiguity.** When something can't be merged safely (a wrong-competitor correction after the bracket advanced, a conflicting edit), the main table sees a flag and decides. The system never silently guesses.
+
+## Roles and deployment
+
+Every machine runs the same app in one of three roles: main table, court station, or display. The network is optional; USB packs (dashed) carry the same events when it is down.
+
+&#91;embedded content: deployment · main table, 3 courts, displays, LAN and USB paths\]
+
+- **Main table:** creates the tournament, imports registrations, runs draws, assigns divisions to courts, resolves flags. Usually the registration desk laptop.
+- **Court station:** one laptop per shiaijo. Holds the full log, scores the matches it owns, drives its court TVs over HDMI.
+- **Court shunin / shinpan-cho:** a person, not a device. Approves court-level decisions at their court station (see Court authority), so the main table isn't a bottleneck at large events.
+- **Display:** read-only. A kiosk window on a court laptop's extra output, a streaming stick, a Raspberry Pi, or any browser.
+- **Backup main:** any court station can be promoted to main because every station holds the full log.
+
+### Hardware reality
+
+- **Laptops:** mostly volunteers' own, mostly Windows (organizers request it). Windows is the primary target for volunteer-run events, then macOS, then Linux. The first club-session tests (Phase 2) run on the developer's own laptop (macOS or Pop!_OS Linux), so Phase 2 must work on both; Windows packaging and signing are required before volunteer laptops are used (Phase 3).
+- **Install:** nothing. One signed portable executable per OS, run from a download or USB stick, opening the browser already on the laptop. Signing is required even for USB copies: unsigned builds trigger SmartScreen warnings, and Windows 11 Smart App Control blocks unsigned files without reputation.
+- **Signing:** Windows releases are signed locally with AppLocation's code-signing certificate (hardware token; publisher shows as AppLocation, approved by its owners). macOS releases are signed and notarized locally. CI produces unsigned artifacts that are signed before release.
+- **Cleanup:** a "remove this tournament from this laptop" button at end of day, since personal laptops leave with youth names on them.
+- **TVs:** rented from the venue, usually one per court, sometimes two. HDMI from the court laptop is the baseline; a second TV on the same court uses a cheap HDMI splitter (same view). The kit includes long HDMI cables.
+- **Network:** venue Wi-Fi is common but unreliable and often isolates clients; a travel router in the kit is the recommended setup.
+- **Power:** mains at each court table.
+
+## Data model
+
+The source of truth is an append-only event log per tournament. Every derived view (standings, brackets, court queues, TV displays) is computed from the log and never stored as shared mutable state.
+
+### Event envelope
+
+| Field | Purpose |
+| --- | --- |
+| `event_id` | (device\_id, seq) — globally unique, monotonic per device |
+| `hlc` | Hybrid logical clock: ordering across devices despite clock drift |
+| `wall_time` | Device wall clock, for display and audit only |
+| `device_id` | Enrolled device that authored the event |
+| `operator` | Optional initials of the person at the table |
+| `type` | Event type (see below) |
+| `payload` | Type-specific body |
+| `supersedes` | Optional event\_id this event corrects |
+| `sig` | Ed25519 signature by the authoring device |
+
+Merge = set union on `event_id`. Re-receiving an event is a no-op, so network sync and USB import share one code path.
+
+### Club record
+
+A club keeps a long-lived record (its own append-only log) of members, quick levels, and links to past sessions. Each club day or tournament is a separate tournament log that references club member IDs, so history and team-balancing data carry across days without merging tournaments together. A tournament without a club (e.g. a large open event) works exactly as before.
+
+### Identity
+
+- All entities have stable UUIDs: competitor, dojo, division, pool, bracket, match, team, court, device.
+- Matches reference competitor IDs, never names. A name fix is one event and propagates everywhere.
+- Optional external IDs for import matching and reporting, each tagged with its scheme (e.g. national federation, regional federation, registration row); a competitor may have several.
+- Names do not assume a Western given/family structure. A competitor has:
+  - **Full name** as written, in any script (required).
+  - **Nafuda name:** the short name shown large on displays, matching what is on their nafuda. Stored explicitly, never derived at display time.
+  - Optional parts: family name(s), given name(s), romanized form, reading (e.g. furigana), sort key.
+- This covers names without a family name (mononyms, Icelandic patronymics), family-first order (Japanese, Chinese, Korean, Hungarian), two surnames (Spanish and Portuguese naming, where the nafuda may show one or both), and particles (Dutch "van der", sorted under the main surname in the Netherlands).
+- Import maps whatever name columns the spreadsheet has and proposes a nafuda name (family name column if present, otherwise the last word), shown in a bulk-review list the organizer can correct before the draw.
+- Text is preserved exactly (diacritics, any script); upper-casing for display is locale-aware (e.g. Turkish dotted İ). Displays bundle fonts covering Latin, CJK, and Hangul, since the venue may have no internet.
+- Which form displays show is a per-tournament setting with regional defaults: Japan shows names as written (kanji); elsewhere shows romanized names, even for competitors whose nafuda carries kanji. Outside Japan the nafuda shows the romanized family name, a convention seen across Canada, the US, GB, Switzerland, the Netherlands, and France.
+- Court views and call screens show the nafuda name prominently, with full name and dojo secondary, so spectators and shinpan can match screen to competitor at a glance.
+- **Disambiguation:** when two competitors with the same nafuda name appear on the same screen (siblings, common surnames in one pool), the display adds a given-name initial ("TANAKA K." / "TANAKA H."), or the dojo if that still doesn't separate them. Only when needed, so normal displays stay clean.
+
+### Ordering and conflicts
+
+- Total order = (hlc, device\_id). Wall time is never used for ordering.
+- Competitor and team fields: last-writer-wins per field by hlc. If two devices edit the same field within a short window with different values, raise a conflict flag at the main table.
+- Match results: only the owning court may write. Results from a non-owner are kept but flagged, never applied silently.
+- Structural changes (draws, brackets, court assignments): main table only.
+
+### Match ownership
+
+Every match has exactly one owning court at a time. Ownership defaults from the division's court assignment and can be overridden per pool, bracket half, or single match. Transfers are a two-step handoff (see Main table operations), so an offline court can't run a match that has moved away.
+
+### Core event types
+
+- Setup: `TournamentCreated`, `DivisionDefined`, `CompetitorRegistered`, `TeamDefined`, `CourtDefined`, `DeviceEnrolled`
+- Draws: `PoolsDrawn`, `BracketGenerated`, `SeedingOverride`, `FeedRuleDefined`
+- Assignment: `OwnershipTransferRequested`, `OwnershipTransferAcked`, `OwnershipForced`
+- Match: `MatchCalled`, `MatchStarted`, `PointAwarded`, `HansokuGiven`, `EnchoStarted`, `HanteiDecided`, `MatchEnded`, `Fusen`, `Kiken`
+- Changes: `CompetitorEdited`, `CompetitorWithdrawn`, `Substitution`, `ParticipantCorrected`, `ResultVoided`
+- Ops: `CheckIn`, `NoShowCalled`, `Note`
+
+## Sync and update packs
+
+Two transports, one merge: devices exchange events over the LAN when it works and via signed USB update packs when it doesn't. Both feed the same idempotent import.
+
+### Device enrollment
+
+- The main machine creates the tournament and a tournament keypair.
+- Each court laptop or display device is enrolled once, before the event: scan a QR code or plug in a USB stick from the main machine. The main machine signs the device's public key and assigns its role (court N, display, backup main).
+- Enrollment can also be done at the venue in under a minute. No passwords to remember.
+- Events and packs from unenrolled devices are quarantined for main-table approval, not rejected outright.
+
+### Network sync
+
+- Discovery via mDNS/DNS-SD (Bonjour), service type e.g. `_kendo-tm._tcp`, advertising tournament ID and device role.
+- Connection fallbacks, in order: automatic mDNS discovery; connect by a short code shown on the main table (venue Wi-Fi often blocks mDNS even when TCP works); USB packs.
+- Windows Firewall blocks inbound connections on "Public" networks, which venue Wi-Fi usually is. Court stations therefore connect outbound to the main table (and backup main); only those machines accept inbound connections, and the pre-event self-test checks the firewall prompt was accepted. If a non-admin user answers the firewall prompt, Windows creates block rules whichever button they click, so a hub laptop (main table, or any laptop serving phones or TVs) needs an admin to click Allow once. Single-laptop mode binds 127.0.0.1 only and never triggers the prompt.
+- Peers exchange version vectors (highest seq seen per device) and send only missing events. Courts sync through the main table (hub and spoke), with court-to-court mesh where the network allows it; under 20 devices either works.
+- Transport: WebSocket over TLS with the tournament keypair as trust root; no internet or certificate authority needed.
+- Works on any LAN: venue Wi-Fi, a travel router, a phone hotspot, or a cheap switch with cables. A dedicated travel router in the kit is recommended because venue Wi-Fi often isolates clients.
+- Display devices subscribe to derived views over the same connection; they never write events.
+
+### USB update packs
+
+- One file, e.g. `court-3_2026-11-21_1432.ktpack`: a manifest (tournament ID, device ID, seq range, HLC range, wall time, event count) plus events, signed.
+- Export: one button on any device. By default it exports everything that device knows, not just its own events, so a stick carried around the hall becomes a full gossip carrier.
+- Import: plug in the stick; the app detects packs automatically and shows a one-line summary ("Court 3: 14 new results"). Import is idempotent, so importing twice or out of order is harmless.
+- Main-table-originated packs (draws, player lists, court moves) flow the other way the same way.
+- Signature check fails or tournament ID mismatch: refuse with a plain-language reason.
+
+### Device replacement
+
+If a court laptop dies, any spare laptop can take over: enroll it as a replacement for court N, import the latest pack (or sync), and continue. The new device keeps its own device ID; ownership of court N's matches transfers to it.
+
+### Low-bandwidth links and LoRa
+
+The wire protocol carries only compact events, never derived views, so a full day of results for a 300-competitor event is roughly 10–20 KB and can sync over links of a few hundred bits per second, including LoRa radios. Figures here are design estimates to validate in Phase 3.
+
+Wire efficiency rules:
+
+- **Binary encoding:** CBOR or a custom varint format on the wire; never JSON.
+- **Short IDs:** at setup every UUID gets a 16-bit tournament-local index, distributed with the draw. Wire events use indexes; UUIDs stay in storage.
+- **Delta timestamps:** HLC values sent as deltas from a per-frame base.
+- **Cheap handshake:** version vectors as (device index, varint seq) pairs, about 30 bytes for 10 devices.
+- **Frame authentication:** one Ed25519 signature per frame (not per event) by default. Only when the link's MTU and bandwidth hints make that too costly (e.g. slow LoRa modes) does the link fall back to a truncated MAC with a per-device key shared with the main table, so courts still cannot impersonate each other. Events stored and relayed over LAN or USB always carry their full signatures.
+- **Priority queue:** match results first, then competitor edits, then structural events, then notes. Displays are always fed by their local machine and never consume the slow link.
+- **Retransmit-safe:** idempotent merge means lost or duplicated frames are harmless; acknowledgement is just the receiver's updated version vector.
+- **Transport abstraction:** the sync engine talks to a link interface with MTU and bandwidth hints, implemented by WebSocket, USB pack, and LoRa serial.
+
+| Payload | Approx. size on the wire |
+| --- | --- |
+| Match result (match index, points per side, hansoku, winner, HLC delta) | 16–24 bytes |
+| Competitor name edit | 30–60 bytes |
+| Version vector handshake, 10 devices | \~30 bytes |
+| Full day of results, \~400 matches | \~10 KB |
+
+LoRa as a link:
+
+- **Throughput:** LoRa runs from roughly 0.3 to 22 kbps depending on spreading factor and bandwidth, with frames around 250 bytes. Even at 1 kbps a result reaches the main table in well under a second, and a full day of results is a few minutes of airtime.
+- **Regulation:** in Canada and the US use the licence-exempt 902–928 MHz ISM band (ISED RSS-247, FCC Part 15.247) with certified modules, which handle hopping and dwell-time rules.
+- **Hardware:** an SX1262-based board (e.g. RP2040 or ESP32 plus SX1262) running simple serial-modem firmware, connected by USB. Meshtastic devices are fine for prototyping but add their own overhead and rate limits.
+- **Media access:** one shared half-duplex channel, so the main machine polls stations in turn (simple TDMA) to avoid collisions.
+- **When it is worth it:** linking main machines across separate halls or venues, or a gym where cable and Wi-Fi are impractical. Within one gym, a travel router or a cable run is still simpler.
+
+### Radio options and hardware cost
+
+This is exploratory: no one is known to use radio links at kendo tournaments yet. The goal is a backup link outside the crowded 2.4/5 GHz Wi-Fi bands for courts far from the main machine (e.g. 2 courts in another hall), not the primary transport. Candidates: an SX1262 board with custom firmware covering both FSK and LoRa, or Wi-Fi HaLow (sub-GHz, but plain IP so normal sync works unchanged). Prices are approximate CAD from memory and need checking before purchase.
+
+| Tech | Rough rate | Range | Approx. cost per node | Notes |
+| --- | --- | --- | --- | --- |
+| LoRa (SX1262) | 0.3–22 kbps | km | $20–40 | Best range per dollar; licence-exempt at 915 MHz |
+| Sub-GHz FSK (SX1262 or CC1101) | 50–250 kbps | hundreds of m to \~1 km | $10–40 | Same board as LoRa in FSK mode: faster, shorter range |
+| ESP-NOW (ESP32, incl. long-range mode) | \~250 kbps–1 Mbps | \~100 m–1 km line of sight | $8–15 | Cheapest, but inside the 2.4 GHz Wi-Fi band, crowded in a full gym |
+| Wi-Fi HaLow (802.11ah) | Mbps | \~1 km | $70–140 | Plain IP, so normal sync works unchanged; least custom work |
+| XBee / DigiMesh 900 | \~10–200 kbps | km | $70+ | Polished mesh, but costly |
+
+Avoid 433 MHz serial modules (HC-12 and similar): North American licence-exempt rules there only suit short periodic transmissions. Amateur packet radio has licensing and encryption restrictions.
+
+Sub-GHz licence-exempt bands differ by region: roughly 902–928 MHz in North America, 863–870 MHz in Europe, and 920–928 MHz in Japan. Radio hardware and firmware settings must match the event's region.
+
+**Non-wireless alternative: powerline networking.** HomePlug AV2 or G.hn adapters carry Ethernet over the building's mains wiring, and every court table already has a power cord. No new cables, no radio regulation, no custom firmware, plain IP so normal sync works; roughly $50–100 CAD per pair (from memory, check before purchase). Works only when courts share electrical circuits with the main table, so test at the venue. Likely the cheapest backup link to try first.
+
+Estimated kit cost for a SX1262 node (board, 915 MHz antenna, USB cable, small enclosure): roughly $40–60 each.
+
+| Configuration | Nodes | Approx. SX1262 kit | Approx. HaLow kit |
+| --- | --- | --- | --- |
+| Main + 2 remote courts | 3 + 1 spare | $160–240 | $280–560 |
+| Main + 6 courts (every station) | 7 + 1 spare | $320–480 | $560–1,120 |
+
+For comparison, the baseline network kit (travel router plus a 30 m Ethernet run to a remote court) is roughly $80–150. A cable is often the cheaper primary link, with radio as the backup when cabling is impractical or fails.
+
+## Tournament structure
+
+A division is a graph of stages connected by feed rules, which covers pools, elimination, consolation ladders, third place, and split ladders with one model.
+
+### Divisions
+
+- Defined by rank band, gender, age band, and individual or team (e.g. "Women 1–3 dan", "Youth 13–15 mixed", "Men's teams").
+- Match rules: match time, ippon count (sanbon or ippon shobu), and a tie policy. Each division sets defaults that individual stages and rounds can override, because tie handling usually differs within one division (e.g. pools go to hantei after regulation time or after one encho, while semi-finals and finals use unlimited encho).
+- Tie policy (when time ends level): whether hikiwake is allowed; number of encho periods (0, 1, N, or unlimited) and their length; then hantei or hikiwake once the limit is reached.
+- Rule presets per event type, editable, saved as templates for next year.
+
+### Stages
+
+- **Pools (round robin):** standings use a tiebreak order the organizer chooses per division, with built-in guidance. Default: wins (draws scored if the tie policy allows hikiwake), then head-to-head when exactly two are tied, then ippon scored, then ippon conceded, then a play-off match. A hantei win counts as a win but adds no ippon to the tiebreak totals by default (organizer setting).
+- **Elimination ladder:** single elimination with byes placed to standard seeding.
+- **Consolation ladder:** a separate bracket fed by first-match losers.
+- **Third-place match** or shared third, per division.
+
+### Feed rules
+
+A feed rule says where a competitor goes: "winner of match M → slot S of bracket B" or "loser of match M → slot S" or "pool P rank 2 → slot S". Brackets are generated from rules and derived from results, so corrections propagate correctly.
+
+- **Consolation:** losers of each competitor's first match actually fought feed the consolation bracket. Eligibility is the organizer's decision per division, made at setup with built-in guidance explaining the trade-offs (fairness to bye recipients vs. predictable bracket size and an earlier consolation draw). Default: a bye does not count as a first match, so a competitor who had a bye and then lost their first fought match qualifies. A fusen win is treated like a bye (same setting). A loss by kiken or fusen does not qualify by default; court authority or the main table can reinstate a kiken loser cleared by a doctor.
+- Consolation draws can be generated once all first matches finish (cleaner) or progressively (faster); configurable.
+
+### Special outcomes
+
+Defaults follow FIK rules as understood here (check against the current edition); each is an organizer setting.
+
+- **Kiken (unable to continue, e.g. injury):** the `Kiken` event records the cause. Self-caused or unclear: the injured competitor loses and the opponent is awarded two ippon, any point already scored counting as one. Caused by the opponent's foul: the opponent loses. The court asks one question ("Was the injury caused by the opponent?") before confirming. The competitor takes no further part unless a doctor clears them; in team matches their remaining bouts are forfeited.
+- **Fusen (no-show):** the present competitor wins. For consolation eligibility a fusen win counts like a bye; a fusen loss does not qualify.
+- **Hantei:** always a win; adds no ippon to pool tiebreak totals by default.
+
+### Club sessions
+
+A club day is not one pre-planned tournament but a sequence of activities chosen as the day goes (e.g. a round robin for some players, then a red/white team match, then teams reshuffled for another). The club flow never asks for structure up front; its main screen asks "what's next?".
+
+- **One roster for the day:** entered once via quick entry (with late arrivals), used by every activity.
+- **Add activity** at any time:
+  - **Round robin:** tap to pick who's in (everyone or a subset). Shows cost before starting: "6 people, 15 matches, ~45 min".
+  - **Red/white team match (kohaku-sen):** two teams, any size (default 5). Point match by default; kachinuki available as an option.
+  - **Bracket:** when there isn't time for a round robin.
+  - **Free matches:** pick any two people and record the result (the whiteboard with no structure; same as Paper mode).
+- **Team builder:** suggests evenly matched teams; the organizer always has the final say.
+  - Strength estimate from whatever is known: rank if entered, today's results, and history from previous club days. Unknown competitors start as beginners; right-click sets a quick level.
+  - Balances bout by bout (position against position), not just team totals.
+  - A live balance indicator ("Even", "Red slightly stronger") updates as people are dragged; deliberate mismatches are allowed without warnings or confirmations.
+  - "Shuffle" suggests new teams for the next round, preferring new teammates.
+- **Uneven teams:** someone on the smaller team fights twice. The app suggests who (the person whose second bout gives the fairest matchup); the organizer can pick anyone and choose the position. Both bouts count in that competitor's own results.
+- **Quick rule presets** per activity: Normal (sanbon shobu, 3 min), Short (ippon shobu, 2 min), Lightning (ippon shobu, 1 min), or custom points, time, and encho. Changeable mid-activity when time runs short: applies to unstarted matches, finished results stand. Time estimates update with the rules ("Switching to Lightning: 15 matches, ~20 min"). The optional on-screen timer uses the current match length.
+- **Last-second pairings** (e.g. shinpan training): a "Next match" box where typing two names and pressing Enter creates the match ready to score, and a "Random pair" button choosing two present competitors, preferring pairs who haven't fought today.
+- **Shinpan record (optional):** note which shinpan judged a match, so training sessions are logged. Recording individual flags against the decision is a possible later addition.
+- **Club member list:** persists across club days. Quick entry autocompletes known members, bringing back their level and history, so team suggestions improve over time without anyone entering ranks.
+- **Day results:** each activity's results plus a simple overall summary.
+- Each activity is a stage in the same model, so a club session is a tournament built incrementally; nothing here is a separate code path.
+
+### Late arrivals
+
+Events often start before everyone has arrived. Late arrivals are always included; the app proposes the fairest placement in plain language ("Sam takes Alex's bye: Alex now fights Sam first") and the organizer accepts with one click or picks another option.
+
+- **Expected late:** mark a competitor "not here yet" at entry. They are in the draw, but their matches are scheduled last until they check in; if they never arrive, their matches become fusen.
+- **Pools / round robin:** the newcomer joins the smallest pool still in progress and their matches are appended to the queue. Several latecomers together can form a new pool instead.
+- **Bracket already started**, in order of preference:
+  1. Take an unfought bye slot (the bye holder now fights the newcomer).
+  2. No bye left: a play-in match against a competitor whose first match hasn't started; the winner takes the slot.
+  3. Too late for either: join the consolation bracket, or fight friendly matches outside the bracket.
+- The guided flow mentions this when choosing a format: "Expecting late arrivals? Pools handle them best."
+- Recorded as events like any other structural change, so placements are auditable and replay deterministically.
+
+### Draw rules
+
+- Separate competitors from the same dojo for as long as possible, in pools and in early bracket rounds.
+- Seeding: manual seeds plus automatic dojo separation. Draws are reproducible from a recorded random seed, so a draw can be shown to be fair.
+- Draws can be done the night before and locked; late changes edit the locked draw with events.
+
+### Team matches
+
+- Teams of any size: 5 (senpo, jiho, chuken, fukusho, taisho) and 3 are standard; club red/white matches may use 4, 6, 7 or more, with positions simply numbered beyond the named five.
+- Team order mode is the organizer's choice per division: fixed at registration (default), per stage, or per match. In per-match mode the court is pre-filled with the team's previous order and records changes before the bout.
+- If a team lines up differently from the submitted order, the court records what actually happened, with a confirmation and an informational flag.
+- Team format is chosen per division:
+  - **Point match (default):** each position fights its counterpart once; team result by individual wins, then total ippon; still tied → daihyosen (representative bout).
+  - **Kachinuki (winner stays on):** the winner of each bout stays on to face the opponent's next member; a draw eliminates both; the team that runs out of members loses. Required: used in Japan (e.g. Gyokuryūki) and locally (e.g. UBC Taikai). Needs its own court match flow.
+- Empty positions forfeit that bout; substitutions from the team roster are allowed per division rules.
+
+## Court stations
+
+The court screen shows one thing: the current match, with large buttons that mirror the paper scoresheet. A volunteer who has kept a paper sheet should need no training.
+
+### Match flow
+
+1. **Call:** the next match from the court's queue is shown with both names and dojos. One tap calls it (shown on the TV as "now calling").
+2. **Check-in at the line:** confirm both competitors present. A no-show starts a configurable grace period, then offers Fusen with one confirmation.
+3. **Score:** red and white columns with M, K, D, T buttons, hansoku, and undo. Two hansoku automatically award a point to the opponent.
+4. **Encho / hantei:** offered when time ends tied, per the round's tie policy. Any outcome remains available behind an "outside this round's rules" confirmation (e.g. shinpan give hantei in a semi-final that should have unlimited encho); the result counts immediately and the main table receives an informational flag.
+5. **Confirm:** a summary screen shows the result as it will be recorded; one tap confirms. Confirmation is the event that matters.
+6. **Next:** the queue advances automatically.
+
+### Court-side edits
+
+- Fix a competitor's name, dojo, or spelling (timestamped CompetitorEdited event).
+- Swap red/white if they lined up on the wrong side.
+- Record a substitution or wrong-competitor correction with a required note.
+- Reorder the court's queue within a division (e.g. let a competitor rest between matches).
+- Undo a confirmed result: allowed until the next match in that bracket starts; after that it requires court authority (below) or the main table.
+
+### Court authority
+
+- The court shunin or shinpan-cho approves decisions at the court station by entering their initials; the approval is recorded in the event payload, so it works offline and leaves an audit trail.
+- Later, for formal events: optional per-court PIN (reset by the main table if forgotten), or the approval request pushed to the shunin's phone over the venue LAN.
+- Delegable decisions: undo a confirmed result after the next match started, accept an outcome outside the round's rules, clear informational flags for that court.
+- The organizer chooses which decisions are delegated to courts and which stay with the main table.
+- Corrections that affect matches already played on another court always go to the main table.
+
+### Timer
+
+- Optional on-screen timer with pause, synced to the TV display. Many courts use a separate physical timer, so it is not required to record a match.
+
+### Paper record
+
+At most events today the paper scoresheet is the official record: a court volunteer scores on the laptop live while the same or another volunteer keeps the paper sheet, and runners carry sheets to the main table. The software mirrors paper; it doesn't replace it unless the organizer chooses.
+
+- The court UI must work for one person doing both jobs: entering only the final result after the match is as smooth as live scoring, and live timing is never required.
+- Print or export each court's scoresheets with pre-filled match pairings and a QR code per match, so a court that loses its laptop keeps going on paper.
+- **Paper check at the main table:** when a runner's sheet arrives, the main table scans the match QR code and marks it "checked against paper", or records a correction if it differs. Unchecked and mismatched matches are visible on the oversight dashboard.
+- Bulk-enter mode for back-filling paper results quickly, with the original wall time recorded.
+
+### Input options
+
+- Touchscreen laptop or tablet in a browser connected to the court laptop.
+- Keyboard shortcuts for fast operators.
+- Optional: cheap USB numpad or game controller as a dedicated scoring keypad.
+
+## Paper mode
+
+Paper mode is a zero-setup, fully independent scoring sheet: type two names, record the result, next row. It runs a 12-person club shiai on one laptop and is the fallback for any court that loses contact with everything else.
+
+### How it works
+
+- **Start:** open the app and choose Paper mode. No tournament, enrollment, divisions, or draws needed.
+- **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
+- **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
+- **Keyboard first:** Tab between cells, Enter for a new row. A fast operator never touches the mouse.
+- **Optional structure:** buttons to turn the typed names into a pool or a bracket, but the sheet can stay completely freeform.
+- **TV output:** the court view shows the current row and the next few rows over HDMI, with no network required.
+- **Print and export:** the sheet prints cleanly and exports to CSV or PDF.
+
+### Still safe underneath
+
+- Every entry is an event in a local log, so undo works and nothing is lost on a crash or power blip.
+- **Attach later:** a paper-mode sheet can be attached to a full tournament. Typed names are matched to registered competitors with confirmation, and rows become results for that court. This is how a court that fell back mid-event rejoins.
+
+Because it needs no sync or draws, Paper mode ships in the first release (the single-laptop club tournament, see MVP scope) alongside the guided flow.
+
+## Main table operations
+
+The main table owns structure (divisions, draws, court assignments) and resolves anything flagged; courts own results.
+
+### Registration
+
+Every source feeds a **registration inbox** of proposed entries. Nothing becomes a competitor until the organizer confirms it in one review step: likely duplicates flagged (same name and dojo, near-identical spellings), rank and age checked against divisions, nafuda names confirmed. Confirmed entries become `CompetitorRegistered` events.
+
+| Source | How | When |
+| --- | --- | --- |
+| Typed | Quick entry (below); goes straight in, no review step | First release |
+| Excel / CSV | Column-mapping screen that remembers mappings for next year | First release |
+| Google Forms | Responses land in a Google Sheet; download as XLSX and import. A ready-made Google Form template maps automatically | First release (via download); direct Sheets link later |
+| Messy emails, PDFs, screenshots | Built-in MCP server: the organizer's own AI assistant (e.g. Claude) parses the material and proposes entries into the inbox. The AI can propose, never confirm | Soon after first release |
+| Registration website | Optional separate online service feeding the same inbox; needs internet, so it stays outside the offline core | Later |
+
+- The MCP server exposes tools such as listing divisions and proposing registrations; no AI or API key is built into the app.
+
+**Quick entry** (as fast as writing on a whiteboard; the default for small club events):
+
+- One box: type a name, press Enter, type the next. Focus stays in the box. "Kevin" and "Kevin Buckham" are both fine; first names only is normal when everyone knows each other.
+- Paste a list (one name per line) to add everyone at once.
+- Names display exactly as typed. With two or more words the app silently stores the last word as a family-name hint for later; it never asks.
+- Duplicate names are highlighted ("Two Kevins. Add an initial?"); ignoring it is fine, and displays show "Kevin (2)".
+- Right-click (or long-press) a name for everything else: edit, add details (rank, dojo, script names, nafuda name), withdraw, remove.
+- Late additions use the same box at any time and go into an unfought pool or bracket slot.
+- No divisions required: everyone goes into one group ("Everyone") unless the organizer splits it.
+- Player lists and draws reach courts by sync or USB pack.
+
+### Last-minute changes
+
+| Situation | Action | Effect |
+| --- | --- | --- |
+| Competitor missing | Withdraw, or court calls Fusen | Remaining matches forfeit; pool standings and bracket update |
+| Name wrong | Edit competitor (main or court) | One event; every display updates |
+| Wrong competitor fought | ParticipantCorrected with note | Result reassigned; any already-advanced downstream matches flagged for review |
+| Late entry | Add by quick entry at any time | App proposes a placement (see Late arrivals); organizer accepts with one click |
+| Injury mid-event | Kiken / withdraw | Remaining matches forfeit per rules |
+| Division rank/age error | Move competitor to another division | Allowed before their first match; otherwise flagged |
+| Rule changed on the day | Edit tie policy (division, stage, or round) | Applies to matches not yet started; recorded results stand |
+| Shinpan applied the wrong rule | Court records what happened, with confirmation | Result counts; informational flag at main table |
+
+### Moving work between courts
+
+All moves are ownership transfers at division, pool, bracket-section, or single-match granularity.
+
+1. Main table issues OwnershipTransferRequested (e.g. Women 1–3 dan pending matches: court A → court C).
+2. Court A receives it, finishes any match in progress, and acks. Its queue drops those matches.
+3. Court C picks them up after the ack. Matches already played stay recorded as played on A.
+4. If A is offline, the transfer waits. The main table can force it (OwnershipForced), with a warning to confirm A is not running those matches. A force travels to A by sync or USB pack and stops A's queue.
+
+Common patterns, all the same mechanism:
+
+- Split a ladder: top half on court A, bottom half on court B.
+- Move the final (and semi-finals) to a featured court.
+- Merge two light courts late in the day.
+- Balance load: the main table sees each court's remaining matches and estimated finish time and gets suggested moves.
+
+### Oversight dashboard
+
+- Per court: current match, queue length, estimated finish time, last sync time, offline warning.
+- Flags inbox: conflicts, quarantined events, corrections needing review.
+- Results by division, printable for medal presentation.
+
+## TV displays
+
+Displays are read-only browser pages fed live from any enrolled device; HDMI from a court laptop is the baseline, and streaming sticks or a Raspberry Pi are optional upgrades.
+
+### Layouts
+
+- **Court view:** court name and number, division, current match with red and white sides (nafuda name large, then full name and dojo, ippon marks M/K/D/T, hansoku triangles), match state (called, fighting, encho, hantei), and the next 3–5 matches with names. A "please report to court" highlight for the on-deck pair.
+- **Hall overview:** all courts in a grid, current match and next-up per court, rotating pages if courts exceed screen space. Suited to the lobby.
+- **Bracket view:** live bracket or pool table for one division, auto-cycling divisions.
+- **Results view:** finished divisions with placings, for the medal area.
+- **Announcement overlay:** main table can push a message ("Lunch break until 1:00", "Women's teams to court B") to all screens.
+
+Design rules: readable at 10 m (large type, high contrast), red/white colours matching tasuki, no animation beyond a brief highlight on a score change, works at 720p and 1080p, and a visible "last update" stamp plus an offline banner if the feed stops.
+
+### Multiple TVs per laptop
+
+- Each HDMI or USB-C output gets a fullscreen browser window pinned to one view, configured by picking a view per detected screen. Planned approach: one Edge/Chrome `--app` window per display, each with its own `--user-data-dir` and `--window-position`, then fullscreen. This is unofficial and must be proven in Phase 4 (display unplug/replug, 8-hour run); Wails v3, which has a screens API, is the fallback.
+- Typical laptops drive 2–3 external displays through USB-C/Thunderbolt docks. DisplayLink adapters add more but need a driver on Linux; prefer native outputs.
+
+### Streaming devices
+
+| Device | Approach | Notes |
+| --- | --- | --- |
+| Fire TV Stick | Small kiosk app (sideloaded) or Silk browser at the local URL | Kiosk app finds the server by mDNS and shows a pairing code |
+| Google TV / Chromecast with Google TV | Same kiosk app (Android) | Preferred over the Cast protocol |
+| Older Chromecast (no OS) | Chrome tab casting as last resort | Laggy and tied to a browser tab |
+| Raspberry Pi | Boots straight into the display page | Most robust; wired Ethernet possible |
+| Any smart TV browser | Open the local URL | Varies by TV; fine as a fallback |
+
+The Cast protocol's custom receiver is avoided: it must be hosted over public HTTPS and browsers block it from talking to a plain local server.
+
+### Pairing a display
+
+A new display shows a 4-digit code. The main table or any court picks a view and enters the code. No typing URLs on a TV remote.
+
+## Failure modes and recovery
+
+Every failure has a fallback that a volunteer can execute from an on-screen prompt, without calling the developer.
+
+| Failure | What the user sees | Recovery |
+| --- | --- | --- |
+| Network down | Banner: "Offline — results saved here" | Keep scoring; USB pack runs every 30–60 min or when the banner prompts |
+| Court laptop dies | Court can't score | Paper sheets; spare laptop enrolled as replacement; import latest pack; back-fill paper results |
+| Main machine dies | No structural changes possible | Any court can be promoted to main (has full log); backup main enrolled ahead of time |
+| Power blip | App restarts | Database writes are atomic (SQLite WAL); app reopens to the same screen |
+| Clock wrong on a laptop | Nothing | HLC ordering ignores wall clocks; main table warns if drift exceeds 5 min |
+| Wrong pack imported (other tournament) | Refused with reason | None needed |
+| Same pack imported twice | "Nothing new" | None needed |
+| Display loses feed | Offline banner and last-update time on TV | Auto-reconnect; switch to HDMI from a court laptop |
+| Operator confirms wrong result | Undo, or correction at main table | Correction event; history kept |
+| Two courts ran the same match | Conflict flag at main table | Main table picks the valid result; the other is voided with a note |
+
+Operational safeguards:
+
+- Automatic local backups every few minutes and on every confirmed result.
+- One-button "export everything" to USB for end-of-day archiving.
+- A pre-event self-test: each device checks discovery, sync, display output, and USB write, then shows a green tick.
+
+## Additional features worth including
+
+Beyond the requirements listed so far, these are the gaps most likely to matter at a real event; the top three are worth designing in from day one.
+
+| Feature | Why it matters | Priority |
+| --- | --- | --- |
+| Shinpan assignment and rotation | Referee scheduling is a major day-of headache; track who is on which court and avoid shinpan judging their own dojo | High |
+| Youth name privacy | Option to show first name and last initial (or dojo only) on public screens for minors | High |
+| Practice / demo mode | Built-in sample club tournament (~12 fictional competitors) in a sandbox marked "PRACTICE — not real", one-button reset, never mixes with real data; guided tour a mentor can walk a newcomer through; fast-forward with random results to fill a bracket during a demo | High, first release |
+| Day-of check-in desk | Mark attendance before draws lock; no-shows removed before the first call instead of mid-pool | Medium |
+| Phone results page | Coaches and parents scan a QR code to see their division on the venue LAN; read-only, rate-limited | Medium |
+| Printable outputs | Court sheets, pool sheets, bracket posters, placings for medals, certificates | Medium |
+| Shinai inspection log | Record pass/fail per competitor at the check station | Medium |
+| Fighting spirit award (kantosho) | Shinpan nominations recorded per division | Low |
+| Results export | Spreadsheet, PDF, and a static HTML results page; configurable export templates (column mapping, like import) so any federation or region can match its own reporting format | Medium |
+| Internationalized UI | Translation-ready from day one; English and French first for Canadian events, Japanese a likely next; kendo terms kept as-is | Medium |
+| Statistics | Ippon by technique, match durations; useful for planning next year's schedule | Low |
+| Audit export | Full event history for a disputed result | Low (free from the log) |
+
+Estimated finish times per court come cheaply from recorded match durations and feed both the main table's load balancing and the "next up" lists on TVs.
+
+## MVP scope and phases
+
+The first release is a single-laptop club tournament with no external display, aimed at a UVic Kendo in-house event run by people who may be new to kendo. Multi-court sync and TVs follow. Everything is built on the event log from day one, so later phases extend the first release rather than replace it. Each phase ends with a gate it must pass before the next starts.
+
+1. **Core log and model.** Event envelope, HLC, SQLite store, derived views for pools and single elimination, individual divisions only. The international name model (full name, nafuda name, optional parts, reading, romanized form, sort key) and scheme-tagged external IDs are in the model from the start, as is the club record that links members across sessions.
+   - Gate: a recorded 300-competitor tournament replays deterministically from the log.
+2. **Single-laptop club tournament (first release).** Club session flow for newcomers: enter the day's roster, then add activities as the day goes (round robin on any subset, red/white team match with team builder and shuffle, bracket, free matches), then day results. Team matches (point match and kachinuki, any team size) are in this phase because club days use them. Whiteboard-fast quick entry (type a name, Enter, next; paste a list; first names only is fine), plus registration inbox with Excel/CSV and Google Forms (via download) import and review step. Pools and single elimination, scoring on the same screen, results, Paper mode, practice mode with sample tournament, guided tour and fast-forward. Results export: Excel (`.xlsx`, one sheet per activity plus a day summary), CSV alongside, and PDF via a print-friendly results page ("Print / Save as PDF" in the browser). Runs on macOS, Linux, and Windows; first tests on macOS and Pop!_OS.
+   - Gate: a UVic in-house tournament run end to end by someone who has not used the app before, after a practice-mode walkthrough; results match the paper record.
+3. **Court station and sync.** Court match flow, court-side edits and authority, mDNS discovery and connect-by-code, network sync, USB update packs, device enrollment. MCP registration import.
+   - Gate: simulated 6-court event with random network drops and USB-only courts converges to identical state on every device.
+4. **Displays.** Court view, hall overview, multi-output kiosk windows, pairing codes. HDMI first.
+   - Gate: 8 hours of continuous display with no reconnect intervention.
+5. **Main table operations.** Ownership transfers, forced moves, corrections, flags inbox, oversight dashboard, paper check, spreadsheet export.
+   - Gate: shadow run at a multi-court club tournament, results match the official paper record.
+6. **Full feature set.** Formal team divisions (registration, order modes, substitutions), consolation ladders, feed rules UI, shinpan rotation, youth privacy, printing, Fire TV / Google TV kiosk app.
+   - Gate: shadow run at a large event (e.g. Steveston) driving spectator TVs.
+7. **Primary use (organizer's choice).** Software may become the official record with paper as backup; many events will keep paper official, with paper checks at the main table.
+
+Deferred: federation results reporting formats (export templates cover most needs), registration website. Out of scope: payments, cloud hosting, live video, federation ranking integration.
+
+## Implementation notes
+
+Stack: a single Go executable per OS that embeds the web UI, runs a local web server, and opens the laptop's existing browser. The same pages serve the laptop's own screen, TVs, and phones.
+
+**Delivery:** laptops are volunteers' own and must not need anything installed. One signed portable executable (run from a download or USB stick) needs no installer, no admin rights, and no system web view: Edge ships with Windows 10/11, and macOS and Linux always have a browser. Tauri and Wails were rejected for Phase 2 because they depend on WebView2 (absent on a small number of Windows 10 machines) or WebKitGTK and are distributed as installers.
+
+**Language:** Go over Rust, because AI agents produce working Go fastest (simple language, one obvious way, fast build-test loop), the maintainer reads and debugs Go fluently at venues, and pure-Go builds (`CGO_ENABLED=0`, `modernc.org/sqlite`) cross-compile to Windows, macOS, and Linux from one machine with no toolchains. Accepted trade-offs: no compiler-enforced exhaustive enums (the `exhaustive` linter plus golden and property tests compensate); more antivirus false positives on Go binaries (signing and Microsoft submission mitigate); a radio-firmware wire codec cannot share code with the app (radio is exploratory and the codec is small). Zig was rejected (pre-1.0 churn, thin ecosystem, manual memory management).
+
+**Verify on a real Windows laptop before volunteer use** (standard user, Public network profile): signed and unsigned exe from a download, FAT32/exFAT stick, and NTFS stick (SmartScreen, Smart App Control, Defender); firewall behaviour on 127.0.0.1 vs 0.0.0.0 as non-admin and admin; signing from macOS with jsign and the hardware token; mDNS on the Public profile; VirusTotal scan of the signed build; Edge `--app` windows on two external displays.
+
+### Stack
+
+| Concern | Choice |
+| --- | --- |
+| Core domain, events, derivations | Go, pure functions, no I/O (`internal/core`) |
+| Storage | SQLite via `modernc.org/sqlite` (pure Go, no cgo; WAL mode), event table plus materialized view caches |
+| Local server | Go `net/http` plus a WebSocket library, for the UI, sync, and live views; Phase 2 binds 127.0.0.1 only |
+| Discovery | mDNS/DNS-SD via a pure-Go library (Phase 3) |
+| Crypto | Go standard library `crypto/ed25519` and `crypto/tls`; TLS with tournament-rooted certs |
+| App shell | None: the executable opens the existing browser (Edge/Chrome `--app` window where available, otherwise a normal tab) and shows a small "Taikai is running" status page with a Quit button, so closing a tab never leaves a hidden server running. Wails v3 (Go, multi-window, stable since Oct 2026) is the fallback if browser window control proves too fragile for TVs |
+| Builds | `CGO_ENABLED=0` cross-compiles for Windows, macOS, and Linux from any machine; CI produces unsigned artifacts |
+| Signing | Locally: Windows with jsign and the hardware token (one signature per exe), macOS signed and notarized |
+| UI | Svelte or React, embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
+| TV kiosk app | Minimal Android WebView app with mDNS lookup and pairing code (Fire TV, Google TV) |
+| Raspberry Pi | Chromium kiosk image pointing at discovered server |
+
+### Repository layout
+
+One Go module (`taikai`); packages are added when their phase starts.
+
+- `cmd/taikai`: the executable: starts the server, opens the browser, status page
+- `internal/core`: entities, events, feed rules, standings, bracket derivation
+- `internal/store`: SQLite persistence, backups
+- `internal/server`: HTTP and WebSocket server, embedded UI
+- `internal/sync`: version vectors, network protocol, discovery
+- `internal/pack`: update pack format, signing, import/export
+- `web/`: UI for court, main table, displays (built and embedded with `go:embed`)
+- `kiosk-android/`: TV app
+- `docs/`: this design, event schema reference
+
+### Invariants to test
+
+- **Convergence:** any set of devices that has received the same events derives identical state, regardless of order, duplication, or partition. Property-test this with randomized event delivery.
+- **Determinism:** replaying a log reproduces brackets, draws (from the recorded seed), and standings exactly.
+- **Ownership:** a non-owner's result never changes derived state without a main-table decision.
+- **Rules never reject results:** a match result that violates the configured tie policy or match rules is still applied to derived state; it only raises an informational flag.
+- **Pack safety:** fuzz the pack parser; tampered or foreign packs are refused.
+
+### Working with Claude Code
+
+- This doc lives in `docs/DESIGN.md`; the principles and invariants are summarized in `CLAUDE.md` so every session sees them.
+- Build `internal/core` first with golden-file tests (a pool of 5, a 37-person bracket with byes, a team match with daihyosen, a club red/white match with uneven teams) before any UI.
+- Build a tournament simulator early: it generates registrations, plays random matches across N courts with network drops, and checks convergence. It also becomes the practice-mode data source.
+
+## Open questions
+
+- [x] Consolation eligibility: does a bye count as a first match? **Decided:** organizer chooses per division with interactive guidance; default is no.
+- [x] Pool tiebreak order used at BC events, and whether it differs by tournament. **Decided:** varies by tournament; organizer chooses with guidance, sensible default provided.
+- [x] Do local tournaments run hantei in individual elimination, or unlimited encho only? **Decided:** varies by tournament and by round; handled by a tie policy set per division and overridable per stage or round.
+- [x] Team order: submitted once per tournament or per match? **Decided:** organizer chooses per division (fixed at registration, per stage, or per match); default fixed at registration.
+- [x] Who enters results today at Steveston: court table volunteers or runners to the main table? **Answered:** both. Court volunteers score on a laptop live; paper is the official record and runners carry sheets to the main table. Drives the paper check and single-operator court UI.
+- [x] Hardware realities: how many laptops and TVs are available, and are they owned by the organizers or borrowed? **Answered:** mostly volunteer Windows laptops; venue-rented TVs, one or two per court; unreliable venue Wi-Fi or a private network; mains power. See Hardware reality.
+- [x] Licence: open source from the start? AGPL, GPL, or a permissive licence affects reuse of ideas from existing projects. **Decided:** open source, Apache-2.0, for wide community adoption (no AGPL policy friction, explicit patent grant, project name protected). Code copied from other projects must be Apache-compatible; reusing ideas is unrestricted.
+- [x] Federation reporting format, if any, for CKF/BCKF results. **Answered:** none known for BCKF/CKF. Other regions (e.g. Japan) may differ; unconfirmed. Handled by configurable export templates and scheme-tagged external IDs rather than any hard-coded format.
+- [ ] Confirm with someone running events in Japan: required results paperwork. (Name display convention answered: kanji in Japan, romanized elsewhere.)
+- [x] Slow-link authentication: per-frame Ed25519 signature (64 bytes, about a quarter of a LoRa frame) or a truncated MAC with a tournament group key (8–16 bytes, but any enrolled device could forge another's frames)? **Decided:** per-frame signature by default; per-device MAC (not a shared group key) only when a link's constraints force it.
+- [x] Club red/white matches: how are uneven teams handled, and how are teams picked? **Answered:** someone on the smaller team fights twice; the app suggests evenly matched teams and the organizer adjusts freely.
+- [x] Club red/white matches: point match, kachinuki, or both? **Decided:** point match by default; kachinuki available but rarely used.
+- [ ] Backup link outside Wi-Fi bands: prototype and compare powerline adapters, Wi-Fi HaLow, and SX1262 FSK/LoRa at a real venue.
