@@ -33,7 +33,7 @@ Goal: the domain model and log, with no UI, proven by tests.
 Goal: run a UVic Kendo in-house practice day on one laptop with no TV, usable by people new to kendo (D2–D5).
 
 App shell (D22):
-- [ ] `cmd/taikai`: local server on 127.0.0.1, opens the existing browser, "Taikai is running" status page with Quit
+- [ ] `cmd/shinpanda`: local server on 127.0.0.1, opens the existing browser, "Shinpanda is running" status page with Quit
 - [ ] UI framework chosen (Svelte or React), embedded with `go:embed`
 - [ ] Builds for macOS, Linux, and Windows; signed macOS build
 

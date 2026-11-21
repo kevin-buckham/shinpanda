@@ -1,4 +1,4 @@
-// Package core is the domain model of the Taikai kendo tournament system.
+// Package core is the domain model of the Shinpanda kendo tournament system.
 //
 // Everything here is pure: no I/O, no system clock, no randomness except from
 // a recorded seed. State is always derived by folding the append-only event

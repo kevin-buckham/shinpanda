@@ -1,4 +1,4 @@
-# Taikai
+# Shinpanda
 
 Offline-first kendo tournament system.
 
@@ -37,10 +37,10 @@ Phase 1 (core log and model) leading to Phase 2: a single-laptop club session (U
 
 ## Code layout and rules
 
-- Go module `taikai`, single binary.
+- Go module `shinpanda`, single binary.
 - `internal/core`: entities, events, derivations. Pure functions: no I/O, no `time.Now()`, no unseeded randomness, no goroutines.
 - `internal/store`: SQLite (WAL) persistence and backups via `modernc.org/sqlite` (pure Go, no cgo). No domain logic.
-- Later packages (`internal/server`, `internal/sync`, `internal/pack`), `cmd/taikai`, and `web/` are added when their phase starts, not before.
+- Later packages (`internal/server`, `internal/sync`, `internal/pack`), `cmd/shinpanda`, and `web/` are added when their phase starts, not before.
 - Keep `CGO_ENABLED=0` builds working for every target; never add a cgo dependency.
 - Event types are a closed set: model them as a typed constant (or sealed interface) and switch over them exhaustively; the `exhaustive` linter enforces it.
 - Matches reference competitor IDs, never names. Names follow the international name model (full name, nafuda name, optional parts); never assume a Western given/family split.

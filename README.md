@@ -1,4 +1,4 @@
-# Taikai
+# Shinpanda
 
 An offline-first kendo tournament system. Every court runs its own copy, results merge over the local network or by USB stick, and TVs show live court status. It also runs a club practice day on one laptop: type names, add a round robin or a red/white team match, and score.
 

@@ -16,7 +16,7 @@ Last updated: 2026-11-21.
 ## Current state
 
 - Design complete enough to start Phases 1 and 2. All original open questions are resolved except those listed below.
-- Repository scaffolded: Go module `taikai`, empty `internal/core` and `internal/store` packages with placeholder tests, lint config, Apache-2.0 licence. No domain code yet.
+- Repository scaffolded: Go module `shinpanda`, empty `internal/core` and `internal/store` packages with placeholder tests, lint config, Apache-2.0 licence. No domain code yet.
 - No git remote yet.
 
 ## Environment

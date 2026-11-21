@@ -1,4 +1,4 @@
-# Kendo Tournament System — Design Doc
+# Shinpanda: Kendo Tournament System — Design Doc
 
 Nov 16, 2026 · @Kevin Buckham
 
@@ -521,7 +521,7 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 | Local server | Go `net/http` plus a WebSocket library, for the UI, sync, and live views; Phase 2 binds 127.0.0.1 only |
 | Discovery | mDNS/DNS-SD via a pure-Go library (Phase 3) |
 | Crypto | Go standard library `crypto/ed25519` and `crypto/tls`; TLS with tournament-rooted certs |
-| App shell | None: the executable opens the existing browser (Edge/Chrome `--app` window where available, otherwise a normal tab) and shows a small "Taikai is running" status page with a Quit button, so closing a tab never leaves a hidden server running. Wails v3 (Go, multi-window, stable since Oct 2026) is the fallback if browser window control proves too fragile for TVs |
+| App shell | None: the executable opens the existing browser (Edge/Chrome `--app` window where available, otherwise a normal tab) and shows a small "Shinpanda is running" status page with a Quit button, so closing a tab never leaves a hidden server running. Wails v3 (Go, multi-window, stable since Oct 2026) is the fallback if browser window control proves too fragile for TVs |
 | Builds | `CGO_ENABLED=0` cross-compiles for Windows, macOS, and Linux from any machine; CI produces unsigned artifacts |
 | Signing | Locally: Windows with jsign and the hardware token (one signature per exe), macOS signed and notarized |
 | UI | Svelte or React, embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
@@ -530,9 +530,9 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 
 ### Repository layout
 
-One Go module (`taikai`); packages are added when their phase starts.
+One Go module (`shinpanda`); packages are added when their phase starts.
 
-- `cmd/taikai`: the executable: starts the server, opens the browser, status page
+- `cmd/shinpanda`: the executable: starts the server, opens the browser, status page
 - `internal/core`: entities, events, feed rules, standings, bracket derivation
 - `internal/store`: SQLite persistence, backups
 - `internal/server`: HTTP and WebSocket server, embedded UI
