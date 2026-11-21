@@ -320,11 +320,63 @@ func TestBackupRemovesFailedDestination(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	dest := filepath.Join(t.TempDir(), "backup.db")
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "backup.db")
 	if err := s.Backup(dest); err == nil {
 		t.Fatal("backup on closed store succeeded")
 	}
-	if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("failed backup left a destination: %v", err)
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("failed backup left entries %v, err %v", entries, err)
+	}
+}
+
+func TestBackupPublishesOnlyCompletedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "backup.db")
+	const contents = "completed snapshot"
+	err := writeBackup(dest, func(path string) error {
+		if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("destination visible before snapshot finished: %v", err)
+		}
+		return os.WriteFile(path, []byte(contents), 0o600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(dest) // #nosec G304 -- Destination is inside t.TempDir.
+	if err != nil || string(got) != contents {
+		t.Fatalf("published file contains %q, error %v", got, err)
+	}
+	requireOnlyBackup(t, dir)
+}
+
+func TestBackupPublishCollisionKeepsDestination(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "backup.db")
+	err := writeBackup(dest, func(path string) error {
+		if err := os.WriteFile(path, []byte("snapshot"), 0o600); err != nil {
+			return err
+		}
+		return os.WriteFile(dest, []byte("existing backup"), 0o600)
+	})
+	if err == nil {
+		t.Fatal("publication replaced the destination")
+	}
+	got, err := os.ReadFile(dest) // #nosec G304 -- Destination is inside t.TempDir.
+	if err != nil || string(got) != "existing backup" {
+		t.Fatalf("existing destination contains %q, error %v", got, err)
+	}
+	requireOnlyBackup(t, dir)
+}
+
+func requireOnlyBackup(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "backup.db" {
+		t.Fatalf("unexpected backup directory entries: %v", entries)
 	}
 }

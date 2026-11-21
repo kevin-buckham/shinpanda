@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -214,30 +213,6 @@ func (s *Store) MaxHLC() (core.HLC, error) {
 		return core.HLC{}, fmt.Errorf("read maximum event timestamp: %w", err)
 	}
 	return hlc, nil
-}
-
-// Backup writes a SQLite snapshot to a new file.
-func (s *Store) Backup(dest string) error {
-	if dest == "" {
-		return errors.New("backup destination is empty")
-	}
-	absolute, err := filepath.Abs(dest)
-	if err != nil {
-		return fmt.Errorf("resolve backup destination: %w", err)
-	}
-	// VACUUM INTO accepts an empty file. Reserve its name first so that an
-	// existing empty file or concurrent backup is never overwritten.
-	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- The caller supplies the new backup destination.
-	if err != nil {
-		return fmt.Errorf("create backup destination: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("close backup destination: %w", errors.Join(err, os.Remove(absolute)))
-	}
-	if _, err := s.db.Exec("VACUUM INTO ?", absolute); err != nil {
-		return fmt.Errorf("write backup: %w", errors.Join(err, os.Remove(absolute)))
-	}
-	return nil
 }
 
 func rollback(tx *sql.Tx) {

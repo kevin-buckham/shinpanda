@@ -17,7 +17,7 @@ Last updated: 2026-11-21.
 
 - Design complete enough to start Phases 1 and 2. All original open questions are resolved except those listed below.
 - Go module `github.com/kevin-buckham/shinpanda`. `internal/core` implements signed envelopes, authoring, hybrid logical clocks, quarantine, deterministic event ordering, and version vectors. `internal/store` provides the SQLite event store, atomic writes, manual backups, and restart replay.
-- Phase 1a is complete. Tests cover event-log convergence and deterministic ordering. Tournament state folding and its convergence and replay tests remain in Phases 1b and 1d. Automatic backup scheduling remains in Phase 2.
+- Phase 1a is complete. Tests cover event-log convergence and deterministic ordering. Tournament state folding and its convergence and replay tests remain in Phases 1b and 1d. Manual backups sync their snapshot before publishing it at the requested path without replacing existing files. Automatic backup scheduling remains in Phase 2.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
 - Logo drafts (AI-generated) are in `docs/branding/logo-ideas/`, deliberately not committed; only the chosen logo will be committed, as a clean SVG/PNG.
 - Repository description and topics on GitHub not yet set (candidate: "Offline-first kendo tournament software: run a club practice day or a multi-court taikai, from one laptop to every shiaijo. 🐼").
