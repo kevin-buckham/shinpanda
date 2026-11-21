@@ -42,6 +42,10 @@ Phase 1 is split into four plans: **1a event log**, 1b tournament model, 1c brac
 
 ## Still open
 
+- Phase 1c design review: distinguish scheduled bracket slots, team lineups and actual bouts. Cover an unresolved semifinal feed, a bye reassigned to a late arrival and one competitor fighting twice. Record the rules revision known to the court at start or final entry. A temporary replay test showed that a rule edit arriving later with an earlier HLC changed a confirmed fusen award from two ippon to one.
+- Before the Phase 2 scoring UI, define how live actions such as a mis-entered hansoku are undone and make the durable save the boundary for acknowledging an operator's action.
+- Before multi-device recovery, model authority changes over time and define which public trust data accompanies a backup. Temporary tests showed that changing the main device on replay loses the original tournament, and two writers resumed from the same sequence can produce different signed histories for which version-vector sync reports no missing events.
+
 - Phase 5 arbitration must let the main table adopt a flagged non-owner report when a match has no accepted result. Phase 1b supports main-table corrections to an existing confirmed result.
 - Japan: required results paperwork (unconfirmed; export templates are the plan).
 - Backup link outside Wi-Fi bands: prototype powerline, Wi-Fi HaLow, and SX1262 at a real venue (Phase 3+).
