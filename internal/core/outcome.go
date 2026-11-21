@@ -5,8 +5,10 @@ import (
 	"math"
 )
 
+// OutcomeKind identifies how the referees decided a bout.
 type OutcomeKind string
 
+// Outcomes supported by the individual bout projection.
 const (
 	OutcomePoints   OutcomeKind = "points"
 	OutcomeHikiwake OutcomeKind = "hikiwake"
@@ -15,8 +17,10 @@ const (
 	OutcomeKiken    OutcomeKind = "kiken"
 )
 
+// KikenCause records why the injured competitor could not continue.
 type KikenCause string
 
+// Recognized causes for a kiken decision.
 const (
 	KikenSelf         KikenCause = "self"
 	KikenUnclear      KikenCause = "unclear"
@@ -32,6 +36,7 @@ type BoutScore struct {
 	Encho        int `json:"encho"`
 }
 
+// Validate checks the counters and whether the combined ippon totals fit.
 func (s BoutScore) Validate() error {
 	if s.RedIppon < 0 || s.WhiteIppon < 0 || s.RedHansoku < 0 || s.WhiteHansoku < 0 || s.Encho < 0 {
 		return errors.New("scores and extension count must be nonnegative")
@@ -42,6 +47,7 @@ func (s BoutScore) Validate() error {
 	return nil
 }
 
+// RecordedOutcome is the court's decision, including any explicitly declared winner.
 type RecordedOutcome struct {
 	Kind     OutcomeKind `json:"kind"`
 	Winner   EntityID    `json:"winner,omitempty"`
@@ -107,6 +113,7 @@ func (o RecordedOutcome) ValidateScore(red, white EntityID, score BoutScore, rul
 	return nil
 }
 
+// MatchResult is a confirmed decision with its standings contributions and advisories.
 type MatchResult struct {
 	Kind                 OutcomeKind
 	Winner               EntityID

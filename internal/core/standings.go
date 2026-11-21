@@ -10,6 +10,7 @@ import (
 // Tiebreak is a single step applied independently to each still-tied group.
 type Tiebreak string
 
+// Pool ranking criteria, in the vocabulary stored in the event log.
 const (
 	TiebreakWins         Tiebreak = "wins"
 	TiebreakHeadToHead   Tiebreak = "head_to_head"
@@ -18,12 +19,14 @@ const (
 	TiebreakPlayoff      Tiebreak = "playoff"
 )
 
+// PoolRules sets the ranking criteria and the points awarded for wins and draws.
 type PoolRules struct {
 	TiebreakOrder []Tiebreak `json:"tiebreak_order,omitempty"`
 	WinPoints     *int       `json:"win_points,omitempty"`
 	DrawPoints    *int       `json:"draw_points,omitempty"`
 }
 
+// Validate checks scoring weights and the order of the ranking criteria.
 func (r PoolRules) Validate() error {
 	if (r.WinPoints != nil && *r.WinPoints < 0) || (r.DrawPoints != nil && *r.DrawPoints < 0) {
 		return fmt.Errorf("pool win and draw points must be nonnegative")

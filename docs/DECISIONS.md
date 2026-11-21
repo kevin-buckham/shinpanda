@@ -64,6 +64,9 @@ Used locally (UBC Taikai) and in Japan, rarely at club level. Needs its own matc
 **D16. Club record separate from tournament logs** (Nov 21)
 A club keeps a long-lived log of members and levels; each club day is its own tournament log referencing member IDs. Reason: team suggestions and autocomplete improve over time without merging tournaments together.
 
+**D29. Enroll a separate author identity in each log** (Nov 21)
+A device receives a distinct device UUID and keypair for each club or tournament log. One laptop can therefore keep its club record and run several tournaments while each database independently restores the author's sequence. This preserves globally unique event IDs and gives each log contiguous version vectors. Club and session history join through domain UUIDs. Enrollment tooling must persist the log's identities and keys alongside its configuration.
+
 **D17. Results reporting formats deferred** (Nov 21)
 No known BCKF/CKF requirement. Configurable export templates (column mapping) cover regional formats later.
 

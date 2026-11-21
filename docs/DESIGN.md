@@ -63,6 +63,8 @@ Merge = set union on `event_id`. Re-receiving an event is a no-op, so network sy
 
 A club keeps a long-lived record (its own append-only log) of members, quick levels, and links to past sessions. Each club day or tournament is a separate tournament log that references club member IDs, so history and team-balancing data carry across days without merging tournaments together. A tournament without a club (e.g. a large open event) works exactly as before.
 
+Each tournament or club log has its own enrolled device identities and signing keys, including its main table. A laptop opening another log gets a fresh identity there. Its sequence therefore starts at one, stays contiguous for sync, and its event IDs remain unique across logs. Session links use the tournament UUID and competitor records refer back to a member UUID in the named club. The caller supplies the trusted main-table identity when replaying either log.
+
 ### Identity
 
 - All entities have stable UUIDs: competitor, dojo, division, pool, bracket, match, team, court, device.
@@ -98,6 +100,29 @@ Every match has exactly one owning court at a time. Ownership defaults from the 
 - Match: `MatchCalled`, `MatchStarted`, `PointAwarded`, `HansokuGiven`, `EnchoStarted`, `HanteiDecided`, `MatchEnded`, `Fusen`, `Kiken`
 - Changes: `CompetitorEdited`, `CompetitorWithdrawn`, `Substitution`, `ParticipantCorrected`, `ResultVoided`
 - Ops: `CheckIn`, `NoShowCalled`, `Note`
+
+### Phase 1b replay and payloads
+
+`FoldClub` and `FoldTournament` each read the accepted events in one log, in hybrid clock, device and sequence order. A projection returns its state plus diagnostics that identify the originating event. Unknown types survive import and replay. A court's authority comes from the main table's assignment of a device to a court. A match inherits its court from the pool, then the division, unless it has an explicit court.
+
+| Event | Payload in `internal/core` |
+| --- | --- |
+| ClubCreated, ClubMemberDefined, ClubSessionLinked | Club, ClubMember, ClubSession |
+| TournamentCreated, DojoDefined, CourtDefined | Tournament, Dojo, Court |
+| CompetitorRegistered, CompetitorEdited | Competitor, CompetitorPatch |
+| CompetitorWithdrawn, CheckIn | CompetitorRef |
+| TeamDefined, TeamEdited | Team, TeamPatch |
+| DivisionDefined, StageDefined, PoolDefined, MatchDefined | Division, Stage, Pool, MatchDefinition |
+| DivisionRulesChanged, StageRulesChanged | DivisionRuleChange, StageRuleChange |
+| MatchCalled, MatchStarted, EnchoStarted, ResultVoided | MatchRef |
+| PointAwarded, HansokuGiven | ScoreAction |
+| MatchEnded, HanteiDecided, Fusen, Kiken | ResultPayload |
+
+The Go payload types specify their JSON field names. Domain references use lowercase hyphenated UUIDs. Club members have a stable member ID across sessions, while each session has its own competitor roster. A stage may contain several independently identified pools. Each pool has its own roster and standings.
+
+The match captures its rules on its first scoring action, start or confirmation. The confirmation carries the court's decision and can include the complete score from paper. A correction refers to the active result through the envelope's `Supersedes` field. Voiding it restores the live tally and removes the result from standings. The original event remains available for audit.
+
+The default individual bout lasts three minutes, with a two-ippon target and unlimited encho. Organizers can set division rules and override them per stage or round. Pool ranking uses two points for a win and one for an eligible draw by default. It applies the configured criteria to each group still tied. A completed pool can return joint ranks requiring a play-off. A competitor ID supplies a repeatable display order within a joint rank.
 
 ## Sync and update packs
 

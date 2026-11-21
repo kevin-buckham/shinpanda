@@ -31,6 +31,7 @@ type RuleOverride struct {
 	KikenIppon       *int       `json:"kiken_ippon,omitempty"`
 }
 
+// Validate checks the settings explicitly supplied at this level.
 func (o RuleOverride) Validate() error {
 	if o.DurationSeconds != nil && *o.DurationSeconds < 1 || o.IpponToWin != nil && *o.IpponToWin < 1 {
 		return errors.New("match duration and ippon target must be positive")
@@ -54,6 +55,7 @@ func (o RuleOverride) Validate() error {
 	return nil
 }
 
+// ResolveRules applies successively more specific settings to the club defaults.
 func ResolveRules(division, stage, round RuleOverride) MatchRules {
 	rules := MatchRules{DurationSeconds: 180, IpponToWin: 2, Tie: TiePolicy{EnchoLimit: -1, EnchoSeconds: 180}, FusenIppon: 2, KikenIppon: 2}
 	for _, o := range []RuleOverride{division, stage, round} {

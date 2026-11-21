@@ -17,7 +17,9 @@ Last updated: 2026-11-21.
 
 - Design complete enough to start Phases 1 and 2. All original open questions are resolved except those listed below.
 - Go module `github.com/kevin-buckham/shinpanda`. `internal/core` implements signed envelopes, authoring, hybrid logical clocks, quarantine, deterministic event ordering, and version vectors. `internal/store` provides the SQLite event store, atomic writes, manual backups, and restart replay.
-- Phase 1a is complete. Tests cover event-log convergence and deterministic ordering. Tournament state folding and its convergence and replay tests remain in Phases 1b and 1d. Manual backups sync their snapshot before publishing it at the requested path without replacing existing files. Automatic backup scheduling remains in Phase 2.
+- Phase 1a and Phase 1b are complete. Core replay produces club records, tournament rosters, courts, divisions, stages, pools, teams, individual results and pool standings. The five-person pool has a golden fixture. Signed tournament histories converge under partition, duplication and reordering and reproduce their standings after a SQLite restart.
+- Manual backups sync their snapshot before publishing it at the requested path. Automatic backup scheduling remains in Phase 2.
+- Device identities and signing keys are scoped to each log (D29). Enrollment tooling will provision these identities. Club member and tournament UUIDs provide links across logs.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
 - Logo drafts (AI-generated) are in `docs/branding/logo-ideas/`, deliberately not committed; only the chosen logo will be committed, as a clean SVG/PNG.
 - Repository description and topics on GitHub not yet set (candidate: "Offline-first kendo tournament software: run a club practice day or a multi-court taikai, from one laptop to every shiaijo. 🐼").
@@ -25,7 +27,7 @@ Last updated: 2026-11-21.
 ## Environment
 
 - Maintainer develops on macOS (Apple Silicon) and a Framework laptop running Pop!_OS. Go 1.27.1 on macOS.
-- Phase 1a verification used `go test`, `go vet`, `gofmt`, `golangci-lint`, and no-cgo cross-builds. The linter was installed in a temporary directory for verification.
+- Phase 1 verification uses `go test`, `go vet`, `gofmt`, `golangci-lint`, and no-cgo cross-builds. The linter was installed in a temporary directory for verification.
 - Builds must stay `CGO_ENABLED=0` so Windows, macOS, and Linux binaries cross-compile from any machine.
 - The maintainer's MuninnDB memory server (an MCP server used for cross-session memory) may be unavailable; the docs in this repo are the source of truth.
 - AI agents write the code; the maintainer reviews, tests at the club, and signs releases.
@@ -34,14 +36,13 @@ Last updated: 2026-11-21.
 
 Phase 1 is split into four plans: **1a event log**, 1b tournament model, 1c brackets and teams, 1d simulator and the Phase 1 gate.
 
-1. **Write and execute plan 1b:** tournament model, from the Phase 1 checklist in `docs/ROADMAP.md`: entities and IDs (competitor with the international name model, club record and members, division, stage, match, team), event payload schemas and folding the log to tournament state with exhaustive switches over event types, divisions and tie policy, round robin standings with configurable tiebreaks, special outcomes.
-2. **Write and execute plan 1c:** single elimination with byes, feed rules, reproducible draws, team matches (point match and kachinuki, any size, daihyosen, someone fighting twice), late-arrival placement. Golden-file tests: pool of 5, 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams.
-3. **Write and execute plan 1d:** tournament simulator and the **Phase 1 gate:** a recorded 300-competitor tournament replays deterministically from the log.
-4. **Then Phase 2:** the single-laptop club session (see DESIGN.md, MVP scope and phases), including results export to Excel, CSV, and PDF (D27). Decide the UI framework (Svelte or React) at the start of Phase 2.
+1. **Write and execute plan 1c:** single elimination with byes, feed rules, reproducible draws, team matches (point match and kachinuki, any size, daihyosen, someone fighting twice), late-arrival placement. Use the recorded kiken cause and affected competitor for subsequent bout eligibility, medical clearance and team forfeits. Golden-file tests: 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams.
+2. **Write and execute plan 1d:** tournament simulator and the **Phase 1 gate:** a recorded 300-competitor tournament replays deterministically from the log.
+3. **Then Phase 2:** the single-laptop club session (see DESIGN.md, MVP scope and phases), including results export to Excel, CSV, and PDF (D27). Decide the UI framework (Svelte or React) at the start of Phase 2.
 
 ## Still open
 
-- Decide how device enrollment and event IDs are scoped across tournament and club logs before reusing a device identity across logs. Phase 1a allocates and restores sequences per log.
+- Phase 5 arbitration must let the main table adopt a flagged non-owner report when a match has no accepted result. Phase 1b supports main-table corrections to an existing confirmed result.
 - Japan: required results paperwork (unconfirmed; export templates are the plan).
 - Backup link outside Wi-Fi bands: prototype powerline, Wi-Fi HaLow, and SX1262 at a real venue (Phase 3+).
 - Windows laptop verification checklist (DESIGN.md, Implementation notes) before volunteer laptops are used.
