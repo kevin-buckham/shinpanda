@@ -16,6 +16,23 @@ func TestEntityIdentity(t *testing.T) {
 	}
 }
 
+func TestPoolRulesChangePreservesDivisionBoutRules(t *testing.T) {
+	const division EntityID = "00000000-0000-4000-8000-000000000001"
+	seconds := 60
+	s := TournamentState{Divisions: map[EntityID]Division{
+		division: {ID: division, Rules: RuleOverride{DurationSeconds: &seconds}},
+	}}
+	event := Event{Type: DivisionRulesChanged, Payload: json.RawMessage(
+		`{"division_id":"00000000-0000-4000-8000-000000000001","pool_rules":{"draw_points":0}}`)}
+	if err := s.structure(event); err != nil {
+		t.Fatal(err)
+	}
+	d := s.Divisions[division]
+	if d.Rules.DurationSeconds == nil || *d.Rules.DurationSeconds != 60 || d.PoolRules.DrawPoints == nil || *d.PoolRules.DrawPoints != 0 {
+		t.Fatalf("division after changing draw points = %+v", d)
+	}
+}
+
 func TestClubProjectionScopesHistory(t *testing.T) {
 	private, pub := logTestKey(1)
 	log := NewLog(KeyRing{"main": pub})

@@ -207,10 +207,12 @@ func (s *TournamentState) structure(e Event) error {
 		if !ok {
 			return fmt.Errorf("unknown division")
 		}
-		if err := p.Rules.Validate(); err != nil {
-			return err
+		if p.Rules != nil {
+			if err := p.Rules.Validate(); err != nil {
+				return err
+			}
+			d.Rules = *p.Rules
 		}
-		d.Rules = p.Rules
 		if p.PoolRules != nil {
 			if err := p.PoolRules.Validate(); err != nil {
 				return err

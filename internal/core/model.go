@@ -234,11 +234,11 @@ type TeamPatch struct {
 	CompetitorIDs *[]EntityID `json:"competitor_ids,omitempty"`
 }
 
-// DivisionRuleChange replaces the division match override and optionally its standings settings.
+// DivisionRuleChange replaces each supplied group of settings. An empty override restores inheritance.
 type DivisionRuleChange struct {
-	DivisionID EntityID     `json:"division_id"`
-	Rules      RuleOverride `json:"rules"`
-	PoolRules  *PoolRules   `json:"pool_rules,omitempty"`
+	DivisionID EntityID      `json:"division_id"`
+	Rules      *RuleOverride `json:"rules,omitempty"`
+	PoolRules  *PoolRules    `json:"pool_rules,omitempty"`
 }
 
 // StageRuleChange replaces rules for a stage or one numbered round.
