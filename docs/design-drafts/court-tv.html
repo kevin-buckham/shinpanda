@@ -21,19 +21,19 @@ a{color:inherit} :focus-visible{outline:3px solid #7cb9ff;outline-offset:2px}
 .wall{text-align:right;font-size:4cqh;font-weight:650;font-variant-numeric:tabular-nums}
 .active{grid-area:active;display:grid;grid-template-rows:auto 1fr;gap:1.2cqh}.matchline{display:flex;align-items:baseline;justify-content:space-between;gap:1cqw}
 h1,h2{margin:0;line-height:1.12}h1{font-size:3.7cqh}.aggregate{font-size:2.4cqh;font-weight:600}
-.fighters{display:grid;grid-template-columns:minmax(0,1fr) 3.8cqw minmax(0,1fr);align-items:stretch}
-.fighter{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.8cqw;padding:2cqh 1.35cqw}
-.fighter.right{grid-template-columns:auto minmax(0,1fr);text-align:right}.fighter.right .identity{grid-column:2}.fighter.right .record{grid-column:1;grid-row:1}
+.fighters{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:stretch}
+.fighter{min-width:0;display:grid;align-content:center;padding:2cqh 1.35cqw}.fighter.right{text-align:right}
 .red{background:var(--red);color:white}.white{background:var(--paper);color:var(--ink)}
 .tag{font-size:2.35cqh;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
 .name{font-size:min(5.8cqw,10.6cqh);font-weight:700;line-height:1.05;letter-spacing:-.05em}
 .person{font-size:min(1.65cqw,3cqh);font-weight:600}.team-name{display:block}
-.record{display:grid;grid-template-rows:auto 1.3em;font-size:min(3.8cqw,7.4cqh);gap:.24em}
-.points{display:grid;grid-template-columns:repeat(3,1.28em);gap:.11em}
-.point{display:grid;place-items:center;height:1.28em;font-weight:780;border-bottom:.045em solid currentColor;line-height:1}
-.point.first{border:.075em solid currentColor;border-radius:50%}
-.penalties{align-self:start;text-align:left;font-size:.88em;font-weight:700;line-height:1.05}.right .penalties{text-align:right}
-.draw-mark{align-self:center;text-align:center;font-size:4.1cqw;font-weight:700}
+.ledger{display:grid;grid-template-columns:auto .8em auto;align-content:center;background:#f6f4ee;color:#19191b;border:2px solid #49494a;font-size:min(3.8cqw,7.4cqh)}
+.record{display:grid;grid-template-rows:1.65em 1.05em}
+.points{display:grid;grid-template-columns:repeat(3,1.38em);border-block:2px solid #626164}
+.point{display:grid;place-items:center;font-weight:780;line-height:1}.point+.point{border-inline-start:1px solid #8e8b87}
+.point.first span{display:grid;place-items:center;width:1.2em;height:1.2em;border:.066em solid currentColor;border-radius:50%}
+.penalties{border-bottom:1px solid #8e8b87;text-align:left;padding-inline:.25em;font-size:.88em;font-weight:700;line-height:1.05}.record.right .penalties{text-align:right}
+.draw-mark{display:grid;place-items:center;border:2px solid #626164;background:#e5e2dc;font-size:.92em;font-weight:700}
 .deck{grid-area:deck;background:white;color:var(--ink);padding:1.7cqh 1.7cqw}.deck h2{font-size:5cqh;letter-spacing:-.035em}
 .reporting{border-collapse:collapse;table-layout:fixed;width:100%;margin-top:.75cqh;text-align:left;line-height:1.1}
 .match-column{width:19%}.reporting th,.reporting td{padding:.55cqh .7cqw;overflow-wrap:anywhere}.reporting th:first-child{padding-left:0}
@@ -49,8 +49,9 @@ h1,h2{margin:0;line-height:1.12}h1{font-size:3.7cqh}.aggregate{font-size:2.4cqh;
 .stage{min-height:0;height:auto;container-type:inline-size}.screen,.call .screen{height:auto;padding:12px;gap:14px;grid-template-rows:auto auto auto auto}
 .mast{grid-template-columns:1fr auto}.court,.meta{font-size:1.8rem}.meta{grid-row:2;grid-column:1/-1}.wall{grid-row:1;grid-column:2;font-size:1.25rem}
 .matchline{align-items:start;flex-direction:column}.aggregate,.later{font-size:.84rem}h1{font-size:1.15rem}.deck h2,.call .deck h2{font-size:1.65rem}
-.fighter,.fighter.right{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;padding:.65rem}
-.tag,.person{font-size:.8rem}.name,.call .name{font-size:1.8rem}.record{font-size:5.4cqw;align-self:end}.right .record{align-self:start}
+.fighters{grid-template-columns:1fr 1fr}.fighter,.call .fighter{padding:.65rem}.fighter.right{grid-column:2;grid-row:1}
+.ledger{grid-column:1/-1;grid-row:2;grid-template-columns:1fr .85em 1fr;font-size:7cqw}.points{grid-template-columns:repeat(3,1fr)}
+.tag,.person{font-size:.8rem}.name,.call .name{font-size:1.8rem}
 .deck,.call .deck{padding:.65rem}.reporting .match-column{width:25%}.reporting thead th,.reporting tbody th{font-size:.74rem}
 .reporting tbody td{font-size:1rem}.reporting .next-pair td,.call .reporting .next-pair td{font-size:1.14rem}.reporting th,.reporting td{padding:.4rem .2rem}
 }
@@ -141,19 +142,24 @@ function draw(){
  ]:individualFighters;
  const left=$('left').value;
  const orderedFighters=fighters.slice().sort((a,b)=>Number(b.side===left)-Number(a.side===left));
- const card=(f,index)=>{
+ const record=(f,index)=>{
   const positions=index===0?[0,1,2]:[2,1,0];
   const marks=positions.map(position=>{
    const point=line.points[position];
    if(!point||point.side!==f.side)return '<span class="point" aria-hidden="true"></span>';
-   return '<span class="point'+(point.first?' first':'')+'" aria-label="Point '+(position+1)+' · '+point.type+'">'+DraftScoring.symbol(point.type,kana)+'</span>';
+   return '<span class="point'+(point.first?' first':'')+'" aria-label="Point '+(position+1)+' · '+point.type+'"><span>'+DraftScoring.symbol(point.type,kana)+'</span></span>';
   }).join('');
   const penalty=line.hansoku[f.side]?'<span role="img" aria-label="Outstanding hansoku" title="Hansoku">△</span>':'';
-  const affiliation=DraftLadder.displayName(f.full)+(team?'<span class="team-name">'+f.teamName+'</span>':'');
-  return '<article class="fighter '+f.side+(index?' right':'')+'"><div class="identity"><span class="tag">'+f.side+' tasuki</span><div class="name">'+f.name+'</div><div class="person">'+affiliation+'</div></div><div class="record"><div class="points">'+marks+'</div><span class="penalties">'+penalty+'</span></div></article>';
+  return '<div class="record '+(index?'right':'left')+'" role="group" aria-label="'+f.side+' score"><div class="points">'+marks+'</div><span class="penalties">'+penalty+'</span></div>';
  };
+ function identity(f,index){
+  const affiliation=DraftLadder.displayName(f.full)+(team?'<span class="team-name">'+f.teamName+'</span>':'');
+  return '<article class="fighter '+f.side+(index?' right':'')+'"><span class="tag">'+f.side+' tasuki</span><div class="name">'+f.name+'</div><div class="person">'+affiliation+'</div></article>';
+ }
  const drawn=team&&$('sample').value==='draw';
- const board=orderedFighters.map(card).join('<span class="draw-mark"'+(drawn?' aria-label="Confirmed hikiwake"':'')+'>'+(drawn?'×':'')+'</span>');
+ const centre='<span class="draw-mark"'+(drawn?' aria-label="Confirmed hikiwake"':'')+'>'+(drawn?'×':'')+'</span>';
+ const ledger='<div class="ledger">'+orderedFighters.map(record).join(centre)+'</div>';
+ const board=orderedFighters.map(identity).join(ledger);
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':isFinal()?'Final':fresh?'Quarterfinal 3':'Quarterfinal 1';
  $('order-label').hidden=team;
