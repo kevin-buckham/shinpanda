@@ -7,7 +7,7 @@
 .preview{position:relative;aspect-ratio:16/9}.preview iframe{position:absolute;inset:0;width:1440px;height:810px;border:0;transform-origin:top left;pointer-events:none}
 </style></head><body><header><img class="shinpanda-lockup" src="branding/shinpanda.png" width="230" height="217" alt="Shinpanda"></header><main>
 <h1>Tournament screen drafts</h1><p>Sixteen competitors started the open division. The first round is complete and the quarterfinals are underway. These offline prototypes use fictional scores. Reload a desk to start over.</p>
-<section><h2>At the table</h2><div class="cards">
+<section id="desk-drafts"><h2>At the table</h2><div class="cards">
 <article><a class="preview" href="court-first.html" aria-label="Open court desk"><img src="court-first.png" alt=""></a><h3>Court desk</h3><p>Choose your physical court. Score the bout on the floor and see who you should call next.</p><a href="court-first.html">Try the court desk</a> · <a href="court-first.html?view=ladder#division-draw">Open the ladder</a></article>
 <article><a class="preview" href="board-first.html" aria-label="Open floor board"><img src="board-first.png" alt=""></a><h3>Floor board</h3><p>See the queues side by side. Move pending bouts to a free court while keeping the rest of the floor in view.</p><a href="board-first.html">Try the floor board</a></article>
 <article><a class="preview" href="scoresheet.html" aria-label="Open scoresheet"><img src="scoresheet.png" alt=""></a><h3>Scoresheet</h3><p>Work directly on the marks for red and white. Compare what a volunteer recorded with the official sheet.</p><a href="scoresheet.html">Try the scoresheet</a></article>
@@ -22,12 +22,10 @@
 <li>Q2’s paper sheet says Aki Mori scored <em>men</em>. The table recorded <em>kote</em>. Correct the result with your initials, then find the original entry.</li>
 <li>Court B is free. Move Q3 and Q4 there, then tell the waiting competitors where to report. Open the ladder to find their semifinal court and see which quarterfinal already has a winner.</li>
 </ol></section></main><script>
-// Render the current drafts in miniature so the gallery stays in step with edits.
-for (const link of document.querySelectorAll('.preview')) {
+// Show live miniatures of the three desk drafts.
+for (const link of document.querySelectorAll('#desk-drafts .preview')) {
   const frame = document.createElement('iframe');
-  const target = new URL(link.href);
-  if (target.pathname.endsWith('court-tv.html')) target.searchParams.set('tv', '1');
-  frame.src = target.href;
+  frame.src = link.href;
   frame.loading = 'lazy';
   frame.title = link.getAttribute('aria-label');
   frame.tabIndex = -1;
