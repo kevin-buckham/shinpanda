@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floor board · Shinpanda</title>
+<style>
+:root{color-scheme:light;--ink:#143331;--line:#c7d6d1;--green:#0b6153;--mint:#daefe7;--paper:#fff;--quiet:#4a645f;font:100%/1.45 system-ui,sans-serif;color:var(--ink);background:#eff4f1}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a,input,select{touch-action:manipulation}button,select,input[type=text]{border:1px solid #9db4ac;border-radius:.45rem;color:var(--ink);padding:.52rem .8rem;background:white}button,a{cursor:pointer}button:hover{background:#edf6f1}button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}button:disabled{opacity:.5;cursor:default}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,h2:focus-visible{outline:3px solid #e47b17;outline-offset:3px}input[type=checkbox]{accent-color:var(--green);width:1.15rem;height:1.15rem}.wrap{max-width:96rem;margin:auto;padding:0 clamp(1rem,3vw,3rem)}header{background:#143d35;color:white}.top,.head,.line,.actions,.row,.court-head{display:flex;align-items:center;gap:.75rem}.top{min-height:3.5rem;justify-content:space-between}.brand{font-weight:750;letter-spacing:.03em}.top a{font-size:.875rem}.head{justify-content:space-between;flex-wrap:wrap;padding:2rem 0 1.2rem}.head p,.meta{color:var(--quiet);margin:0;font-size:.9rem}h1,h2,h3,p{margin:0}h1{font:600 clamp(2.15rem,5vw,3.3rem)/1.05 Georgia,serif;letter-spacing:-.045em}h2{font-size:1.2rem}h3{font-size:1rem}.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(18rem,.9fr);gap:1.25rem;align-items:start}.column{display:grid;gap:1rem}.court,.detail{border:1px solid var(--line);border-radius:.75rem;background:white;overflow:hidden}.court-head{padding:.9rem 1.1rem;background:#f7faf8;border-bottom:1px solid var(--line);justify-content:space-between}.letter{display:inline-grid;place-items:center;width:2rem;height:2rem;background:#dceae4;border-radius:.35rem;font-weight:750}.status{font-size:.85rem;font-weight:650;color:var(--green)}.behind{color:#925119}.row{padding:.55rem 1rem;min-height:3.6rem;border-bottom:1px solid #e3ebe7}.row:last-child{border:0}.row.active{box-shadow:inset 4px 0 var(--green);background:#f0f8f3}.row label{min-width:2rem;min-height:2.5rem;display:grid;place-items:center}.open{flex:1;text-align:left;background:transparent;border:0;display:flex;gap:.7rem;align-items:center;padding:.35rem 0}.open b{font-family:ui-monospace,monospace}.open small{display:block;color:var(--quiet);font-size:.82rem}.blank{width:2rem;flex:none}.empty{padding:1rem;color:var(--quiet)}.actions{flex-wrap:wrap}.toolbar{justify-content:space-between;background:#dceae4;border-radius:.6rem;padding:.65rem .9rem}.toolbar span{font-weight:650}.detail{padding:1.25rem;display:grid;gap:1rem;position:sticky;top:.75rem}.detail h2{font:600 1.75rem Georgia,serif}.detail section{border-top:1px solid var(--line);padding-top:.9rem;display:grid;gap:.6rem}.score{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.side{background:#f3f6f4;padding:.65rem .75rem;border-radius:.4rem}.side b{display:block;font:600 2rem Georgia,serif}.side:first-child{border-left:4px solid #bb444b}.side:last-child{border-left:4px solid #a3b8b0}form{display:grid;gap:.7rem}form label{display:grid;gap:.2rem;font-weight:600;font-size:.9rem}input,select{min-width:0;max-width:100%}ol{margin:0;padding-left:1.3rem}li+li{margin-top:.35rem}dialog{max-width:min(30rem,92vw);width:100%;border:1px solid var(--line);border-radius:.7rem;padding:1.4rem;color:var(--ink)}dialog::backdrop{background:#122c2680}dialog h2{margin-bottom:.7rem}.notice{min-height:2rem;padding-top:.5rem;color:var(--green)}footer{padding:1rem 0 2rem;font-size:.9rem;color:var(--quiet)}[hidden]{display:none!important}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.detail{position:static}.head{padding-top:1.3rem}.court-head,.row{padding-left:.7rem;padding-right:.7rem}.open{gap:.45rem}}
+</style>
+</head>
+<body>
+<header><div class="wrap top"><span class="brand">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
+<main class="wrap">
+<div class="head"><div><p>Head table · Open division</p><h1>Floor board</h1></div><a href="#details">Bout details</a></div>
+<div class="layout">
+<div class="column"><div class="actions toolbar"><span id="count">0 bouts selected</span><button class="primary" id="move" disabled>Move selected</button></div><div id="queues" class="column"></div></div>
+<aside class="detail" id="details" aria-label="Selected bout"></aside>
+</div>
+<p class="notice" role="status" id="notice"></p>
+<footer>Practice draft · Changes last until this page is reloaded.</footer>
+</main>
+<dialog id="handoff"><h2>Move pending bouts</h2><form id="move-form"><p id="summary"></p><label>Destination court<select id="destination"></select></label><label>Volunteer initials<input id="mover" type="text" required maxlength="12" pattern=".*[^ ].*" autocomplete="off"></label><p class="meta">This practice floor simulates the source court’s acknowledgement.</p><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Confirm move</button></div></form></dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const bouts = [
+ {id:'Q1',court:'A',names:['Nao Sato','Emi Kato'],state:'In progress',points:[],moves:[]},
+ {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:'Completed',points:[{side:0,target:'kote',off:false}],revisions:[],moves:[]},
+ {id:'Q3',court:'A',names:['Yui Noda','Haru Ono'],state:'Pending',points:[],moves:[]},
+ {id:'Q4',court:'A',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
+ {id:'S2',court:'C',names:['Winner of Q3','Winner of Q4'],state:'Waiting for quarterfinals',points:[],moves:[]}
+];
+const selected = new Set();
+let current=bouts.find(b=>b.id==='Q2');
+function node(tag,text,className){
+ const el=document.createElement(tag);
+ if(text!==undefined) el.textContent=text;
+ if(className) el.className=className;
+ return el;
+}
+function action(text,run,className){
+ const el=node('button',text,className);
+ el.type='button';
+ el.addEventListener('click',run);
+ return el;
+}
+function section(title){
+ const el=node('section');
+ el.append(node('h3',title));
+ return el;
+}
+function list(items){
+ const el=node('ol');
+ items.forEach(item=>el.append(node('li',item)));
+ return el;
+}
+function updateCount(){
+ byId('count').textContent=selected.size+' bout'+(selected.size===1?'':'s')+' selected';
+ byId('move').disabled=selected.size===0;
+}
+function renderBoard(){
+ const queues=byId('queues');
+ queues.replaceChildren();
+ for(const court of ['A','B','C']){
+  const group=bouts.filter(b=>b.court===court);
+  const card=node('section',undefined,'court');
+  const bar=node('div',undefined,'court-head');
+  const name=node('div',undefined,'line');
+  const letter=node('span',court,'letter');
+  letter.setAttribute('aria-hidden','true');
+  name.append(letter,node('h2','Court '+court));
+  const pending=group.filter(b=>b.state==='Pending').length;
+  const behind=court==='A' && pending>=2;
+  const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.id==='S2')?'Later semifinal':'Free';
+  bar.append(name,node('span',status,'status'+(behind?' behind':'')));
+  card.append(bar);
+  if(!group.length)card.append(node('p','No bouts assigned.','empty'));
+  group.forEach(b=>{
+   const row=node('div',undefined,'row'+(current===b?' active':''));
+   if(b.state==='Pending'){
+    const label=node('label');
+    const box=node('input');box.type='checkbox';box.checked=selected.has(b.id);
+    box.setAttribute('aria-label','Select '+b.id+' for a court move');
+    box.onchange=()=>{if(box.checked)selected.add(b.id);else selected.delete(b.id);updateCount();};
+    label.append(box);row.append(label);
+   }else row.append(node('span',undefined,'blank'));
+   const open=action('',()=>{
+    current=b;render();byId('detail-title').focus();
+   },'open');
+   open.setAttribute('aria-label','Open '+b.id+', '+b.names.join(' versus ')+', '+b.state);
+   if(current===b)open.setAttribute('aria-current','true');
+   const pair=node('span',b.names.join(' vs '));pair.append(node('small',b.state));
+   open.append(node('b',b.id),pair);row.append(open);card.append(row);
+  });
+  queues.append(card);
+ }
+ updateCount();
+}
+function selectField(form,title,options){
+ const label=node('label',title);
+ const select=node('select');
+ for(const [value,name] of options)select.add(new Option(name,value));
+ label.append(select);form.append(label);return select;
+}
+function initialsField(form){
+ const label=node('label','Volunteer initials');
+ const input=node('input');input.type='text';input.required=true;input.maxLength=12;input.pattern='.*[^ ].*';
+ label.append(input);form.append(label);return input;
+}
+const targets=[['men','Men · head'],['kote','Kote · wrist'],['do','Do · torso'],['tsuki','Tsuki · throat']];
+function changed(message){
+ render();byId('detail-title').focus();byId('notice').textContent=message;
+}
+function renderDetail(){
+ const b=current;
+ const panel=byId('details');
+ const title=node('h2',b.id+' · '+(b.id==='S2'?'Semifinal':'Quarterfinal'));
+ title.id='detail-title';title.tabIndex=-1;
+ panel.replaceChildren(node('p','Court '+b.court+' · '+b.state,'meta'),title);
+ const scores=node('div',undefined,'score');
+ b.names.forEach((name,i)=>{
+  const side=node('div',undefined,'side');
+  side.append(node('small',i?'White':'Red'),node('b',b.id==='S2'?'—':b.points.filter(p=>p.side===i&&!p.off).length),node('span',name));
+  scores.append(side);
+ });
+ panel.append(scores);
+ if(b.id==='S2'){
+  panel.append(node('p','Both quarterfinal winners report to Court C.','meta'));return;
+ }
+ if(b.state==='Completed'){
+  const history=section('Score history');
+  history.append(list(['Live card · Aki Mori scored kote on Court A.',...b.revisions.map(r=>'Paper correction · '+r.by+' changed '+r.from+' to '+r.to+'.')]));
+  panel.append(history);
+  const edit=section('Check against paper');
+  const form=node('form');
+  const target=selectField(form,'Strike on the paper sheet',targets);
+  target.value=b.points[0].target;
+  const initials=initialsField(form);
+  const save=node('button','Save paper correction','primary');form.append(save);
+  form.onsubmit=e=>{
+   e.preventDefault();
+   if(target.value===b.points[0].target){target.setCustomValidity('Choose the corrected strike.');target.reportValidity();return;}
+   b.revisions.push({from:b.points[0].target,to:target.value,by:initials.value.trim()});
+   b.points[0].target=target.value;changed('Paper correction saved for '+b.id+'.');
+  };
+  target.onchange=()=>target.setCustomValidity('');
+  edit.append(form);panel.append(edit);
+ }else{
+  const scoring=section('Court '+b.court+' scorecard');
+  const form=node('form');
+  const side=selectField(form,'Competitor',b.names.map((n,i)=>[String(i),n]));
+  const target=selectField(form,'Strike',targets);
+  const initials=initialsField(form);
+  const buttons=node('div',undefined,'actions');
+  const point=node('button','Record point','primary');point.value='point';
+  const off=node('button','Wave off last point');off.value='off';off.disabled=!b.points.some(p=>!p.off);
+  buttons.append(point,off);form.append(buttons);
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const by=initials.value.trim();
+   if(e.submitter?.value==='off'){
+    const last=b.points.findLast(p=>!p.off);
+    if(!last)return;
+    last.off=true;last.offBy=by;
+   }else b.points.push({side:Number(side.value),target:target.value,off:false,by});
+   b.state='In progress';selected.delete(b.id);changed('Scorecard updated for '+b.id+'.');
+  };
+  scoring.append(form);
+  if(b.points.length)scoring.append(list(b.points.map(p=>b.names[p.side]+' · '+p.target+' · '+p.by+(p.off?' · waved off by '+p.offBy:''))));
+  panel.append(scoring);
+ }
+ if(b.moves.length){
+  const moves=section('Court moves');moves.append(list(b.moves));panel.append(moves);
+ }
+}
+function render(){renderBoard();renderDetail();}
+byId('move').onclick=()=>{
+ const chosen=bouts.filter(b=>selected.has(b.id));
+ const from=new Set(chosen.map(b=>b.court));
+ const destination=byId('destination');
+ destination.replaceChildren();
+ for(const court of ['B','A','C'])if(!from.has(court))destination.add(new Option('Court '+court,court));
+ byId('summary').textContent=chosen.map(b=>b.id+' from Court '+b.court).join(' · ');
+ byId('mover').value='';
+ byId('handoff').showModal();
+};
+byId('cancel').onclick=()=>byId('handoff').close();
+byId('move-form').onsubmit=e=>{
+ e.preventDefault();
+ const dest=byId('destination').value;
+ const ids=[...selected];
+ const by=byId('mover').value.trim();
+ for(const b of bouts.filter(b=>selected.has(b.id))){
+  b.moves.push('Court '+b.court+' to Court '+dest+' · '+by);b.court=dest;
+ }
+ byId('handoff').close();selected.clear();current=bouts.find(b=>b.id===ids[0]);changed(ids.join(' and ')+' moved to Court '+dest+'.');
+};
+render();
+</script>
+</body>
+</html>
