@@ -111,7 +111,9 @@ function save(){
  draw();
 }
 function draw(){
- const team=$('mode').value==='team',call=$('layout').value==='call',dest=$('assignment').value;
+ const team=$('mode').value==='team',call=$('layout').value==='call';
+ if(team&&$('assignment').value==='B')$('assignment').value='A';
+ const dest=$('assignment').value;
  $('tools').hidden=hidden;$('restore').hidden=!hidden;
  const currentFixture=fixture();
  if(shownFixture!==currentFixture){shownFixture?.clock?.stop();shownFixture=currentFixture}
@@ -153,7 +155,9 @@ function draw(){
   const bout=quarters.find(b=>b.id===id);
   return {label:'Quarterfinal '+(bout.index+1),names:bout.names,court:bout.court};
  });
- const moved=dest==='B'?queue.shift():null;
+ // The team encounter owns one court for all its lineup positions.
+ $('assignment').querySelector('option[value="B"]').disabled=team;
+ const moved=!team&&dest==='B'?queue.shift():null;
  const [nextPair,...laterPairs]=queue;
  $('assignment').parentElement.hidden=!nextPair&&!moved;
  const redirect=moved?'<aside class="redirect"><b>Moved to Court B · '+moved.label+'</b> · Red '+DraftLadder.displayName(moved.names[0])+' / White '+DraftLadder.displayName(moved.names[1])+'</aside>':'';
