@@ -5,26 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Floor board · Shinpanda</title>
 <link rel="stylesheet" href="scoring.css">
+<link rel="stylesheet" href="ladder.css">
 <style>
 :root{color-scheme:light;--ink:#143331;--line:#c7d6d1;--green:#0b6153;--mint:#daefe7;--paper:#fff;--quiet:#4a645f;font:100%/1.45 system-ui,sans-serif;color:var(--ink);background:#eff4f1}
 *{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a,input,select{touch-action:manipulation}button,select,input[type=text]{border:1px solid #9db4ac;border-radius:.45rem;color:var(--ink);padding:.52rem .8rem;background:white}button,a{cursor:pointer}button:hover{background:#edf6f1}button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}button:disabled{opacity:.5;cursor:default}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,h2:focus-visible{outline:3px solid #e47b17;outline-offset:3px}input[type=checkbox]{accent-color:var(--green);width:1.15rem;height:1.15rem}.wrap{max-width:96rem;margin:auto;padding:0 clamp(1rem,3vw,3rem)}header{background:#143d35;color:white}.top,.head,.line,.actions,.row,.court-head{display:flex;align-items:center;gap:.75rem}.top{min-height:3.5rem;justify-content:space-between}.brand{font-weight:750;letter-spacing:.03em}.top a{font-size:.875rem}.head{justify-content:space-between;flex-wrap:wrap;padding:2rem 0 1.2rem}.head p,.meta{color:var(--quiet);margin:0;font-size:.9rem}h1,h2,h3,p{margin:0}h1{font:600 clamp(2.15rem,5vw,3.3rem)/1.05 Georgia,serif;letter-spacing:-.045em}h2{font-size:1.2rem}h3{font-size:1rem}.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(18rem,.9fr);gap:1.25rem;align-items:start}.column{display:grid;gap:1rem}.court,.detail{border:1px solid var(--line);border-radius:.75rem;background:white;overflow:hidden}.court-head{padding:.9rem 1.1rem;background:#f7faf8;border-bottom:1px solid var(--line);justify-content:space-between}.letter{display:inline-grid;place-items:center;width:2rem;height:2rem;background:#dceae4;border-radius:.35rem;font-weight:750}.status{font-size:.85rem;font-weight:650;color:var(--green)}.behind{color:#925119}.row{padding:.55rem 1rem;min-height:3.6rem;border-bottom:1px solid #e3ebe7}.row:last-child{border:0}.row.active{box-shadow:inset 4px 0 var(--green);background:#f0f8f3}.row label{min-width:2rem;min-height:2.5rem;display:grid;place-items:center}.open{flex:1;text-align:left;background:transparent;border:0;display:flex;gap:.7rem;align-items:center;padding:.35rem 0}.open b{font-family:ui-monospace,monospace}.open small{display:block;color:var(--quiet);font-size:.82rem}.blank{width:2rem;flex:none}.empty{padding:1rem;color:var(--quiet)}.actions{flex-wrap:wrap}.toolbar{justify-content:space-between;background:#dceae4;border-radius:.6rem;padding:.65rem .9rem}.toolbar span{font-weight:650}.detail{padding:1.25rem;display:grid;gap:1rem;position:sticky;top:.75rem}.detail h2{font:600 1.75rem Georgia,serif}.detail section{border-top:1px solid var(--line);padding-top:.9rem;display:grid;gap:.6rem}.score{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.side{background:#f3f6f4;padding:.65rem .75rem;border-radius:.4rem}.side b{display:block;font:600 2rem Georgia,serif}.side.red{border-left:4px solid #bb444b}.side.white{border-left:4px solid #a3b8b0}form{display:grid;gap:.7rem}form label{display:grid;gap:.2rem;font-weight:600;font-size:.9rem}input,select{min-width:0;max-width:100%}ol{margin:0;padding-left:1.3rem}li+li{margin-top:.35rem}dialog{max-width:min(30rem,92vw);width:100%;border:1px solid var(--line);border-radius:.7rem;padding:1.4rem;color:var(--ink)}dialog::backdrop{background:#122c2680}dialog h2{margin-bottom:.7rem}.notice{min-height:2rem;padding-top:.5rem;color:var(--green)}footer{padding:1rem 0 2rem;font-size:.9rem;color:var(--quiet)}[hidden]{display:none!important}
 @media(max-width:800px){.layout{grid-template-columns:1fr}.detail{position:static}.head{padding-top:1.3rem}.court-head,.row{padding-left:.7rem;padding-right:.7rem}.open{gap:.45rem}}
 .marks{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;margin:.4rem 0}.mark{display:inline-grid;place-items:center;min-width:1.65em;height:1.65em;font-weight:700}.mark.first{border:2px solid currentColor;border-radius:50%}.keys{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}.keys button{flex:1;padding:.5rem .35rem}.on-deck{background:var(--mint);padding:.65rem 1rem}.on-deck strong{display:block;font-size:1.15rem}.clock{font:700 1.7rem ui-monospace,monospace}
+.call-side{display:inline-flex;align-items:center;gap:.35em}.call-side::before{content:"";display:inline-block;width:.46em;height:1.1em;transform:skew(-10deg);flex:none;background:#a52738;border:1px solid #7d2330}.call-side.white::before{background:white;border-color:#59655d}.call-pair{display:flex;gap:.4rem 1.1rem;flex-wrap:wrap}
+.draw-panel{margin-top:1rem;padding:1.25rem}
 </style>
 </head>
 <body>
 <header><div class="wrap top"><span class="brand">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
 <main class="wrap">
-<div class="head"><div><p>Head table · Open division</p><h1>Floor board</h1></div><a href="#details">Bout details</a></div>
+<div class="head"><div><p>Head table · Open division</p><h1>Floor board</h1></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">All matches and courts</a></nav></div>
 <div class="layout">
 <div class="column"><div class="actions toolbar"><span id="count">0 bouts selected</span><button class="primary" id="move" disabled>Move selected</button></div><div id="queues" class="column"></div></div>
 <aside class="detail" id="details" aria-label="Selected bout"></aside>
 </div>
+<section class="court draw-panel"><h2>All matches and courts</h2><div id="division-draw" aria-label="Division draw"></div></section>
 <p class="notice" role="status" id="notice"></p>
 <footer>Practice draft · Changes last until this page is reloaded.</footer>
 </main>
 <dialog id="handoff"><h2>Move pending bouts</h2><form id="move-form"><p id="summary"></p><label>Destination court<select id="destination"></select></label><label>Volunteer initials<input id="mover" type="text" required maxlength="12" pattern=".*[^ ].*" autocomplete="off"></label><p class="meta">This practice floor simulates the source court’s acknowledgement.</p><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Confirm move</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="ladder.js"></script>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -33,7 +38,7 @@ const bouts = [
  {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:'Completed',finished:1,points:[{side:0,target:'kote',off:false}],revisions:[],moves:[]},
  {id:'Q3',court:'A',names:['Yui Noda','Haru Ono'],state:'Pending',points:[],moves:[]},
  {id:'Q4',court:'A',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
- {id:'S2',court:'C',names:['Winner of Q3','Winner of Q4'],state:'Waiting for quarterfinals',points:[],moves:[]}
+ ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',names:[],state:'Waiting for feeder results',points:[],moves:[]}))
 ];
 const selected = new Set();
 let finishOrder=1;
@@ -47,6 +52,11 @@ function node(tag,text,className){
  if(text!==undefined) el.textContent=text;
  if(className) el.className=className;
  return el;
+}
+function callPair(names){
+ const pair=node('strong',undefined,'call-pair');
+ names.forEach((name,i)=>pair.append(node('span',(i?'White':'Red')+' · '+name,'call-side '+(i?'white':'red'))));
+ return pair;
 }
 function action(text,run,className){
  const el=node('button',text,className);
@@ -66,7 +76,9 @@ function list(items){
 }
 function updateCount(){
  byId('count').textContent=selected.size+' bout'+(selected.size===1?'':'s')+' selected';
- byId('move').disabled=selected.size===0;
+ const courts=new Set(bouts.filter(b=>selected.has(b.id)).map(b=>b.court));
+ byId('move').disabled=selected.size===0 || courts.size===3;
+ if(courts.size===3)byId('count').textContent+=' · choose a destination court outside the selection';
 }
 function eventsOf(points){
  return points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
@@ -87,13 +99,27 @@ function winnerOf(b){
  const [red,white]=totalsOf(b);
  return red===white?null:b.names[red>white?0:1];
 }
-function updateSemifinal(){
- const semi=bouts.find(b=>b.id==='S2');
- if(semi.state==='In progress' || semi.state==='Completed')return;
- const feeders=['Q3','Q4'].map(id=>bouts.find(b=>b.id===id));
- const winners=feeders.map(winnerOf);
- semi.names=winners.map((name,i)=>name || 'Winner of '+feeders[i].id);
- semi.state=winners.every(Boolean)?'Pending':'Waiting for quarterfinals';
+function updateFeeds(){
+ for(const bout of bouts.filter(b=>b.feeds)){
+  const feeders=bout.feeds.map(id=>bouts.find(b=>b.id===id));
+  const winners=feeders.map(winnerOf);
+  if(bout.state==='In progress' || bout.state==='Completed'){
+   bout.feedConflict=winners.some((name,i)=>name!==bout.names[i]);
+   continue;
+  }
+  bout.names=winners.map((name,i)=>name || 'Winner of '+feeders[i].id);
+  bout.state=winners.every(Boolean)?'Pending':'Waiting for feeder results';
+  if(bout.state!=='Pending')selected.delete(bout.id);
+ }
+}
+function renderDraw(){
+ const entries=bouts.map(b=>{
+  const state=b.state==='Completed'?'done':b.state==='In progress'?'live':'pending';
+  const data={court:b.court,state,winner:winnerOf(b),score:state==='pending'?'':totalsOf(b).join('–')};
+  if(state!=='pending')data.names=b.names;
+  return [b.id,data];
+ });
+ DraftLadder.render(byId('division-draw'),Object.fromEntries(entries));
 }
 function renderBoard(){
  const queues=byId('queues');
@@ -108,7 +134,7 @@ function renderBoard(){
   name.append(letter,node('h2','Court '+court));
   const pending=group.filter(b=>b.state==='Pending').length;
   const behind=court==='A' && pending>=2;
-  const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.state==='Waiting for quarterfinals')?'Later semifinal':'Free';
+  const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.state==='Waiting for feeder results')?'Later rounds':'Free';
   bar.append(name,node('span',status,'status'+(behind?' behind':'')));
   card.append(bar);
   const previous=group.filter(b=>b.state==='Completed').sort((a,b)=>b.finished-a.finished)[0];
@@ -122,13 +148,13 @@ function renderBoard(){
   const next=group.find(b=>b.state==='Pending');
   if(next){
    const call=node('div',undefined,'on-deck');
-   call.append(node('span','On deck · Court '+court+' · '+next.id),node('strong',next.names.join(' vs ')));
+   call.append(node('span','On deck · Court '+court+' · '+next.id),callPair(next.names));
    card.append(call);
   }
   else{
-   const waiting=group.find(b=>b.state==='Waiting for quarterfinals');
+   const waiting=group.find(b=>b.state==='Waiting for feeder results');
    const call=node('div',undefined,'on-deck');
-   call.append(node('span','On deck · Court '+court),node('strong',waiting?waiting.names.join(' vs '):'No bout queued'));
+   call.append(node('span','On deck · Court '+court),waiting?callPair(waiting.names):node('strong','No bout queued'));
    card.append(call);
   }
   if(!group.length)card.append(node('p','No bouts assigned.','empty'));
@@ -146,7 +172,7 @@ function renderBoard(){
    },'open');
    open.setAttribute('aria-label','Open '+b.id+', '+b.names.join(' versus ')+', '+b.state);
    if(current===b)open.setAttribute('aria-current','true');
-   const pair=node('span',b.names.join(' vs '));pair.append(node('small',b.state));
+   const pair=node('span');pair.append(callPair(b.names));pair.append(node('small',b.state+(b.feedConflict?' · Check corrected feeder result':'')));
    open.append(node('b',b.id),pair);row.append(open);card.append(row);
   });
   queues.append(card);
@@ -194,7 +220,7 @@ function scoreCard(b){
    mark.setAttribute('aria-label',mark.title);
    symbols.append(mark);
   }
-  side.append(node('small',i?'White':'Red'),node('b',b.state==='Waiting for quarterfinals'?'—':total),node('strong',name),symbols);
+  side.append(node('small',i?'White':'Red','call-side '+color),node('b',b.state==='Waiting for feeder results'?'—':total),node('strong',name),symbols);
   scores.append(side);
  }
  return scores;
@@ -240,7 +266,7 @@ function changed(message){
 function renderDetail(){
  const b=current;
  const panel=byId('details');
- const title=node('h2',b.id+' · '+(b.id==='S2'?'Semifinal':'Quarterfinal'));
+ const title=node('h2',b.id+' · '+(b.id==='F'?'Final':b.id.startsWith('S')?'Semifinal':'Quarterfinal'));
  title.id='detail-title';title.tabIndex=-1;
  panel.replaceChildren(node('p','Court '+b.court+' · '+b.state,'meta'),title);
  const notation=node('label','Score notation ');
@@ -249,8 +275,9 @@ function renderDetail(){
  style.onchange=()=>{kana=style.value==='jp';renderDetail();refreshClock();};
  notation.append(style);
  panel.append(notation,scoreCard(b));
- if(b.state==='Waiting for quarterfinals'){
-  panel.append(node('p','Both quarterfinal winners report to Court '+b.court+' once their results are confirmed.','meta'));return;
+ if(b.feedConflict)panel.append(node('p','A feeder result changed after this bout started. Check the recorded competitors with the head table.'));
+ if(b.state==='Waiting for feeder results'){
+  panel.append(node('p','Winners of '+b.feeds.join(' and ')+' report to Court '+b.court+' once both winners are confirmed.','meta'));return;
  }
  if(b.id==='Q2'){
   const history=section('Score history');
@@ -367,7 +394,7 @@ function renderDetail(){
   const moves=section('Court moves');moves.append(list(b.moves));panel.append(moves);
  }
 }
-function render(){updateSemifinal();renderBoard();renderDetail();refreshClock();}
+function render(){updateFeeds();renderBoard();renderDetail();refreshClock();renderDraw();}
 setInterval(refreshClock,250);
 byId('move').onclick=()=>{
  const chosen=bouts.filter(b=>selected.has(b.id));
