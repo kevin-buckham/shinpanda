@@ -59,7 +59,7 @@ function ledger(b,rows,editable){
 function timerStatus(clock){
  const status=DraftScoring.clockStatus(clock);
  if(status==='Clock stopped')return '<span class="time-flag" aria-hidden="true"></span> '+status;
- if(status==='Time expired')return '<span class="time-flag" aria-hidden="true"></span> '+status+' · Raise the flag and call “TIME!”';
+ if(status==='Time expired')return '<span class="time-flag" aria-hidden="true"></span> '+status+' · Raise the flag and call '+DraftScoring.expiryCall(kana);
  return status;
 }
 function clockControls(b){

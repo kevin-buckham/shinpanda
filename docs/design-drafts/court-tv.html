@@ -42,7 +42,7 @@ function timingDisplay(){
  const status=DraftScoring.clockStatus(clock);
  let signal=status;
  if(status==='Clock stopped')signal='<span class="time-flag" aria-hidden="true"></span> Clock stopped';
- if(status==='Time expired')signal='<span class="time-flag" aria-hidden="true"></span> Time expired';
+ if(status==='Time expired')signal='<span class="time-flag" aria-hidden="true"></span> Time expired'+($('notation').value==='kana' ? ' · '+DraftScoring.expiryCall(true) : '');
  return '<span class="time-state">'+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
 }
 function updateTime(){

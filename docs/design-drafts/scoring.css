@@ -1,0 +1,16 @@
+.time-flag {
+  display: inline-block;
+  position: relative;
+  width: 1.15em;
+  height: 1em;
+  margin-inline: .1em .3em;
+  border-inline-start: .13em solid currentColor;
+  vertical-align: -.08em;
+}
+.time-flag::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 22% 0;
+  background: #ffcd18;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}

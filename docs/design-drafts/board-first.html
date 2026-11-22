@@ -220,7 +220,7 @@ function refreshClock(){
  display.textContent=DraftScoring.formatTime(remaining);
  const button=byId('clock-toggle');
  const status=DraftScoring.clockStatus(clock);
- byId('clock-state').textContent=status==='Time expired'?status+' · Raise the flag and call “TIME!”':status;
+ byId('clock-state').textContent=status==='Time expired'?status+' · Raise the flag and call '+DraftScoring.expiryCall(kana):status;
  byId('clock-flag').hidden=status!=='Clock stopped' && status!=='Time expired';
  button.textContent=status==='Running'?'Stop':status==='Ready'?'Start':'Resume';
  button.disabled=remaining===0;

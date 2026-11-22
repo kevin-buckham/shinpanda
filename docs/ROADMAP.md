@@ -142,6 +142,7 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 - Announcer's desk with editable read-aloud scripts for court calls and hall notices, followed by optional offline speech through the venue PA
 - Registration website feeding the inbox; direct Google Sheets link (D18)
 - Court PINs or approval on the shunin's phone (D11)
+- Much later, explore a shushin-facing electronic flip board based on the physical cards. Each side shows one red or white point card and a yellow card for its outstanding hansoku. In a standard sanbon-shobu bout a second point ends the bout, so a second point card adds no information for the shushin.
 - Recording individual shinpan flags against decisions, for training
 - Native Go PDF generation without a browser (D27)
 - Federation results formats beyond export templates (D17)

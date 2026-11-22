@@ -47,6 +47,7 @@ Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournamen
 
 ## Still open
 
+- The discussion drafts now cover direct strike and hansoku entry, Canadian or Japanese marks, first-point circles, and an optional bout clock with a yellow timekeeper flag. A shushin-facing electronic flip board is a separate, unscheduled idea based on the physical point and penalty cards.
 - The proposed announcer’s desk is unscheduled. The design covers human-readable PA scripts first and optional offline spoken playback later. At a club trial, check whether the announcer and on-deck display direct competitors to the same court after a move.
 - Measure the durable writer and startup rehearsal on a club laptop. On the M3 Pro, production medians were 0.329 ms for a live point and 1.279 ms for a correction, including commit. The slowest calls after importing the fixture reached 114.5 ms and 183.2 ms respectively. See the [benchmark method and results](plans/2026-11-21-phase-1d-tournament-replay.md#production-writer). Partitioned retries referring to a discarded duplicate score event can require human review.
 - Phase 5 arbitration must let the main table adopt a flagged non-owner report when a match has no accepted result. Phase 1b supports main-table corrections to an existing confirmed result.

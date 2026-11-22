@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shinpanda · Design drafts</title>
 <style>
 :root{color-scheme:light;font:100%/1.55 Inter,system-ui,sans-serif;color:#192e2b;background:#f5f3ec}*{box-sizing:border-box}body{max-width:78rem;margin:auto;padding:1.4rem clamp(1rem,4vw,3.5rem) 4rem}header{font-weight:750;border-bottom:1px solid #bdc7bc;padding-bottom:1rem}h1,h2,h3{line-height:1.08;letter-spacing:-.035em}h1{font-size:clamp(2.6rem,6vw,5rem);margin:2.7rem 0 1rem}h2{font-size:2rem;margin:2.5rem 0 .7rem}h3{font-size:1.35rem;margin:.4rem 0}p{max-width:70ch}section>p{margin:.4rem 0 1.1rem}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}article{padding:1rem 1.15rem 1.3rem;border:1px solid #bac6bb;background:#fffef9;border-radius:.55rem}article p{margin:.75rem 0}.preview{display:block;overflow:hidden;margin:-1rem -1.15rem 1rem;border-bottom:1px solid #bdc7bc;border-radius:.55rem .55rem 0 0}.preview img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top}a{color:#165a45;text-underline-offset:3px}a:focus-visible{outline:3px solid #a34716;outline-offset:3px}ol{padding-left:1.4rem}li+li{margin-top:.3rem}.tasks{margin-top:2.2rem;border-top:1px solid #bdc7bc}
+.preview{position:relative;aspect-ratio:16/9}.preview iframe{position:absolute;inset:0;width:1440px;height:810px;border:0;transform-origin:top left;pointer-events:none}
 </style></head><body><header>Shinpanda</header><main>
 <h1>Tournament screen drafts</h1><p>Try the same tournament from three desks, then see what competitors can read from the floor. These offline prototypes use fictional scores. Reload a desk to start over.</p>
 <section><h2>At the table</h2><div class="cards">
@@ -15,7 +16,24 @@
 <article><a class="preview" href="court-tv.html?layout=call" aria-label="Open call-first TV"><img src="tv-call.png" alt=""></a><h3>Call first</h3><p><a href="court-tv.html?layout=call">Individual bout</a> · <a href="court-tv.html?layout=call&amp;mode=team">Team bout</a></p></article>
 </div></section>
 <section class="tasks"><h2>Try the same three tasks</h2><ol>
-<li>On Court A, record a point and wave it off. Can the next volunteer tell what happened?</li>
-<li>Q2’s paper sheet says Aki Mori scored <em>men</em> (head). The table recorded <em>kote</em> (wrist). Correct the result with your initials, then find the original entry.</li>
+<li>Start and stop the clock on Court A. Record two hansoku on one side, then wave one off and check both scores.</li>
+<li>Q2’s paper sheet says Aki Mori scored <em>men</em>. The table recorded <em>kote</em>. Correct the result with your initials, then find the original entry.</li>
 <li>Court B is free. Move Q3 and Q4 there, then tell the waiting competitors where to report. Check where the semifinal will be fought.</li>
-</ol></section></main></body></html>
+</ol></section></main><script>
+// Render the current drafts in miniature so the gallery stays in step with edits.
+for (const link of document.querySelectorAll('.preview')) {
+  const frame = document.createElement('iframe');
+  const target = new URL(link.href);
+  if (target.pathname.endsWith('court-tv.html')) target.searchParams.set('tv', '1');
+  frame.src = target.href;
+  frame.loading = 'lazy';
+  frame.title = link.getAttribute('aria-label');
+  frame.tabIndex = -1;
+  frame.inert = true;
+  frame.setAttribute('aria-hidden', 'true');
+  const fit = () => { frame.style.transform = 'scale(' + link.clientWidth / 1440 + ')'; };
+  link.appendChild(frame);
+  fit();
+  new ResizeObserver(fit).observe(link);
+}
+</script></body></html>

@@ -156,7 +156,7 @@ function paperSymbol(type,first){
 function renderClock(){
   const remaining=timer.remaining();
   const status=DraftScoring.clockStatus(timer);
-  el("clock-status").innerHTML=(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Signal shushin":"");
+  el("clock-status").innerHTML=(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("kana").checked):"");
   el("time").textContent=DraftScoring.formatTime(remaining);
   el("clock-toggle").textContent=status==="Running"?"Stop clock":status==="Ready"?"Start clock":"Resume clock";
   el("clock-toggle").hidden=remaining===0;

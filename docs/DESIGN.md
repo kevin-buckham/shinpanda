@@ -325,10 +325,12 @@ The court screen shows one thing: the current match, with large buttons that mir
 
 1. **Call:** the next match from the court's queue is shown with both names and dojos. One tap calls it (shown on the TV as "now calling").
 2. **Check-in at the line:** confirm both competitors present. A no-show starts a configurable grace period, then offers Fusen with one confirmation.
-3. **Score:** red and white columns with M, K, D, T buttons, hansoku, and undo. Two hansoku automatically award a point to the opponent.
+3. **Score:** each side has direct Men, Kote, Do, Tsuki and Hansoku buttons. Record each penalty against the side that incurred it. A pair awards one ippon to the opponent. Keep both entries available for paper reconciliation. The Canadian sheet used by the club shows M/K/D/T and a triangle for hansoku, with a circle around each side’s first effective point. The desk can switch the same recorded strikes to メ/コ/ド/ツ for an event with Team Japan. A wave-off or paper correction recomputes the tally and first-point circles.
 4. **Encho / hantei:** offered when time ends tied, per the round's tie policy. Any outcome remains available behind an "outside this round's rules" confirmation (e.g. shinpan give hantei in a semi-final that should have unlimited encho); the result counts immediately and the main table receives an informational flag.
 5. **Confirm:** a summary screen shows the result as it will be recorded; one tap confirms. Confirmation is the event that matters.
 6. **Next:** the queue advances automatically.
+
+The court can use a separate timekeeper or start, stop and resume the app clock for the bout. A pause preserves the remaining time and shows a raised yellow triangular flag with “Clock stopped.” The indication clears on resumption. At zero, show “Time expired,” keep the flag raised, and prompt the timekeeper to call “TIME!” In kana mode, show “時間です！” with the reading “Jikan desu!” The shushin stops the bout and gives the decision. Keep the scorecard open for that decision. Delayed score entry and paper edits have no effect on the clock. Keep the next confirmed fighters and reporting court visible alongside the current bout. [FIK regulations, Subsidiary Rule 22 and Figure 5](https://www.kendo-fik.org/wp-content/uploads/2025/04/Regulations-of-Kendo-Shiai-and-Shinpan-EN_Jul2023.pdf) · [Pacific Northwest score-table guidance](https://www.kendo-usa.org/reference/scoretable_inst.htm) · [Kingston Kendo Club glossary](https://www.kingstonkendo.org/Glossary.pdf)
 
 ### Court-side edits
 
