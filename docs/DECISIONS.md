@@ -120,3 +120,6 @@ Commit each local command and its signed retry reference atomically. Backups pre
 
 **D33. Record the organizer’s decisions at bracket and team boundaries** (Nov 21)
 A late placement names the proposed slot or pool so replay can verify it is still available. A first-loss feed stays open for a possible correction or clearance until the organizer explicitly closes it as a bye against a specific result. A projected team forfeit can change with medical clearance. The court can confirm terminal forfeits, preserving the awarded result and allowing a later paper correction. A final kachinuki draw that exhausts both lineups requests a representative decision.
+
+**D34. Keep a court’s queue and a bout’s scorecard separately identifiable** (Nov 21)
+A court tracks what is on the floor and what it can call next. A bout keeps its identity, feeder relationships, scorecard and result as its assignment changes. This lets a spare court take pending quarterfinals while the semifinal and final keep their own destinations. Save the current scorecard and confirmed result locally with each signed update so volunteers can resume scoring or reconcile an earlier bout from paper.

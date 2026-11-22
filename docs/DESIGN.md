@@ -41,7 +41,7 @@ Every machine runs the same app in one of three roles: main table, court station
 
 ## Data model
 
-The source of truth is an append-only event log per tournament. Every derived view (standings, brackets, court queues, TV displays) is computed from the log and never stored as shared mutable state.
+The signed, append-only event log is the source of truth for each tournament. Devices exchange entries and build local views from them. The target scoring design saves each bout’s current scorecard and confirmed result in SQLite alongside its signed history. An ordinary scoring write applies the entry once and commits the entry, retry receipt and updated bout together. The same scoring rules can rebuild the local view during recovery or verification.
 
 ### Event envelope
 
@@ -432,7 +432,11 @@ Every source feeds a **registration inbox** of proposed entries. Nothing becomes
 
 ### Moving work between courts
 
-All moves are ownership transfers at division, pool, bracket-section, or single-match granularity.
+Each court has a current bout and a queue. Each bout has a stable identity, a place in its division or bracket, and a scorecard that follows it through a court move. The organizer can assign a whole round in advance or move selected pending bouts when another court becomes free. For example, quarterfinals can finish on A and C while their semifinal is already scheduled on B and the final on the featured court.
+
+The bracket, court queues and competitor lookup use the same bout assignment and feeder results. Before both quarterfinals finish, B can show “Semifinal 1 — waiting for the winner of quarterfinal 2.” Once the pairing is known and the competitors are available, B can call it by name. The main table can see which bouts are ready to move, where each competitor should report, and which court recorded a completed result.
+
+Ownership transfers can cover a division, pool, bracket section, round or single pending match.
 
 1. Main table issues OwnershipTransferRequested (e.g. Women 1–3 dan pending matches: court A → court C).
 2. Court A receives it, finishes any match in progress, and acks. Its queue drops those matches.
