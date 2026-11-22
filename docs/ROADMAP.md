@@ -139,6 +139,7 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 
 ## Later and exploratory (not scheduled)
 
+- Announcer's desk with editable read-aloud scripts for court calls and hall notices, followed by optional offline speech through the venue PA
 - Registration website feeding the inbox; direct Google Sheets link (D18)
 - Court PINs or approval on the shunin's phone (D11)
 - Recording individual shinpan flags against decisions, for training
