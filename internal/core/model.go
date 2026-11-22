@@ -154,6 +154,8 @@ const (
 
 // Stage defines an activity, participant list and rule overrides.
 type Stage struct {
+	// ConsolationOf places this elimination stage after the opening round of the named ladder.
+	ConsolationOf EntityID             `json:"consolation_of,omitempty"`
 	ID            EntityID             `json:"id"`
 	DivisionID    EntityID             `json:"division_id"`
 	Name          string               `json:"name"`

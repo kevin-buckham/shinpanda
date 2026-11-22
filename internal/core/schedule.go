@@ -29,12 +29,13 @@ type ScheduleSlot struct {
 
 // ScheduledMatchDefinition identifies a pairing and the sources for its red and white sides.
 type ScheduledMatchDefinition struct {
-	ID      EntityID     `json:"id"`
-	StageID EntityID     `json:"stage_id"`
-	CourtID EntityID     `json:"court_id,omitempty"`
-	Round   int          `json:"round"`
-	Red     ScheduleSlot `json:"red"`
-	White   ScheduleSlot `json:"white"`
+	Position int          `json:"position,omitempty"` // One-based printed position within the round, when supplied.
+	ID       EntityID     `json:"id"`
+	StageID  EntityID     `json:"stage_id"`
+	CourtID  EntityID     `json:"court_id,omitempty"`
+	Round    int          `json:"round"`
+	Red      ScheduleSlot `json:"red"`
+	White    ScheduleSlot `json:"white"`
 }
 
 // ScheduleSlotChange explicitly places a registered entrant into an unfought bye.
@@ -111,7 +112,7 @@ func (s *TournamentState) scheduleEvent(e Event) error {
 		if p.CourtID == "" {
 			p.CourtID = s.Divisions[stage.DivisionID].CourtID
 		}
-		if s.Courts[p.CourtID].ID == "" || p.Round < 0 || !s.validSlot(p.Red) || !s.validSlot(p.White) || s.matchIDUsed(p.ID) {
+		if s.Courts[p.CourtID].ID == "" || p.Round < 0 || p.Position < 0 || !s.validSlot(p.Red) || !s.validSlot(p.White) || s.matchIDUsed(p.ID) {
 			return fmt.Errorf("invalid scheduled match court, round, slots or ID")
 		}
 		if err := setNew(s.Schedule, p.ID, ScheduledMatch{ScheduledMatchDefinition: p}); err != nil {

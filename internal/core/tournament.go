@@ -184,6 +184,12 @@ func (s *TournamentState) structure(e Event) error {
 		if s.Divisions[p.DivisionID].ID == "" || strings.TrimSpace(p.Name) == "" || !s.validRoster(p.CompetitorIDs) {
 			return fmt.Errorf("invalid stage division, name or roster")
 		}
+		if p.ConsolationOf != "" {
+			main := s.Stages[p.ConsolationOf]
+			if p.Kind != Elimination || main.Kind != Elimination || main.DivisionID != p.DivisionID || main.ConsolationOf != "" {
+				return fmt.Errorf("consolation requires a main elimination stage in the same division")
+			}
+		}
 		switch p.Kind {
 		case RoundRobin, Elimination, FreeMatches, TeamActivity:
 		default:

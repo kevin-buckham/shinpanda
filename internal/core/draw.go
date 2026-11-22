@@ -214,7 +214,7 @@ func eliminationDraw(stage, court EntityID, order []EntityID) []ScheduledMatchDe
 		next := make([]ScheduleSlot, len(slots)/2)
 		for i := range next {
 			id := drawEntityID(stage, "bracket", round, i)
-			bouts = append(bouts, ScheduledMatchDefinition{ID: id, StageID: stage, CourtID: court, Round: round, Red: slots[2*i], White: slots[2*i+1]})
+			bouts = append(bouts, ScheduledMatchDefinition{ID: id, StageID: stage, CourtID: court, Round: round, Position: i + 1, Red: slots[2*i], White: slots[2*i+1]})
 			next[i].WinnerOf = id
 		}
 		slots = next
