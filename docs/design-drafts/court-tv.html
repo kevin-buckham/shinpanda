@@ -11,6 +11,7 @@
 .first{display:inline-grid;place-items:center;border:.12em solid currentColor;border-radius:50%;width:1.6em;height:1.6em}.timebox{display:flex;align-items:center;gap:1cqw}.time-state{font-size:clamp(.9rem,2.45cqh,2rem);font-weight:700}.time-state .time-flag{vertical-align:middle}.toolbar button:disabled{opacity:.5;cursor:default}
 @media(max-width:700px) and (orientation:portrait){.call .marks{display:block;grid-column:2;grid-row:2}.timebox{flex-wrap:wrap}}
 .pair>div{padding-inline-start:1cqw;border-inline-start:.7cqw solid #af1f36}.pair>div+div{border-color:#fff;box-shadow:inset 1px 0 #52605b}.pair .side-badge{display:inline-block;padding:.1em .55em;border-radius:.2em;font-size:.95em;font-weight:800;letter-spacing:.015em}.side-badge.aka{color:white;background:#9d1931}.side-badge.shiro{color:#192125;background:white;border:1px solid #68736e}.later-side{padding:.08em .35em;border-radius:.15em}.later-side.aka{color:white;background:#941a30}.later-side.shiro{color:#132422;background:white;border:1px solid #6b7770}
+.dojo-code{font-size:.6em;letter-spacing:normal;white-space:nowrap}
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
@@ -22,6 +23,7 @@
 <button id="hide" title="Toggle presenter controls with P">Hide controls (P)</button></header>
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>
 <dialog id="resetDialog" aria-labelledby="resetTitle"><form method="dialog"><h2 id="resetTitle">Reset the bout timer?</h2><p id="resetPrompt"></p><button value="cancel" id="resetCancel" autofocus>Cancel</button> <button value="confirm" id="resetConfirm">Reset timer</button></form></dialog>
+<script src="ladder.js"></script>
 <script src="scoring.js"></script>
 <script>
 'use strict';
@@ -29,17 +31,17 @@ const $=id=>document.getElementById(id);
 const inputs=['layout','mode','assignment','notation'];
 let hidden=false;
 const fixtures={
- individual:{clock:DraftScoring.clock(),timing:'external',previous:'Q2 · Aki Mori won 1–0'},
- team:{clock:DraftScoring.clock(),timing:'external',previous:'Position 2 · Emi Kato won 1–0 for West Bay'},
+ individual:{clock:DraftScoring.clock(),timing:'external',previous:'Q2 · '+DraftLadder.displayName('Aki Mori')+' won 1–0'},
+ team:{clock:DraftScoring.clock(),timing:'external',previous:'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay'},
 };
 const fixture=()=>fixtures[$('mode').value];
 const teamFighters=[
- {side:'red',name:'Mori',full:'Aki Mori',dojo:'West Bay'},
- {side:'white',name:'Ito',full:'Ren Ito',dojo:'Cedar Hill'}
+ {side:'red',name:'Mori',full:'Aki Mori',teamName:'West Bay'},
+ {side:'white',name:'Ito',full:'Ren Ito',teamName:'Cedar Hill'}
 ];
 const individualFighters=[
- {side:'red',name:'Sato',full:'Nao Sato',dojo:'West Bay'},
- {side:'white',name:'Kato',full:'Emi Kato',dojo:'Cedar Hill'}
+ {side:'red',name:'Sato',full:'Nao Sato'},
+ {side:'white',name:'Kato',full:'Emi Kato'}
 ];
 const events=[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
 function timingDisplay(){
@@ -91,16 +93,23 @@ function draw(){
    if(event.side===f.side){add(event.type,mark.first);if(event.type!=='hansoku')score++}
    if(mark.awardSide===f.side){score++;add('penalty',mark.awardFirst)}
   });
-  return '<article class="fighter '+f.side+'"><span class="tag">'+f.side+' tasuki</span><div><div class="name">'+f.name+'</div><div class="person">'+f.full+' · '+f.dojo+'</div></div><div class="scorecell"><span class="number">'+score+'</span><span class="unit">ippon</span></div><div class="marks">'+marks+'</div></article>';
+  return '<article class="fighter '+f.side+'"><span class="tag">'+f.side+' tasuki</span><div><div class="name">'+f.name+'</div><div class="person">'+DraftLadder.displayName(f.full)+(team?' · '+f.teamName:'')+'</div></div><div class="scorecell"><span class="number">'+score+'</span><span class="unit">ippon</span></div><div class="marks">'+marks+'</div></article>';
  };
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':'Quarterfinal 1';
  const onDeck=team?'On deck · Position 4 of 5':'On deck · Quarterfinal 3';
- const next=dest==='waiting'?'<div class="waiting">Awaiting confirmed pairing</div>':'<div class="pair"><div><strong>Yui Noda</strong><span class="team"><span class="side-badge aka">Red tasuki</span>'+(team?' · West Bay':'')+'</span></div><div><strong>Haru Ono</strong><span class="team"><span class="side-badge shiro">White tasuki</span>'+(team?' · Cedar Hill':'')+'</span></div></div>';
+ function onDeckFighter(name,side,teamName){
+  const code=DraftLadder.dojoCode(name);
+  const suffix=code?' <small class="dojo-code">('+code+')</small>':'';
+  const ribbon=side==='Red'?'aka':'shiro';
+  return '<div><strong>'+name+suffix+'</strong><span class="team"><span class="side-badge '+ribbon+'">'+side+' tasuki</span>'+(team?' · '+teamName:'')+'</span></div>';
+ }
+ const next=dest==='waiting'?'<div class="waiting">Awaiting confirmed pairing</div>':
+  '<div class="pair">'+onDeckFighter('Yui Noda','Red','West Bay')+onDeckFighter('Haru Ono','White','Cedar Hill')+'</div>';
  const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'</section>';
  const mast='<header class="mast"><div class="court">Court A</div><div class="meta">Open division · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>Now fighting · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
- const later=(team?'Later · Position 5':'Later · Q4')+' · <span class="later-side aka">Red</span> Sora Abe &nbsp; <span class="later-side shiro">White</span> Kai Ueda';
+ const later=(team?'Later · Position 5':'Later · Q4')+' · <span class="later-side aka">Red</span> '+DraftLadder.displayName('Sora Abe')+' &nbsp; <span class="later-side shiro">White</span> '+DraftLadder.displayName('Kai Ueda');
  $('stage').className='stage '+(call?'call':'score');
  $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A</span><span>Previous · '+fixture().previous+'</span></footer></div>';
  $('timing').value=fixture().timing;updateTime();

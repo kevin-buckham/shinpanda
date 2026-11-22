@@ -56,7 +56,7 @@ Suggestions balance bout-by-bout using rank, today's results, and club history; 
 ## Data model
 
 **D14. International name model** (Nov 21)
-Full name as written (required), an explicitly stored nafuda name (shown large on displays), optional family/given parts, reading, romanized form, sort key. Never assume a Western given/family split. Display defaults: kanji in Japan, romanized elsewhere (nafuda convention observed across Canada, US, GB, Switzerland, Netherlands, France). Same-name collisions on one screen add a given-name initial, then dojo.
+Full name as written (required), an explicitly stored nafuda name (shown large on displays), optional family/given parts, reading, romanized form, sort key. Never assume a Western given/family split. Display defaults: kanji in Japan, romanized elsewhere (nafuda convention observed across Canada, US, GB, Switzerland, Netherlands, France). Show the registered dojo abbreviation in parentheses beside full competitor names on scoresheets, ladders and court calls. The event chooses the abbreviation. The dojo ID links competitors to their club across records even when two events print different codes. When nafuda names coincide, a given-name initial and the dojo help distinguish the fighters.
 
 **D15. Kachinuki is required** (Nov 21)
 Used locally (UBC Taikai) and in Japan, rarely at club level. Needs its own match flow.
