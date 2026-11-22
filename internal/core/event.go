@@ -47,34 +47,47 @@ func ParseEventID(s string) (EventID, error) {
 	return id, nil
 }
 
+// RequestReceipt binds a durable retry ID to the digest of the original command.
+type RequestReceipt struct {
+	ID     string   `json:"id"`
+	Digest [32]byte `json:"digest"`
+}
+
 // Event records a single signed change in the log.
 type Event struct {
-	ID         EventID
-	HLC        HLC
-	WallTime   int64
-	Operator   string
-	Type       EventType
-	Payload    json.RawMessage
-	Supersedes *EventID
-	Sig        []byte
+	ID          EventID
+	HLC         HLC
+	WallTime    int64
+	Operator    string
+	Type        EventType
+	Payload     json.RawMessage
+	Supersedes  *EventID
+	Request     *RequestReceipt `json:",omitempty"`
+	Attribution *Attribution    `json:",omitempty"`
+	Sig         []byte
 }
 
 type signingEnvelope struct {
-	Device     DeviceID
-	Seq        uint64
-	Wall       int64
-	Logical    uint32
-	WallTime   int64
-	Operator   string
-	Type       EventType
-	Payload    json.RawMessage
-	Supersedes *string
+	Device      DeviceID
+	Seq         uint64
+	Wall        int64
+	Logical     uint32
+	WallTime    int64
+	Operator    string
+	Type        EventType
+	Payload     json.RawMessage
+	Supersedes  *string
+	Request     *RequestReceipt `json:",omitempty"`
+	Attribution *Attribution    `json:",omitempty"`
 }
 
 // SigningBytes returns the canonical, versioned encoding of the unsigned event.
 // It returns nil if the event cannot be encoded.
 func (e Event) SigningBytes() []byte {
-	if !e.ID.Valid() || !utf8.ValidString(e.Operator) ||
+	if e.Request != nil && (strings.TrimSpace(e.Request.ID) == "" || !utf8.ValidString(e.Request.ID)) {
+		return nil
+	}
+	if !e.Attribution.valid() || !e.ID.Valid() || !utf8.ValidString(e.Operator) ||
 		!utf8.ValidString(string(e.Type)) || !utf8.Valid(e.Payload) {
 		return nil
 	}
@@ -93,12 +106,16 @@ func (e Event) SigningBytes() []byte {
 	body, err := json.Marshal(signingEnvelope{
 		Device: e.ID.Device, Seq: e.ID.Seq, Wall: e.HLC.Wall, Logical: e.HLC.Logical,
 		WallTime: e.WallTime, Operator: e.Operator, Type: e.Type, Payload: payload,
-		Supersedes: supersedes,
+		Supersedes: supersedes, Attribution: e.Attribution, Request: e.Request,
 	})
 	if err != nil {
 		return nil
 	}
-	return append([]byte("shinpanda-event-v1\n"), body...)
+	prefix := "shinpanda-event-v1\n"
+	if e.Attribution != nil || e.Request != nil {
+		prefix = "shinpanda-event-v2\n"
+	}
+	return append([]byte(prefix), body...)
 }
 
 // SameContent reports whether the event and its signature match.
@@ -114,7 +131,8 @@ func (e Event) SameContent(o Event) bool {
 	// original fields so encoding failures never mask conflicting content.
 	sameSupersedes := e.Supersedes == o.Supersedes ||
 		(e.Supersedes != nil && o.Supersedes != nil && *e.Supersedes == *o.Supersedes)
-	return e.ID == o.ID && e.HLC == o.HLC && e.WallTime == o.WallTime &&
+	sameRequest := e.Request == o.Request || (e.Request != nil && o.Request != nil && *e.Request == *o.Request)
+	return sameRequest && e.ID == o.ID && e.HLC == o.HLC && e.WallTime == o.WallTime &&
 		e.Operator == o.Operator && e.Type == o.Type && sameSupersedes &&
-		bytes.Equal(e.Payload, o.Payload)
+		bytes.Equal(e.Payload, o.Payload) && e.Attribution.equal(o.Attribution)
 }

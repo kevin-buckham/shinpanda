@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 )
 
 // ErrUnknownEventType indicates that the author does not recognize the event type.
@@ -34,6 +35,14 @@ func NewAuthor(device DeviceID, key ed25519.PrivateKey, lastSeq uint64, clock *C
 
 // New creates and signs an event. Failed calls leave the sequence and clock unchanged.
 func (a *Author) New(t EventType, payload any, operator string, supersedes *EventID, physical int64) (Event, error) {
+	return a.NewAttributed(t, payload, operator, supersedes, physical, nil)
+}
+
+// NewAttributed signs the operator initials and any additional human attribution.
+func (a *Author) NewAttributed(t EventType, payload any, operator string, supersedes *EventID, physical int64, attribution *Attribution) (Event, error) {
+	if (supersedes != nil || t == ResultCorrected || t == ResultVoided || t == ScorecardCorrected) && strings.TrimSpace(operator) == "" {
+		return Event{}, errors.New("correction requires operator initials")
+	}
 	if !t.Known() {
 		return Event{}, fmt.Errorf("cannot author %q: %w", t, ErrUnknownEventType)
 	}
@@ -59,7 +68,7 @@ func (a *Author) New(t EventType, payload any, operator string, supersedes *Even
 	}
 	e := Sign(Event{
 		ID: EventID{Device: a.device, Seq: a.seq + 1}, HLC: hlc, WallTime: physical,
-		Operator: operator, Type: t, Payload: body, Supersedes: supersedes,
+		Operator: operator, Attribution: attribution.clone(), Type: t, Payload: body, Supersedes: supersedes,
 	}, a.key)
 	if len(e.Sig) == 0 {
 		return Event{}, fmt.Errorf("sign event %v: %w", e.ID, ErrBadSignature)

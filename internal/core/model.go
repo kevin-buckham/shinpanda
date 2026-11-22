@@ -76,17 +76,28 @@ type Diagnostic struct {
 
 // ClubState contains the club record reconstructed from one verified log.
 type ClubState struct {
+	Authority   TableAuthority
 	Club        Club
 	Members     map[EntityID]ClubMember
 	Sessions    map[EntityID]ClubSession
 	Diagnostics []Diagnostic
 }
 
+// RecordOfAuthority identifies the organizer's official record for this event.
+type RecordOfAuthority string
+
+// Organizers can run the software alongside paper or designate it as the record.
+const (
+	PaperRecord      RecordOfAuthority = "paper"
+	ElectronicRecord RecordOfAuthority = "electronic"
+)
+
 // Tournament identifies a tournament or practice session and its optional club.
 type Tournament struct {
-	ID     EntityID `json:"id"`
-	Name   string   `json:"name"`
-	ClubID EntityID `json:"club_id,omitempty"`
+	OfficialRecord RecordOfAuthority `json:"official_record,omitempty"`
+	ID             EntityID          `json:"id"`
+	Name           string            `json:"name"`
+	ClubID         EntityID          `json:"club_id,omitempty"`
 }
 
 // Dojo identifies a competitor’s dojo within the tournament.
@@ -177,6 +188,12 @@ type MatchDefinition struct {
 
 // Match combines the scheduled pairing, live tally and confirmed decision.
 type Match struct {
+	ResultSource                                 string      // Reported source of the current official score.
+	RulesRecorded                                bool        // The court signed its effective rules for this bout.
+	Scorecard                                    []ScoreMark // Live marks in scoring order, including waved-off points.
+	ScorecardEvent                               EventID     // Latest edit or live mark, used to reject stale edits.
+	OfficialScorecard                            []ScoreMark // Nil when only paper totals are known.
+	Corrections                                  []ScoreCorrection
 	LiveScore                                    BoutScore // Tally from point, penalty and extension events before confirmation.
 	ID, StageID, PoolID, CourtID, RedID, WhiteID EntityID
 	Round                                        int
@@ -190,6 +207,9 @@ type Match struct {
 
 // TournamentState contains tournament entities and event diagnostics in canonical order.
 type TournamentState struct {
+	Authority   TableAuthority
+	Schedule    map[EntityID]ScheduledMatch
+	Lineups     map[EntityID]TeamLineup
 	Pools       map[EntityID]Pool
 	Tournament  Tournament
 	Dojos       map[EntityID]Dojo
@@ -250,9 +270,12 @@ type StageRuleChange struct {
 
 // ResultPayload confirms a decision using the supplied score or the live tally.
 type ResultPayload struct {
-	MatchID EntityID        `json:"match_id"`
-	Outcome RecordedOutcome `json:"outcome"`
-	Score   *BoutScore      `json:"score,omitempty"`
+	Source    string          `json:"source,omitempty"`
+	Note      string          `json:"note,omitempty"`
+	Scorecard *[]ScoreMark    `json:"scorecard,omitempty"`
+	MatchID   EntityID        `json:"match_id"`
+	Outcome   RecordedOutcome `json:"outcome"`
+	Score     *BoutScore      `json:"score,omitempty"`
 }
 
 // ScoreAction identifies the competitor receiving a point or committing a foul.

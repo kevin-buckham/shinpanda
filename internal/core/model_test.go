@@ -225,3 +225,23 @@ func TestRuleSnapshotAtStartOrFinalEntry(t *testing.T) {
 		t.Fatal("cross-match correction applied")
 	}
 }
+
+func TestTournamentOfficialRecordDefaultsToPaper(t *testing.T) {
+	for _, tc := range []struct {
+		setting string
+		want    RecordOfAuthority
+		invalid bool
+	}{
+		{"", PaperRecord, false}, {"paper", PaperRecord, false}, {"electronic", ElectronicRecord, false}, {"unknown", "", true},
+	} {
+		var s TournamentState
+		p, err := json.Marshal(Tournament{ID: "00000000-0000-4000-8000-000000000001", Name: "Open", OfficialRecord: RecordOfAuthority(tc.setting)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.structure(Event{Type: TournamentCreated, Payload: p})
+		if (err != nil) != tc.invalid || s.Tournament.OfficialRecord != tc.want {
+			t.Fatalf("setting %q yielded %q, %v", tc.setting, s.Tournament.OfficialRecord, err)
+		}
+	}
+}

@@ -9,7 +9,13 @@ import (
 // FoldTournament replays only accepted events. The identity supplied for the main table
 // is a trust anchor established when opening the log, independent of event payloads.
 func FoldTournament(log *Log, main DeviceID) TournamentState {
+	return replayTournament(log, main, appliedRequests{})
+}
+
+func replayTournament(log *Log, main DeviceID, receipts appliedRequests) TournamentState {
 	state := TournamentState{
+		Authority: TableAuthority{Main: main},
+		Schedule:  make(map[EntityID]ScheduledMatch), Lineups: make(map[EntityID]TeamLineup),
 		Pools:       make(map[EntityID]Pool),
 		Courts:      make(map[EntityID]Court),
 		Dojos:       make(map[EntityID]Dojo),
@@ -21,7 +27,14 @@ func FoldTournament(log *Log, main DeviceID) TournamentState {
 	}
 	edits := fieldHistory{}
 	for _, event := range log.Ordered() {
-		if err := state.apply(event, main, edits); err != nil {
+		duplicate, err := receipts.duplicate(event)
+		if !duplicate {
+			err = state.applyVerified(event, state.Authority.Main, edits, log.keys)
+			if err == nil {
+				receipts.record(event)
+			}
+		}
+		if err != nil {
 			state.Diagnostics = append(state.Diagnostics, Diagnostic{event.ID, err.Error()})
 		}
 	}
@@ -29,16 +42,27 @@ func FoldTournament(log *Log, main DeviceID) TournamentState {
 }
 
 func (s *TournamentState) apply(e Event, main DeviceID, edits fieldHistory) error {
+	return s.applyVerified(e, main, edits, nil)
+}
+
+func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHistory, keys KeyRing) error {
 	if s.Tournament.ID == "" && e.Type != TournamentCreated {
 		return fmt.Errorf("tournament must be created first")
 	}
-	if e.Supersedes != nil && !isResultEvent(e.Type) {
+	if e.Supersedes != nil && !isResultEvent(e.Type) && e.Type != ScorecardCorrected {
 		return fmt.Errorf("unsupported correction for %s", e.Type)
 	}
 	switch e.Type {
+	case MainChanged, BackupMainDesignated:
+		return s.Authority.change(s.Tournament.ID, e, keys)
+	case ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined:
+		if e.ID.Device != main {
+			return fmt.Errorf("main table required for %s", e.Type)
+		}
+		return s.scheduleEvent(e)
 	case ClubCreated, ClubMemberDefined, ClubSessionLinked:
 		return fmt.Errorf("%s belongs to a club log", e.Type)
-	case TournamentCreated, DojoDefined, CourtDefined, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged:
+	case TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged:
 		if e.ID.Device != main {
 			return fmt.Errorf("main table required for %s", e.Type)
 		}
@@ -48,7 +72,7 @@ func (s *TournamentState) apply(e Event, main DeviceID, edits fieldHistory) erro
 			return fmt.Errorf("roster edit requires a court or main table")
 		}
 		return s.roster(e, edits, main)
-	case MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided:
+	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided:
 		return s.matchEvent(e, main)
 	case PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, ParticipantCorrected, DeviceEnrolled, NoShowCalled:
 		return fmt.Errorf("%s has no projection in this version", e.Type)
@@ -80,7 +104,15 @@ func (s *TournamentState) structure(e Event) error {
 		if s.Tournament.ID != "" || !p.ID.Valid() || strings.TrimSpace(p.Name) == "" || (p.ClubID != "" && !p.ClubID.Valid()) {
 			return fmt.Errorf("invalid or duplicate tournament")
 		}
+		switch p.OfficialRecord {
+		case "":
+			p.OfficialRecord = PaperRecord
+		case PaperRecord, ElectronicRecord:
+		default:
+			return fmt.Errorf("unknown official record %q", p.OfficialRecord)
+		}
 		s.Tournament = p
+		s.Authority = TableAuthority{Main: e.ID.Device, Revision: e.ID}
 	case DojoDefined:
 		p, err := decode[Dojo](e)
 		if err != nil {
@@ -90,6 +122,17 @@ func (s *TournamentState) structure(e Event) error {
 			return fmt.Errorf("missing dojo name")
 		}
 		return setNew(s.Dojos, p.ID, p)
+	case CourtDeviceChanged:
+		p, err := decode[CourtReassignment](e)
+		if err != nil {
+			return err
+		}
+		c, ok := s.Courts[p.CourtID]
+		if !ok || p.Previous != c.DeviceID || p.Device == "" || p.Device == c.DeviceID {
+			return fmt.Errorf("unknown court, stale assignment or invalid replacement")
+		}
+		c.DeviceID = p.Device
+		s.Courts[c.ID] = c
 	case CourtDefined:
 		p, err := decode[Court](e)
 		if err != nil {
@@ -170,6 +213,9 @@ func (s *TournamentState) structure(e Event) error {
 		p, err := decode[MatchDefinition](e)
 		if err != nil {
 			return err
+		}
+		if _, exists := s.Schedule[p.ID]; exists {
+			return fmt.Errorf("match %s already scheduled", p.ID)
 		}
 		stage := s.Stages[p.StageID]
 		if stage.ID == "" || p.Round < 0 || p.RedID == p.WhiteID || s.Competitors[p.RedID].ID == "" || s.Competitors[p.WhiteID].ID == "" {

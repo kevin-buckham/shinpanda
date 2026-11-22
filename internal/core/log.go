@@ -166,6 +166,11 @@ func orderedEvents(events map[EventID]Event) []Event {
 }
 
 func cloneEvent(event Event) Event {
+	if event.Request != nil {
+		r := *event.Request
+		event.Request = &r
+	}
+	event.Attribution = event.Attribution.clone()
 	event.Payload = slices.Clone(event.Payload)
 	event.Sig = slices.Clone(event.Sig)
 	if event.Supersedes != nil {
