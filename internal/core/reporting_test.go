@@ -107,3 +107,17 @@ func TestDivisionReportingOrderPreservesPrintedDrawAndIndependentStages(t *testi
 		}
 	}
 }
+
+func TestReportingOrderRetainsCalledBoutOnItsCurrentCourt(t *testing.T) {
+	s := lateFixture(Elimination)
+	main, division := lateID(10), lateID(12)
+	otherCourt := lateID(50)
+	initial := ScheduledMatchDefinition{ID: "opening", StageID: main, CourtID: lateID(11), Round: 1, Red: ScheduleSlot{CompetitorID: lateID(1)}, White: ScheduleSlot{CompetitorID: lateID(2)}}
+	s.Schedule[initial.ID] = ScheduledMatch{ScheduledMatchDefinition: initial}
+	s.Matches[initial.ID] = Match{ID: initial.ID, StageID: main, CourtID: otherCourt, Round: 1, RedID: lateID(1), WhiteID: lateID(2), Called: true}
+	s.refreshSchedule(EventID{})
+	rows := s.DivisionReportingOrder(division)
+	if len(rows) != 1 || rows[0].ID != initial.ID || rows[0].CourtID != otherCourt || !rows[0].Called || rows[0].ReadyToCall {
+		t.Fatal(rows)
+	}
+}
