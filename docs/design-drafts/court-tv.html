@@ -23,7 +23,7 @@
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
 <label>Division <select id="mode"></select></label>
 <label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
-<label id="order-label">Call order <select id="order"><option value="scheduled">Scheduled · Q1 to Q4</option><option value="q4-first">Q4 next · Q2 then Q3</option><option value="q3-now">Q3 now · Q4, Q1, Q2</option></select></label>
+<label id="order-label">Call order <select id="order"><option value="scheduled">Scheduled · Q1 to Q4</option><option value="q4-first">Q4 next · Q2 then Q3</option><option value="q3-now">Q3 now · Q4, Q1, Q2</option><option value="final">Final · Last match</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
 <div class="desk-preferences" role="group" aria-label="Presenter preferences"><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
@@ -49,11 +49,12 @@ for(const division of DraftScoring.divisions){
  $('mode').add(option);
 }
 function startsQ3(){return $('mode').value!=='team' && $('order').value==='q3-now'}
+function isFinal(){return $('mode').value!=='team' && $('order').value==='final'}
 let shownFixture;
 function fixture(){
- const mode=$('mode').value,sample=$('sample').value,key=mode+'-'+(startsQ3()?'q3-now':sample);
+ const mode=$('mode').value,sample=$('sample').value,key=mode+'-'+(startsQ3()?'q3-now':(isFinal()?'final-':'')+sample);
  if(!fixtures.has(key)){
-  const previous=mode==='team'?'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay':'R8 · '+DraftLadder.displayName('Kai Ueda')+' won 2–0';
+  const previous=mode==='team'?'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay':isFinal()?'Semifinal 2 · '+DraftLadder.displayName('Kai Ueda')+' won 2–0':'R8 · '+DraftLadder.displayName('Kai Ueda')+' won 2–0';
   const events=startsQ3()?[]:[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
   if(!startsQ3()&&sample==='tied')events.push({side:'white',type:'do'});
   const divisionId=$('mode').selectedOptions[0].dataset.divisionId;
@@ -116,7 +117,7 @@ function draw(){
  const fresh=startsQ3();
  $('sample').parentElement.hidden=fresh;
  const events=currentFixture.events, kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
- const fighters=team?teamFighters:fresh?[
+ const fighters=team?teamFighters:isFinal()?[individualFighters[0],{side:'white',name:'Ueda',full:'Kai Ueda'}]:fresh?[
   {side:'red',name:'Noda',full:'Yui Noda'}, {side:'white',name:'Ono',full:'Haru Ono'}
  ]:individualFighters;
  const card=f=>{
@@ -134,12 +135,13 @@ function draw(){
   return '<article class="fighter '+f.side+'"><span class="tag">'+f.side+' tasuki</span><div><div class="name">'+f.name+'</div><div class="person">'+DraftLadder.displayName(f.full)+(team?' · '+f.teamName:'')+'</div></div><div class="scorecell"><span class="number">'+score+'</span><span class="unit">ippon</span></div><div class="marks">'+marks+'</div></article>';
  };
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
- const title=team?'Team final · Position 3 of 5':fresh?'Quarterfinal 3':'Quarterfinal 1';
+ const title=team?'Team final · Position 3 of 5':isFinal()?'Final':fresh?'Quarterfinal 3':'Quarterfinal 1';
  $('order-label').hidden=team;
  const quarters=DraftLadder.matches().filter(b=>b.round===1);
  const scheduled=quarters.map(b=>b.id);
  let order=scheduled;
- if(fresh)order=DraftLadder.callFrom(scheduled,'Q3');
+ if(isFinal())order=['F'];
+ else if(fresh)order=DraftLadder.callFrom(scheduled,'Q3');
  else if($('order').value==='q4-first')order=['Q1','Q4','Q2','Q3'];
  const queue=team?[
   {label:'Position 4 of 5',names:['Yui Noda','Haru Ono'],court:'A'},
@@ -149,20 +151,25 @@ function draw(){
   return {label:'Quarterfinal '+(bout.index+1),names:bout.names,court:bout.court};
  });
  const [nextPair,...laterPairs]=queue;
- const onDeck='On deck · '+nextPair.label;
+ $('assignment').parentElement.hidden=!nextPair;
  function onDeckFighter(name,side,teamName){
   const code=DraftLadder.dojoCode(name);
   const suffix=code?' <small class="dojo-code">('+code+')</small>':'';
   const ribbon=side==='Red'?'aka':'shiro';
   return '<div><strong>'+name+suffix+'</strong><span class="team"><span class="side-badge '+ribbon+'">'+side+' tasuki</span>'+(team?' · '+teamName:'')+'</span></div>';
  }
- const next=dest==='waiting'||!nextPair.names.every(Boolean)?'<div class="waiting">Awaiting confirmed pairing</div>':
-  '<div class="pair">'+onDeckFighter(nextPair.names[0],'Red','West Bay')+onDeckFighter(nextPair.names[1],'White','Cedar Hill')+'</div>';
  const later=laterPairs.map((bout,i)=>{
   const pair=bout.names.map((name,side)=>'<span class="queued-fighter"><span class="later-side '+(side?'shiro':'aka')+'">'+(side?'White':'Red')+'</span> '+(name?DraftLadder.displayName(name):'Awaiting pairing')+(team?' · '+(side?'Cedar Hill':'West Bay'):'')+'</span>').join('');
   return '<li><b>'+(i?'3rd':'2nd')+' · '+bout.label+'</b>'+pair+'<small>Court '+bout.court+'</small></li>';
  }).join('');
- const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'<ul class="queue-tail" aria-label="Following matches">'+later+'</ul></section>';
+ let deck='<section class="deck"><div class="decktitle"><h2>No further matches scheduled</h2></div></section>';
+ if(nextPair){
+  const waiting=dest==='waiting'||!nextPair.names.every(Boolean);
+  const next=waiting?'<div class="waiting">Awaiting confirmed pairing</div>':
+   '<div class="pair">'+onDeckFighter(nextPair.names[0],'Red','West Bay')+onDeckFighter(nextPair.names[1],'White','Cedar Hill')+'</div>';
+  const tail=later?'<ul class="queue-tail" aria-label="Following matches">'+later+'</ul>':'';
+  deck='<section class="deck"><div class="decktitle"><h2>On deck · '+nextPair.label+'</h2><span class="where">'+(waiting?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+tail+'</section>';
+ }
  const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court A</div><div class="meta" id="current-division"></div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>On court · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
  $('stage').className='stage '+(call?'call':'score');
