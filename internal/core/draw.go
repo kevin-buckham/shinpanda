@@ -51,9 +51,21 @@ func drawOrder(roster []EntityID, d DrawDefinition) ([]EntityID, error) {
 	return append(slices.Clone(d.Seeds), rest...), nil
 }
 
+// FeedChange uses the same payload as a normal slot change. Closing a
+// consolation feed also identifies the result the main table reviewed.
+type FeedChange struct {
+	ScheduleSlotChange
+	CloseFirstLoss *FirstLossClosure `json:"close_first_loss,omitempty"`
+}
+
+type FirstLossClosure struct {
+	SourceID    EntityID `json:"source_id"`
+	ResultEvent EventID  `json:"result_event"`
+}
+
 func (s *TournamentState) drawEvent(e Event) error {
 	if e.Type == FeedRuleDefined {
-		p, err := decode[ScheduleSlotChange](e)
+		p, err := decode[FeedChange](e)
 		if err != nil {
 			return err
 		}
@@ -209,10 +221,30 @@ func eliminationDraw(stage, court EntityID, order []EntityID) []ScheduledMatchDe
 	return bouts
 }
 
-func (s *TournamentState) defineFeed(p ScheduleSlotChange) error {
+func (s *TournamentState) defineFeed(p FeedChange) error {
 	m := s.Schedule[p.MatchID]
-	if m.ID == "" || m.Called || s.Matches[p.MatchID].ID != "" || !s.validSlot(p.Slot) {
-		return fmt.Errorf("feed requires an uncalled target and a valid source")
+	if m.ID == "" || !s.lateBranchOpen(p.MatchID) || !s.validSlot(p.Slot) {
+		return fmt.Errorf("feed requires an open schedule branch and a valid source")
+	}
+	var slot *ScheduleSlot
+	switch p.Side {
+	case "red":
+		slot = &m.Red
+	case "white":
+		slot = &m.White
+	default:
+		return fmt.Errorf("unknown feed side")
+	}
+	if closure := p.CloseFirstLoss; closure != nil {
+		actual := s.Matches[closure.SourceID]
+		if !p.Slot.Bye || closure.SourceID == "" || slot.FirstLossOf != closure.SourceID ||
+			!closure.ResultEvent.Valid() || actual.ResultEvent != closure.ResultEvent ||
+			actual.Result == nil || actual.Result.Winner == "" || s.firstLossLoser(closure.SourceID) != "" {
+			return fmt.Errorf("bye requires the reviewed first-loss result and an ineligible loser")
+		}
+		*slot = p.Slot
+		s.Schedule[m.ID] = m
+		return nil
 	}
 	source := slotMatchSource(p.Slot)
 	if source == "" && p.Slot.PoolID == "" {
@@ -235,14 +267,7 @@ func (s *TournamentState) defineFeed(p ScheduleSlotChange) error {
 		up := s.Schedule[id]
 		pending = append(pending, slotMatchSource(up.Red), slotMatchSource(up.White))
 	}
-	switch p.Side {
-	case "red":
-		m.Red = p.Slot
-	case "white":
-		m.White = p.Slot
-	default:
-		return fmt.Errorf("unknown feed side")
-	}
+	*slot = p.Slot
 	s.Schedule[m.ID] = m
 	return nil
 }

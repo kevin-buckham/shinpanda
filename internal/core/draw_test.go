@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -220,5 +221,56 @@ func TestSignedPoolFeedCorrectionAndCycle(t *testing.T) {
 	add(court, FeedRuleDefined, ScheduleSlotChange{MatchID: final, Side: "red", Slot: ScheduleSlot{LoserOf: m.ID}}, nil)
 	if s := state(); s.Schedule[final].RedID != m.WhiteID || len(s.Diagnostics) != 2 {
 		t.Fatal("court changed main-table feed")
+	}
+	add(court, MatchCalled, MatchRef{final}, nil)
+	add(main, FeedRuleDefined, ScheduleSlotChange{MatchID: semi, Side: "red", Slot: ScheduleSlot{LoserOf: m.ID}}, nil)
+	if s := state(); s.Schedule[semi].Red != feed.Slot || len(s.Diagnostics) != 3 {
+		t.Fatal("administrative edit changed an already called downstream pairing")
+	}
+
+}
+
+func TestCloseFirstLossFeed(t *testing.T) {
+	s := lateFixture(Elimination)
+	s.Tournament.ID = drawID(100)
+	s.Clearances = map[EntityID]EventID{}
+	source, semi, final := drawID(51), drawID(52), drawID(53)
+	holder, injured, third := lateID(1), lateID(2), lateID(3)
+	revision := EventID{"court", 1}
+	m := Match{ID: source, RedID: holder, WhiteID: injured, StageID: lateID(10)}
+	s.Matches[source] = m
+	s.Schedule[semi] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: semi, Red: ScheduleSlot{FirstLossOf: source}, White: ScheduleSlot{CompetitorID: holder}}}
+	s.Schedule[final] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: final, Red: ScheduleSlot{WinnerOf: semi}, White: ScheduleSlot{CompetitorID: third}}}
+	closeSlot := func(device DeviceID, from EntityID, observed EventID) error {
+		p := FeedChange{ScheduleSlotChange: ScheduleSlotChange{MatchID: semi, Side: "red", Slot: ScheduleSlot{Bye: true}}, CloseFirstLoss: &FirstLossClosure{SourceID: from, ResultEvent: observed}}
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.applyVerified(Event{Type: FeedRuleDefined, ID: EventID{device, 2}, Payload: raw}, "main", nil, nil)
+	}
+	if closeSlot("main", source, revision) == nil {
+		t.Fatal("closed pending source")
+	}
+	m.Result = &MatchResult{Winner: holder}
+	m.Outcome = &RecordedOutcome{Kind: OutcomeKiken, Affected: injured, Cause: KikenSelf}
+	m.ResultEvent, m.InjuryEvent = revision, revision
+	s.Matches[source] = m
+	if closeSlot("court", source, revision) == nil || closeSlot("main", semi, revision) == nil || closeSlot("main", source, EventID{"court", 9}) == nil {
+		t.Fatal("closed without authority or against stale source")
+	}
+	s.Clearances[source] = revision
+	if closeSlot("main", source, revision) == nil {
+		t.Fatal("closed a qualifying first loss after clearance")
+	}
+	delete(s.Clearances, source)
+	if err := closeSlot("main", source, revision); err != nil || s.Schedule[final].RedID != holder {
+		t.Fatalf("failed to advance: %v", err)
+	}
+	s.Matches[final] = Match{ID: final, RedID: holder, WhiteID: third}
+	s.Clearances[source] = revision
+	s.refreshSchedule(EventID{})
+	if s.firstLossLoser(source) != injured || !s.Schedule[semi].Red.Bye || s.Schedule[final].RedID != holder || s.Schedule[final].ParticipantConflict {
+		t.Fatal("later clearance changed the confirmed branch")
 	}
 }
