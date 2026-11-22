@@ -19,6 +19,46 @@
 .queue-tail li{display:grid;grid-template-columns:21% 1fr 1fr auto;align-items:baseline;gap:1cqw;border-top:1px solid currentColor;padding-top:.45cqh;font-size:clamp(15px,2.65cqh,38px);font-weight:650}
 .queue-tail .later-side{font-size:.75em}.queue-tail small{font-size:.78em}
 @media(max-width:700px) and (orientation:portrait){.queue-tail li{grid-template-columns:1fr auto}.queue-tail .queued-fighter{grid-column:1 / -1}.queue-tail small{grid-row:1;grid-column:2}}
+
+.mast{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2cqw}
+.meta{font-size:clamp(28px,min(5.8cqw,7.4cqh),96px);font-weight:820;letter-spacing:-.045em;line-height:1.04}
+.wall{display:grid;text-align:right;line-height:1.12;white-space:nowrap}
+.wall span{font-size:clamp(13px,2cqh,25px);font-weight:650}
+.wall time{font-size:clamp(22px,4.1cqh,56px);font-weight:720;font-variant-numeric:tabular-nums}
+.bout-label{display:block;font-size:.78em;font-weight:620}.matchline{align-items:center}.clock{font-size:8.4cqh}.timebox{justify-content:flex-end}
+.call .screen{grid-template-rows:auto minmax(min-content,1fr) auto auto}
+.call .deck{display:flex;flex-direction:column;justify-content:center;border:0;padding:2cqh 2cqw}
+.call .decktitle h2,.call .pair strong{font-family:inherit}
+.call .decktitle h2{font-size:4cqh}.call .where{font-size:4cqh}
+.call .pair{margin:2.4cqh 0}.call .pair strong{font-size:min(5.1cqw,8.7cqh)}
+.call .pair>div{border:0;box-shadow:none;padding:0}
+.call .queue-tail li{border-color:#75958b}
+
+.call .fighters{grid-template-columns:1fr 1fr;grid-template-rows:auto;gap:2cqw}
+.call .fighter{background:transparent;color:inherit;border-inline-start:.55cqw solid var(--red);padding:.4cqh 1cqw;grid-template-columns:minmax(0,1fr) auto;gap:0 1cqw}
+.call .fighter.white{background:transparent;border-color:white;box-shadow:none}
+.call .fighter>.tag{grid-column:1;font-size:2.5cqh}
+.call .fighter .name{font-size:7.6cqh}
+.call .scorecell{grid-column:2;grid-row:1 / 3}
+.call .number{font-size:10cqh}.call .marks{grid-column:2;grid-row:3;text-align:center}
+.call .fighter>div:nth-child(2){grid-row:2 / 4}
+.pair .team{display:block;margin-bottom:.45cqh}
+.pair .side-badge{font-size:2.85cqh;border-radius:0;padding:.04em .5em}
+.pair .dojo-code{font-size:.48em}
+.queue-tail li{grid-template-columns:21% 1fr 1fr;font-size:clamp(17px,3.65cqh,54px);line-height:1.22}
+.queue-tail li>b{font-size:.77em}
+.queue-tail .later-side{font-size:.78em;font-weight:760}
+.queue-tail .queued-fighter small{font-size:.7em;font-weight:550}
+.call .queue-tail li{padding:.75cqh 0}
+@media(max-width:700px) and (orientation:portrait){
+ .mast{grid-template-columns:1fr auto}.meta{grid-column:1;grid-row:2;font-size:2.3rem}.wall{grid-column:2;grid-row:1 / 3}
+ .matchline{align-items:flex-start}.clock{font-size:2.7rem}
+ .pair .side-badge{font-size:1rem}.queue-tail li{grid-template-columns:1fr;font-size:1.2rem}.queue-tail .queued-fighter small{grid-column:auto;grid-row:auto}
+ .call .screen{grid-template-rows:auto auto auto auto}.call .deck{padding:12px}
+ .call .fighters{grid-template-columns:1fr}.call .fighter>.tag,.call .marks{font-size:.85rem}
+ .call .fighter .name,.call .number,.call .pair strong{font-size:1.85rem}
+ .call .where,.call .decktitle h2{font-size:1.3rem}
+}
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
@@ -60,7 +100,7 @@ function fixture(){
   if(!startsQ3()&&sample==='tied')events.push({side:'white',type:'do'});
   const divisionId=$('mode').selectedOptions[0].dataset.divisionId;
   const division=DraftScoring.divisions.find(d=>d.id===divisionId);
-  fixtures.set(key,{division,clock:null,timing:'external',previous,events,tied:startsQ3()||sample==='tied'});
+  fixtures.set(key,{division,clock:division.createClock(),timing:'desk',previous,events,tied:startsQ3()||sample==='tied'});
  }
  return fixtures.get(key);
 }
@@ -74,12 +114,12 @@ const individualFighters=[
 ];
 function timingDisplay(){
  const {clock,timing}=fixture();
- if(timing==='external')return '<span class="over">'+(clock?.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins':'Regulation')+'</span>';
+ if(timing==='external')return '<span class="over">'+(clock?.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins · External timer':'Regulation · External timer')+'</span>';
  const status=DraftScoring.clockStatus(clock);
  let signal=status;
  if(status==='Clock stopped')signal='<span class="time-flag" aria-hidden="true"></span> Clock stopped';
  if(status==='Time expired')signal='<span class="time-flag" aria-hidden="true"></span> Time expired'+($('notation').value==='kana' ? ' · '+DraftScoring.expiryCall(true) : '');
- return '<span class="time-state">'+(clock.period==='encho'?'Encho '+clock.enchoNumber+' · ':'Regulation · ')+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
+ return '<span class="time-state"><b class="bout-label">Bout time remaining</b>'+(clock.period==='encho'?'Encho '+clock.enchoNumber+' · ':'Regulation · ')+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
 }
 function updateTime(){
  const f=fixture(), {clock,timing,division}=f, button=$('timer');
@@ -95,8 +135,14 @@ function updateTime(){
  }
  $('reset').hidden=button.hidden;
  const display=timingDisplay(), box=$('timebox');
+ if(box && timing==='desk')box.dataset.remaining=clock.remaining();
  if(box)DraftScoring.paintClock(box,timing==='external'?null:clock);
  if(box && box.dataset.display!==display){box.innerHTML=display;box.dataset.display=display}
+}
+const wallFormat=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+function updateWallTime(){
+ const value=wallFormat.format(new Date()), node=$('local-time');
+ if(node && node.textContent!==value)node.textContent=value;
 }
 function load(){
  const q=new URLSearchParams(location.search);
@@ -165,11 +211,11 @@ function draw(){
   const code=DraftLadder.dojoCode(name);
   const suffix=code?' <small class="dojo-code">('+code+')</small>':'';
   const ribbon=side==='Red'?'aka':'shiro';
-  return '<div><strong>'+name+suffix+'</strong><span class="team"><span class="side-badge '+ribbon+'">'+side+' tasuki</span>'+(team?' · '+teamName:'')+'</span></div>';
+  return '<div><span class="team"><span class="side-badge '+ribbon+'">'+side+' tasuki</span>'+(team?' · '+teamName:'')+'</span><strong>'+name+suffix+'</strong></div>';
  }
  const later=laterPairs.map((bout,i)=>{
-  const pair=bout.names.map((name,side)=>'<span class="queued-fighter"><span class="later-side '+(side?'shiro':'aka')+'">'+(side?'White':'Red')+'</span> '+(name?DraftLadder.displayName(name):'Awaiting pairing')+(team?' · '+(side?'Cedar Hill':'West Bay'):'')+'</span>').join('');
-  return '<li><b>'+(i?'3rd':'2nd')+' · '+bout.label+'</b>'+pair+'<small>Court '+bout.court+'</small></li>';
+  const pair=bout.names.map((name,side)=>'<span class="queued-fighter"><span class="later-side '+(side?'shiro':'aka')+'">'+(side?'White':'Red')+'</span> '+(name?name+(DraftLadder.dojoCode(name)?' <small>('+DraftLadder.dojoCode(name)+')</small>':''):'Awaiting pairing')+(team?' <small>· '+(side?'Cedar Hill':'West Bay')+'</small>':'')+'</span>').join('');
+  return '<li><b>'+(i?'3rd':'2nd')+' · '+bout.label+(bout.court!==currentCourt?' · Court '+bout.court:'')+'</b>'+pair+'</li>';
  }).join('');
  let deck='<section class="deck"><div class="decktitle"><h2>No further matches scheduled</h2></div>';
  if(nextPair){
@@ -179,10 +225,11 @@ function draw(){
   const tail=later?'<ul class="queue-tail" aria-label="Following matches">'+later+'</ul>':'';
   deck='<section class="deck"><div class="decktitle"><h2>On deck · '+nextPair.label+'</h2><span class="where">'+(waiting?'Hold for call':'Report to Court '+nextPair.court)+'</span></div>'+next+tail;
  }
- const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court '+currentCourt+'</div><div class="meta" id="current-division"></div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
- const active='<section class="active"><div class="matchline"><h1>On court · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
+ const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court '+currentCourt+'</div><div class="meta" id="current-division"></div><div class="wall"><span>Local time</span><time id="local-time"></time></div></header>';
+ const active='<section class="active"><div class="matchline"><div><h1>On court · '+title+'</h1>'+aggregate+'</div><div id="timebox" class="timebox bout-clock-panel"></div></div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
  $('stage').className='stage '+(call?'call':'score');
  $('stage').innerHTML='<div class="screen">'+mast+active+deck+redirect+'</section><footer class="later"><span>Previous · '+fixture().previous+'</span></footer></div>';
+ updateWallTime();
  $('current-division').textContent=currentFixture.division.label;
  $('timing').value=currentFixture.timing;updateTime();
  document.documentElement.style.setProperty('--bar',$('tools').getBoundingClientRect().height+'px');
@@ -212,6 +259,10 @@ $('reset').onclick=()=>{
  $('resetDialog').showModal();
  $('resetCancel').focus();
 };
-setInterval(updateTime,250);
+setInterval(()=>{
+ updateWallTime();
+ const f=fixture(),box=$('timebox');
+ if(f.timing==='desk' && box.dataset.remaining!==String(f.clock.remaining()))updateTime();
+},250);
 window.addEventListener('resize',draw);window.addEventListener('popstate',load);load();
 </script></body></html>

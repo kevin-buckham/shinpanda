@@ -34,7 +34,7 @@ main{padding-top:1.7rem;padding-bottom:3rem}
 .spread{justify-content:space-between}
 h1,h2,h3,p{margin:0}
 h1,h2,h3{font-family:"STIX Two Text",Georgia,serif;font-weight:500;line-height:1.12}
-h1{font-size:clamp(2.25rem,5.9vw,4.9rem);letter-spacing:-.06em}
+h1{font-size:clamp(2.1rem,4.2vw,3.4rem);letter-spacing:-.06em}
 h2{font-size:clamp(1.65rem,3vw,2.25rem);letter-spacing:-.04em}
 h3{font-size:1.35rem}
 .meta,.side-label,.tabcode,.small{font-family:"IBM Plex Mono",ui-monospace,monospace}
@@ -50,7 +50,7 @@ h3{font-size:1.35rem}
 .sheet,.rail{background:var(--paper);border:1px solid var(--line);padding:clamp(1rem,2.2vw,1.6rem)}
 .sheet{box-shadow:2px 3px 0 #d3cfc1}
 .sheet h2,.rail h2,dialog h2{margin:.38rem 0 .5rem}
-.rail{border-top:3px solid var(--ink);margin-top:43px}
+.rail{border-top:3px solid var(--ink)}
 .rule-title{border-top:2px solid var(--ink);padding-top:.7rem;margin-top:1.3rem}
 .scroll{overflow-x:auto;padding:3px 2px 6px}
 table{border-collapse:collapse;margin:1rem 0 0;width:100%;font-variant-numeric:tabular-nums}
@@ -99,12 +99,27 @@ dialog .choices{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:1rem
 fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--line)}legend{font-weight:650;font-size:.88rem}
 .glyph{display:inline-grid;place-items:center;width:1.48em;height:1.48em;font:700 1.05em/1 ui-monospace,monospace}.glyph.first{border:2px solid currentColor;border-radius:50%}
 .strike-buttons [aria-pressed=true]{background:var(--blue);color:white}.wave{display:flex;align-items:center;gap:.5rem}.wave input{min-height:0;width:18px;height:18px}
+.division-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem 1rem;margin-top:.35rem;color:var(--muted);font-size:.9rem}
+.preferences summary,.court-tools summary{font:600 .9rem/1.5 system-ui,sans-serif;padding:.55rem 0}
+.call{padding:.7rem 0;border-bottom:1px solid var(--rule)}
+.call .reporting-pair{display:grid;gap:.2rem;color:var(--ink);font-size:1rem;margin-top:.35rem}
+#entry-actions fieldset{border:0;border-inline-start:4px solid var(--red);background:#f8ede8;padding:.55rem .7rem}
+#entry-actions fieldset+fieldset{border-color:#b4b0a5;background:#f1f0e9}
+#entry-actions legend{float:left;width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem;font:600 1.08rem Georgia,serif;margin-bottom:.4rem}.entry-score{font:600 1.75rem Georgia,serif}.score-strip{display:inline-flex;align-items:center;justify-content:flex-end;gap:.25rem;flex-wrap:wrap}.score-strip .entry-score{margin-inline-start:.35rem}.score-strip .outstanding{background:#fff0b5;border-radius:3px;color:#553900}.score-strip .glyph{font-size:.87rem}.deck-jump,dialog .score-strip{display:none}
+@media(max-width:800px){.deck-jump{display:inline-block}}
+#entry-actions .strike-buttons{clear:both}
+#entry-actions button{border-color:#b6aa9f;color:var(--ink);background:var(--paper)}
+#entry-actions button:hover{background:#e7eff9}
+#timer{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .75rem}
+#time{font-size:1.75rem}
+#time-settings:empty,.notice:empty,#entry-actions:empty{display:none}
+@media(max-width:800px){.columns{display:flex;flex-direction:column}.columns>section,.rail{width:100%}.rail{padding:.65rem .85rem}.rail h2{display:none}.neighbors{display:flex;gap:.85rem;margin:0}.call{flex:1;min-width:0;padding:0 0 .45rem}.call .reporting-pair{font-size:.85rem}.court-tools summary{padding:.45rem 0}}
 </style>
 </head>
 <body>
 <header><div class="top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><nav aria-label="Design drafts"><a href="index.html">All designs</a><button class="link" id="reset">Reset draft</button></nav></div></header>
 <main>
-<p class="meta">Quarterfinals</p><h1>Court A scoresheet</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
+<h1>Court A scoresheet</h1><div class="division-line"><strong id="preference-division"></strong><a class="deck-jump" href="#neighbors">On deck</a><details class="preferences"><summary>Division settings</summary><div class="desk-preferences" role="group" aria-label="Desk preferences"><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div></details></div>
 <div class="columns">
 <section aria-label="Bout scoresheets">
 <nav class="tabs" aria-label="Choose scoresheet">
@@ -112,23 +127,23 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <button id="tab-Q2" aria-pressed="false"><span class="tabcode">Q2</span> Completed</button>
 </nav>
 <article class="sheet">
-<p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
-<div id="neighbors" class="neighbors"></div><div id="reference"></div>
+<p class="meta" id="sheet-state"></p><h2 id="sheet-title" tabindex="-1"></h2>
+<div id="reference"></div>
 <div id="timer" class="bout-clock-panel settings"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div>
-<div class="scroll" role="region" aria-label="Chronological marks by competitor" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
-<p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
+<div id="entry-actions"></div>
 <div class="actions" id="result-actions"><button id="undo-last" disabled>Undo last entry</button><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
 <p class="notice" id="notice" role="status" aria-live="polite"></p>
-<details class="rule-title" open><summary>Sheet history</summary><ol class="history" id="history"></ol></details>
+<details class="rule-title" id="marked-sheet"><summary id="marks-summary">Recorded marks</summary><div class="scroll" role="region" aria-label="Chronological marks by competitor" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
+<p class="subtle after-grid" id="hint"></p></details>
+<details class="rule-title"><summary>Sheet history</summary><ol class="history" id="history"></ol></details>
 </article>
 </section>
-<aside class="rail" aria-labelledby="queue-title"><p class="meta">Assignments</p><h2 id="queue-title">Court slips</h2>
-<p class="subtle" id="availability"></p><div id="pending"></div>
+<aside class="rail" aria-labelledby="queue-title"><h2 id="queue-title">Court A calls</h2><div id="neighbors" class="neighbors" tabindex="-1"></div><details class="court-tools"><summary>Manage court slips</summary>
+<div id="prior-call"></div><p class="subtle" id="availability"></p><div id="pending"></div>
 <button id="move" class="primary" disabled>Move selected</button><p role="status" id="assignment-note" class="subtle"></p><details id="moves" hidden><summary>Court slip history</summary><ol id="move-history" class="history"></ol></details>
-<footer><div id="semi-preview"></div><a href="#full-draw" id="show-draw">Full reporting order and ladder</a></footer>
-</aside>
+</details></aside>
 </div>
-<details id="full-draw" class="rule-title"><summary>Full reporting order and tournament ladder</summary><div id="draw"></div></details>
+<details id="full-draw" class="rule-title"><summary>Full reporting order and tournament ladder</summary><div id="semi-preview"></div><div id="draw"></div></details>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><p id="dialog-context" class="meta"></p><h2 id="dialog-title"></h2><div id="dialog-body"></div><div class="actions"><button type="submit" id="confirm" class="primary"></button><button type="button" id="cancel">Cancel</button></div></form></dialog>
 <script src="scoring.js"></script>
@@ -197,7 +212,7 @@ function renderClock(){
   const remaining=timer.remaining();
   const status=DraftScoring.clockStatus(timer);
   DraftScoring.paintClock(panel,timer);
-  const message=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("notation").value==="kana"):"");
+  const message=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("notation").value==="kana"):"");
   if(el("clock-status").innerHTML!==message)el("clock-status").innerHTML=message;
   el("time").textContent=DraftScoring.formatTime(remaining);
   el("clock-toggle").textContent=status==="Running"?"Stop clock":status==="Ready"?"Start clock":"Resume clock";
@@ -211,12 +226,13 @@ function reportingPair(id){
 }
 function renderNeighbors(){
   const waiting=queues.A;
-  const prior=active===live?previous:null;
-  const next=paperScenario&&active==="Q2"&&!sheets[live].result?live:waiting[0];
-  function line(title,id){return '<p><b>'+title+'</b> '+(id?id+' · Court A · '+reportingPair(id):'No '+title.toLowerCase()+' bout in the Court A quarterfinals')+'</p>'}
+  function call(label,id){
+    return '<div class="call"><p class="meta">'+label+(id?' · '+id:'')+'</p>'+(id?reportingPair(id):'<p class="subtle">No bout scheduled</p>')+'</div>';
+  }
   const semifinalists=["Q3","Q4"].map(id=>names[id].find(name=>sheets[id].result===name+" won"));
   el("semi-preview").innerHTML='<p class="meta">Semifinal · Court C · '+(semifinalists.every(Boolean)?"Ready":"Awaiting pairing")+'</p><p>'+semifinalists.map((name,i)=>'<span class="dl-name'+(name?'':' dl-unresolved')+'"><span class="dl-side'+(i?'':' dl-red')+'">'+sideName(i)+'</span>'+(name?displayName(name):"Winner of Q"+(i+3))+'</span>').join("")+'</p>';
-  el("neighbors").innerHTML=line("Previous",prior)+line("Next",next);
+  el("prior-call").innerHTML=call("Previous",previous);
+  el("neighbors").innerHTML=(active!==live?call("On court",sheets[live].result?null:live):"")+call("On deck",waiting[0]);
 }
 function renderDraw(){
   if(!el("full-draw").open)return;
@@ -263,15 +279,16 @@ function renderSheet(message=""){
   const sheet=sheets[active],paper=paperScenario&&active==="Q2",completed=paper||Boolean(sheet.result),limited=atLimit(sheet),score=totals(sheet.marks),derived=analyze(sheet.marks);
   DraftTimerSettings.attach(el("timer-setup"),{clock:completed ? null : timer,onChange:()=>renderSheet()},"settings");
   el("timer").hidden=completed;renderClock();renderNeighbors();renderDraw();
-  el("tab-Q2").hidden=!paperScenario;
+  el("tab-Q1").parentElement.hidden=!paperScenario;
   el("tab-Q2").setAttribute("aria-pressed",String(paper));
   el("tab-Q1").setAttribute("aria-pressed",String(!paper));
   el("tab-Q1").innerHTML='<span class="tabcode">'+live+'</span> '+(sheets[live].result?"Completed":atLimit(sheets[live])?"Awaiting decision":"On court");
-  el("sheet-state").textContent=division.label+" · "+active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
+  el("sheet-state").textContent=(completed?active+" · ":"")+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"On court");
   el("result-actions").hidden=completed;
+  el("finish-bout").classList.toggle("primary",limited);
   el("undo-last").disabled=completed||!sheet.marks.some(mark=>!mark.off);
   el("exception").hidden=!limited||completed;
-  el("sheet-title").textContent=pairName(active);
+  el("sheet-title").textContent=paper?"Paper correction":completed?"Confirmed scoresheet":"Quarterfinal "+active.slice(1);
   el("reference").innerHTML=paper?'<div class="paper-note"><strong>Official Q2 sheet</strong>'+displayName(names.Q2[0])+' · Men · Won 1–0</div>':"";
   const cols=Math.max(2,sheet.marks.length);
   el("table-head").innerHTML='<tr><th scope="col">Competitor / ippon</th>'+Array.from({length:cols},(_,i)=>'<th scope="col">Mark '+(i+1)+'</th>').join("")+'</tr>';
@@ -286,8 +303,11 @@ function renderSheet(message=""){
     }).join("");
     return '<tr class="'+(side?"white":"red")+'"><th scope="row" class="person"><div class="row-id"><div><span class="side-label">'+sideName(side)+'</span><strong>'+displayName(names[active][side])+'</strong></div><span class="score" aria-label="'+score[side]+' ippon">'+score[side]+'</span></div></th>'+cells+'</tr>';
   }).join("");
-  el("hint").textContent=paper?"Select a mark to compare it with the paper sheet.":"Select a mark to correct it, undo a mistaken entry, or record a referee’s reversal.";
-  el("entry-actions").innerHTML=completed||limited?"":strikeControls();
+  el("hint").textContent=paper?"Select a mark to compare it with the paper sheet.":"Select a mark to correct or withdraw it.";
+  el("hint").hidden=!sheet.marks.length;
+  el("marks-summary").textContent="Recorded marks ("+sheet.marks.length+")";
+  if(completed||limited)el("marked-sheet").open=true;
+  el("entry-actions").innerHTML=completed?"":strikeControls(!limited);
   el("history").innerHTML=sheet.history.map(([title,detail])=>'<li>'+esc(title)+'<small>'+esc(detail)+'</small></li>').join("");
   el("notice").textContent=message;
 }
@@ -313,11 +333,37 @@ el("form").onsubmit=e=>{e.preventDefault();if(submitAction)submitAction()};
 el("cancel").onclick=()=>el("dialog").close();
 function finish(focusId){
   el("dialog").close();
+  if(focusId?.startsWith("mark-"))el("marked-sheet").open=true;
+  if(focusId==="tab-Q1"&&!paperScenario){el("sheet-title").focus();return}
   if(focusId)el(focusId)?.focus();
 }
 function logChange(title,detail){sheets[active].history.unshift([title,detail]);}
-function strikeControls(){
-  return [0,1].map(side=>'<fieldset><legend>'+sideName(side)+' · '+displayName(names[active][side])+'</legend><div class="strike-buttons">'+Object.entries(types).map(([key,name])=>'<button type="button" data-side="'+side+'" data-type="'+key+'" aria-label="'+sideName(side)+' '+name+'">'+paperSymbol(key,false)+name+'</button>').join("")+'</div></fieldset>').join("");
+function effectiveMarks(marks,annotations,side){
+  const points=[];
+  let pending=false;
+  for(const [i,mark] of marks.entries()){
+    if(mark.off)continue;
+    const annotation=annotations[i];
+    if(mark.side===side&&mark.target==="hansoku"){
+      pending=!annotation.awardSide;
+    }else if(mark.side===side){
+      points.push([mark.target,annotation.first,types[mark.target]]);
+    }else if(annotation.awardSide===sideName(side).toLowerCase()){
+      points.push(["penalty",annotation.awardFirst,"Point from two opponent hansoku"]);
+    }
+  }
+  if(pending)points.push(["hansoku",false,"Outstanding hansoku"]);
+  return points.map(([type,first,label])=>{
+    const description=label+(first?", first point":"");
+    return '<span role="img" aria-label="'+description+'" title="'+description+'" class="'+(type==="hansoku"?"outstanding":"")+'">'+paperSymbol(type,first)+'</span>';
+  }).join("");
+}
+function strikeControls(showButtons=true){
+  const marks=sheets[active].marks,scores=totals(marks),annotations=analyze(marks);
+  return [0,1].map(side=>{
+    const buttons=showButtons?'<div class="strike-buttons">'+Object.entries(types).map(([key,name])=>'<button type="button" data-side="'+side+'" data-type="'+key+'" aria-label="'+sideName(side)+' '+name+'">'+paperSymbol(key,false)+name+'</button>').join("")+'</div>':"";
+    return '<fieldset><legend><span>'+sideName(side)+' · '+displayName(names[active][side])+'</span><span class="score-strip">'+effectiveMarks(marks,annotations,side)+'<strong class="entry-score" aria-label="'+scores[side]+' ippon">'+scores[side]+'</strong></span></legend>'+buttons+'</fieldset>';
+  }).join("");
 }
 function addPoint(side,target,exception=false){
   if(active!==live||sheets[live].result||atLimit(sheets[live])!==exception)return;
@@ -418,7 +464,7 @@ el("clock-reset").onclick=()=>{
   });
   el("cancel").focus();
 };
-el("show-draw").onclick=()=>{el("full-draw").open=true};
+
 el("full-draw").ontoggle=renderDraw;
 el("notation").onchange=()=>renderSheet();
 el("clock-toggle").onclick=()=>{if(timer.running())timer.stop();else timer.start();renderClock()};
