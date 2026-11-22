@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -70,5 +72,32 @@ func TestDefaultConfigPath(t *testing.T) {
 	path, err := defaultConfigPath()
 	if err != nil || path != filepath.Join(dir, "shinpanda", "settings.json") {
 		t.Fatalf("config path %q, %v", path, err)
+	}
+}
+
+func TestSettingsInputLimits(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := loadSettings(dir); err == nil || !strings.Contains(err.Error(), "regular file") {
+		t.Fatalf("directory: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		if _, err := loadSettings(os.DevNull); err == nil || !strings.Contains(err.Error(), "regular file") {
+			t.Fatalf("character device: %v", err)
+		}
+	}
+	path := filepath.Join(dir, "settings.json")
+	content := []byte("{}" + strings.Repeat(" ", 1<<20))
+	if err := os.WriteFile(path, content, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSettings(path); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("oversized settings: %v", err)
+	}
+	if err := saveSettings(path, defaultSettings()); err == nil {
+		t.Fatal("overwrote oversized settings")
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Size() != int64(len(content)) {
+		t.Fatalf("oversized file changed: %v, %v", info, err)
 	}
 }

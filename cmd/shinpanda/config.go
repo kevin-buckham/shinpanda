@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,12 +31,40 @@ func loadSettings(path string) (settings, error) {
 	return value, err
 }
 
+// Settings contain preferences and forward-compatible fields, with a 1 MiB limit.
+const maxSettingsBytes = 1 << 20
+
+func readSettingsFile(path string) ([]byte, error) {
+	// Check before opening: opening a named pipe may wait for a writer.
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("settings must be a regular file")
+	}
+	if info.Size() > maxSettingsBytes {
+		return nil, errors.New("settings file too large (limit 1 MiB)")
+	}
+	file, err := os.Open(path) // #nosec G304 -- the operator selects this local configuration file.
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	// The file can grow after Stat.
+	data, err := io.ReadAll(io.LimitReader(file, maxSettingsBytes+1))
+	if len(data) > maxSettingsBytes {
+		return nil, errors.New("settings file too large (limit 1 MiB)")
+	}
+	return data, err
+}
+
 // Keep unrecognized fields in their original JSON representation so a toggle
 // change preserves settings written by a newer version.
 func readSettings(path string) (settings, map[string]json.RawMessage, error) {
 	value := defaultSettings()
 	fields := make(map[string]json.RawMessage)
-	data, err := os.ReadFile(path) // #nosec G304 -- path is the local configuration file selected by the operator.
+	data, err := readSettingsFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return value, fields, nil
 	}
@@ -67,6 +96,13 @@ func saveSettings(path string, value settings) error {
 		return err
 	}
 	fields["startup_check_enabled"] = json.RawMessage(strconv.FormatBool(value.StartupCheckEnabled))
+	data, err := json.Marshal(fields)
+	if err != nil {
+		return fmt.Errorf("encode settings: %w", err)
+	}
+	if len(data) > maxSettingsBytes {
+		return errors.New("updated settings file too large (limit 1 MiB)")
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("create settings directory: %w", err)
@@ -76,9 +112,7 @@ func saveSettings(path string, value settings) error {
 		return fmt.Errorf("create temporary settings file: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	encoder := json.NewEncoder(tmp)
-	encoder.SetIndent("", "  ")
-	err = encoder.Encode(fields)
+	_, err = tmp.Write(data)
 	if err == nil {
 		err = tmp.Sync()
 	}
