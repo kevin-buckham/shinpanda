@@ -68,12 +68,12 @@ function updateCount(){
  byId('count').textContent=selected.size+' bout'+(selected.size===1?'':'s')+' selected';
  byId('move').disabled=selected.size===0;
 }
-function eventsOf(b){
- return b.points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
+function eventsOf(points){
+ return points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
 }
 function totalsOf(b){
  const totals=[0,0];
- const events=eventsOf(b);
+ const events=eventsOf(b.points);
  DraftScoring.marks(events).forEach((mark,i)=>{
   const event=events[i];
   if(!event.voided && event.type!=='hansoku')totals[event.side==='red'?0:1]++;
@@ -173,7 +173,7 @@ function strikeButtons(record){
  return group;
 }
 function scoreCard(b){
- const events=eventsOf(b);
+ const events=eventsOf(b.points);
  const marks=DraftScoring.marks(events);
  const scores=node('div',undefined,'score');
  for(const [i,name] of b.names.entries()){
@@ -209,7 +209,14 @@ function clockPanel(b){
  button.id='clock-toggle';
  const state=node('span');state.id='clock-state';
  const flag=node('span',undefined,'time-flag');flag.id='clock-flag';flag.setAttribute('aria-hidden','true');
- controls.append(node('span','Bout timer'),display,button,flag,state);
+ const reset=action('Reset clock',()=>{
+  if(clock.running() || !clock.used())return;
+  if(window.confirm('Reset the '+b.id+' clock to '+DraftScoring.formatTime(clock.initialSeconds)+' and leave it stopped?')){
+   clock.reset();refreshClock();
+  }
+ });
+ reset.id='clock-reset';
+ controls.append(node('span','Bout timer'),display,button,flag,state,reset);
  return controls;
 }
 function refreshClock(){
@@ -220,6 +227,7 @@ function refreshClock(){
  display.textContent=DraftScoring.formatTime(remaining);
  const button=byId('clock-toggle');
  const status=DraftScoring.clockStatus(clock);
+ byId('clock-reset').disabled=clock.running() || !clock.used();
  byId('clock-state').textContent=status==='Time expired'?status+' · Raise the flag and call '+DraftScoring.expiryCall(kana):status;
  byId('clock-flag').hidden=status!=='Clock stopped' && status!=='Time expired';
  button.textContent=status==='Running'?'Stop':status==='Ready'?'Start':'Resume';
@@ -274,12 +282,16 @@ function renderDetail(){
    controls.append(node('strong',(i?'White · ':'Red · ')+name),strikeButtons(type=>{
     if(!form.reportValidity())return;
     const next={side:i,target:type,off:false,by:initials.value.trim()};
-    if(paperIndex===null){
-     b.points.push(next);log('Added '+label(next));return;
-    }
-    const prev=b.points[paperIndex];
-    if(prev.side===i && prev.target===type)return;
-    b.points[paperIndex]=next;log(label(prev)+' → '+label(next));
+    const index=paperIndex ?? b.points.length;
+    const prev=b.points[index];
+    if(prev && prev.side===i && prev.target===type)return;
+    const proposed=b.points.slice();
+    proposed[index]=next;
+    const active=eventsOf(proposed).filter(event=>!event.voided);
+    const extra=DraftScoring.atPointLimit(active.slice(0,-1));
+    if(extra && !window.confirm('The paper card includes a mark after a side reached two points. Save this exception as written?'))return;
+    b.points[index]=next;
+    log((prev?label(prev)+' → ':'Added ')+label(next)+(extra?' · rule exception':''));
    }));
    form.append(controls);
   });
@@ -299,6 +311,7 @@ function renderDetail(){
   const scoring=section('Court '+b.court+' scorecard');
   const live=b.state==='In progress';
   if(live){
+   const limit=DraftScoring.atPointLimit(eventsOf(b.points));
    const form=node('form');
    const initials=initialsField(form);
    initials.value=operator;initials.oninput=()=>{operator=initials.value;};
@@ -308,16 +321,22 @@ function renderDetail(){
    controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+name);
     controls.append(node('strong',(i?'White · ':'Red · ')+name),strikeButtons(type=>{
      if(!form.reportValidity())return;
-     b.points.push({side:i,target:type,off:false,by:initials.value.trim()});
+     if(limit && !window.confirm('Record '+nameOf(type)+' for '+name+' after the two-point limit as called by the referee?'))return;
+     b.points.push({side:i,target:type,off:false,by:initials.value.trim(),exception:limit});
      changed(name+' · '+nameOf(type)+' recorded.');
     }));
     form.append(controls);
    });
    scoring.append(clockPanel(b));
-   scoring.append(form);
+   if(limit){
+    scoring.append(node('p','Two points reached. Await the referee’s decision, then confirm the result.'));
+    const exception=node('details');
+    exception.append(node('summary','Record an additional referee call'),form);
+    scoring.append(exception);
+   }else scoring.append(form);
   }
   const describe=(p,i)=>'Mark '+(i+1)+' · '+b.names[p.side]+' · '+p.target;
-  if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.off?' · waved off by '+p.offBy:''))));
+  if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.exception?' · rule exception':'')+(p.off?' · waved off by '+p.offBy:''))));
   else scoring.append(node('p','No marks recorded.'));
   if(live){
    const counted=b.points.map((p,i)=>[String(i),describe(p,i)]).filter(([i])=>!b.points[i].off);
