@@ -181,7 +181,7 @@ function paperSymbol(type,first){
 }
 function renderClock(){
   const panel=el("timer");
-  if(panel.hidden)return;
+  if(panel.hidden){DraftScoring.paintClock(panel,null);return}
   const remaining=timer.remaining();
   const status=DraftScoring.clockStatus(timer);
   DraftScoring.paintClock(panel,timer);
