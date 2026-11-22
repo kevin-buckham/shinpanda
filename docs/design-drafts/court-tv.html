@@ -14,10 +14,14 @@
 @media(max-width:700px) and (orientation:portrait){.call .marks{display:block;grid-column:2;grid-row:2}.timebox{flex-wrap:wrap}}
 .pair>div{padding-inline-start:1cqw;border-inline-start:.7cqw solid #af1f36}.pair>div+div{border-color:#fff;box-shadow:inset 1px 0 #52605b}.pair .side-badge{display:inline-block;padding:.1em .55em;border-radius:.2em;font-size:.95em;font-weight:800;letter-spacing:.015em}.side-badge.aka{color:white;background:#9d1931}.side-badge.shiro{color:#192125;background:white;border:1px solid #68736e}.later-side{padding:.08em .35em;border-radius:.15em}.later-side.aka{color:white;background:#941a30}.later-side.shiro{color:#132422;background:white;border:1px solid #6b7770}
 .toolbar [hidden]{display:none!important}.dojo-code{font-size:.6em;letter-spacing:normal;white-space:nowrap}
+.queue-tail{display:grid;gap:.55cqh;margin:.9cqh 0 0;padding:0;list-style:none}
+.queue-tail li{display:grid;grid-template-columns:21% 1fr 1fr auto;align-items:baseline;gap:1cqw;border-top:1px solid currentColor;padding-top:.45cqh;font-size:clamp(15px,2.65cqh,38px);font-weight:650}
+.queue-tail .later-side{font-size:.75em}.queue-tail small{font-size:.78em}
+@media(max-width:700px) and (orientation:portrait){.queue-tail li{grid-template-columns:1fr auto}.queue-tail .queued-fighter{grid-column:1 / -1}.queue-tail small{grid-row:1;grid-column:2}}
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
-<label>Event <select id="mode"><option value="individual">Open individual</option><option value="junior">Junior individual</option><option value="team">Team</option></select></label>
+<label>Division <select id="mode"></select></label>
 <label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
 <label id="order-label">Call order <select id="order"><option value="scheduled">Scheduled · Q1 to Q4</option><option value="q4-first">Q4 next · Q2 then Q3</option><option value="q3-now">Q3 now · Q4, Q1, Q2</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
@@ -37,6 +41,13 @@ const $=id=>document.getElementById(id);
 const inputs=['layout','mode','sample','assignment','notation','order'];
 let hidden=false;
 const fixtures=new Map();
+// Keep existing links to the individual and team examples valid.
+for(const division of DraftScoring.divisions){
+ const mode=({open:'individual',teams:'team'})[division.id] || division.id;
+ const option=new Option(division.label,mode);
+ option.dataset.divisionId=division.id;
+ $('mode').add(option);
+}
 function startsQ3(){return $('mode').value!=='team' && $('order').value==='q3-now'}
 let shownFixture;
 function fixture(){
@@ -45,7 +56,7 @@ function fixture(){
   const previous=mode==='team'?'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay':'R8 · '+DraftLadder.displayName('Kai Ueda')+' won 2–0';
   const events=startsQ3()?[]:[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
   if(!startsQ3()&&sample==='tied')events.push({side:'white',type:'do'});
-  const divisionId={individual:'open',junior:'junior',team:'teams'}[mode];
+  const divisionId=$('mode').selectedOptions[0].dataset.divisionId;
   const division=DraftScoring.divisions.find(d=>d.id===divisionId);
   fixtures.set(key,{division,clock:null,timing:'external',previous,events,tied:startsQ3()||sample==='tied'});
  }
@@ -125,24 +136,39 @@ function draw(){
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':fresh?'Quarterfinal 3':'Quarterfinal 1';
  $('order-label').hidden=team;
- const q1={number:1,red:'Nao Sato',white:'Emi Kato'},q2={number:2,red:'Aki Mori',white:'Ren Ito'},q3={number:3,red:'Yui Noda',white:'Haru Ono'},q4={number:4,red:'Sora Abe',white:'Kai Ueda'};
- const [nextPair,laterPair,lastPair]=team?[q3,q4]:fresh?[q4,q1,q2]:$('order').value==='q4-first'?[q4,q2,q3]:[q2,q3,q4];
- const onDeck=team?'On deck · Position 4 of 5':'On deck · Quarterfinal '+nextPair.number;
+ const quarters=DraftLadder.matches().filter(b=>b.round===1);
+ const scheduled=quarters.map(b=>b.id);
+ let order=scheduled;
+ if(fresh)order=DraftLadder.callFrom(scheduled,'Q3');
+ else if($('order').value==='q4-first')order=['Q1','Q4','Q2','Q3'];
+ const queue=team?[
+  {label:'Position 4 of 5',names:['Yui Noda','Haru Ono'],court:'A'},
+  {label:'Position 5 of 5',names:['Sora Abe','Kai Ueda'],court:'A'}
+ ]:order.slice(1,4).map(id=>{
+  const bout=quarters.find(b=>b.id===id);
+  return {label:'Quarterfinal '+(bout.index+1),names:bout.names,court:bout.court};
+ });
+ const [nextPair,...laterPairs]=queue;
+ const onDeck='On deck · '+nextPair.label;
  function onDeckFighter(name,side,teamName){
   const code=DraftLadder.dojoCode(name);
   const suffix=code?' <small class="dojo-code">('+code+')</small>':'';
   const ribbon=side==='Red'?'aka':'shiro';
   return '<div><strong>'+name+suffix+'</strong><span class="team"><span class="side-badge '+ribbon+'">'+side+' tasuki</span>'+(team?' · '+teamName:'')+'</span></div>';
  }
- const next=dest==='waiting'?'<div class="waiting">Awaiting confirmed pairing</div>':
-  '<div class="pair">'+onDeckFighter(nextPair.red,'Red','West Bay')+onDeckFighter(nextPair.white,'White','Cedar Hill')+'</div>';
- const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'</section>';
- const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court A</div><div class="meta">'+($('mode').value==='junior'?'Junior division':'Open division')+' · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
+ const next=dest==='waiting'||!nextPair.names.every(Boolean)?'<div class="waiting">Awaiting confirmed pairing</div>':
+  '<div class="pair">'+onDeckFighter(nextPair.names[0],'Red','West Bay')+onDeckFighter(nextPair.names[1],'White','Cedar Hill')+'</div>';
+ const later=laterPairs.map((bout,i)=>{
+  const pair=bout.names.map((name,side)=>'<span class="queued-fighter"><span class="later-side '+(side?'shiro':'aka')+'">'+(side?'White':'Red')+'</span> '+(name?DraftLadder.displayName(name):'Awaiting pairing')+(team?' · '+(side?'Cedar Hill':'West Bay'):'')+'</span>').join('');
+  return '<li><b>'+(i?'3rd':'2nd')+' · '+bout.label+'</b>'+pair+'<small>Court '+bout.court+'</small></li>';
+ }).join('');
+ const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'<ul class="queue-tail" aria-label="Following matches">'+later+'</ul></section>';
+ const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court A</div><div class="meta" id="current-division"></div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>On court · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
- const later=(team?'Later · Position 5':'Later · Q'+laterPair.number)+' · <span class="later-side aka">Red</span> '+DraftLadder.displayName(laterPair.red)+' &nbsp; <span class="later-side shiro">White</span> '+DraftLadder.displayName(laterPair.white);
  $('stage').className='stage '+(call?'call':'score');
- $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A'+(lastPair?' · Then Q'+lastPair.number:'')+'</span><span>Previous · '+fixture().previous+'</span></footer></div>';
- $('timing').value=fixture().timing;updateTime();
+ $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>Previous · '+fixture().previous+'</span></footer></div>';
+ $('current-division').textContent=currentFixture.division.label;
+ $('timing').value=currentFixture.timing;updateTime();
  document.documentElement.style.setProperty('--bar',$('tools').getBoundingClientRect().height+'px');
 }
 for(const id of inputs)$(id).onchange=save;
