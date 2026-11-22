@@ -69,7 +69,8 @@ function ledger(b,rows,editable){
  return '<ol class="record">'+b.marks.map((m,i)=>{
   const row=rows[i], entry=stamp(m.type,row.first)+' '+displayName(b[m.side])+' · '+targets[m.type]+(m.encho?' · Encho '+m.encho:'')+(m.exceptional?' · Recorded beyond the ordinary point limit':'');
   const award=row.awardSide?' · '+stamp('penalty',row.awardFirst)+' Point to '+displayName(b[row.awardSide]):'';
-  return '<li><span class="mark '+m.side+'">'+(m.voided?'<del>'+entry+'</del> · Waved off':entry+award)+'</span>'+(!m.voided && editable?'<button class="small" data-wave="'+i+'" aria-label="Wave off entry '+(i+1)+' for '+displayName(b[m.side])+'">Wave off</button>':'')+'</li>';
+  const action=m.type==='hansoku'?'Undo / withdraw penalty':'Undo / Torikeshi';
+  return '<li><span class="mark '+m.side+'">'+(m.voided?'<del>'+entry+'</del> · '+m.offReason+' · '+m.offBy:entry+award)+'</span>'+(!m.voided && editable?'<button class="small" data-wave="'+i+'" aria-label="'+action+' for entry '+(i+1)+' for '+displayName(b[m.side])+'">'+action+'</button>':'')+'</li>';
  }).join('')+'</ol>';
 }
 function timerStatus(clock){
@@ -137,11 +138,13 @@ function render(){
  const b=active(),waiting=ready(court),up=b||waiting[0];
  let card='<div class="row spread"><p class="eyebrow">Court '+court+' / Up now</p><span class="badge '+(b?'live':'')+'">'+(b?'Scoring':up?'Ready':'Court free')+'</span></div>';
  if(b){
+ const last=b.marks.findLastIndex(mark=>!mark.voided);
+ const undo='<button data-wave="'+last+'" '+(last<0?'disabled':'')+'>Undo last entry</button>';
  const sheet=scorecard(b),atLimit=boutClock(b).atPointLimit(b.marks);
  card+='<h2>'+round(b)+'</h2><div class="board">'+['red','white'].map(side=>{
   const buttons=atLimit?'':Object.entries(targets).map(([type,label])=>'<button data-side="'+side+'" data-type="'+type+'" aria-label="'+side+' '+label+'">'+label+'</button>').join('');
   return '<div class="side '+side+'"><span class="eyebrow call-side '+side+'">'+side+' side</span><strong class="name">'+displayName(b[side])+'</strong><span class="score">'+sheet.totals[side]+'</span><div class="stamps">'+sheet.stamps[side]+'</div><div class="actions">'+buttons+'</div></div>';
- }).join('')+'</div>'+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>'+(boutClock(b).period==='encho'?'Encho point recorded.':'Two points reached.')+' Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
+ }).join('')+'</div>'+undo+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>'+(boutClock(b).period==='encho'?'Encho point recorded.':'Two points reached.')+' Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
  }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">Start '+up.id+'</button></div>'}
  else{
   const later=bouts.find(x=>x.court===court && x.status==='waiting');
@@ -201,7 +204,17 @@ document.addEventListener('click',e=>{
   });
   el('cancel').focus();return;
  }
- if(d.wave!==undefined && b){const m=b.marks[Number(d.wave)];modal('Wave off this entry?','<p>'+displayName(b[m.side])+' · '+targets[m.type]+'</p><p class="caption">The entry stays in the history. Points and penalty awards are recalculated.</p>','Wave off entry',()=>{m.voided=true;say(targets[m.type]+' waved off for '+displayName(b[m.side])+'.')});return}
+ if(d.wave!==undefined && b){
+  const i=Number(d.wave),m=b.marks[i];
+  if(!m || m.voided)return;
+  const target='Entry '+(i+1)+' · '+(m.side==='red'?'Red':'White')+' · '+displayName(b[m.side])+' · '+targets[m.type];
+  const refereeReason=m.type==='hansoku'?'Withdrawn penalty':'Torikeshi (referee wave-off)';
+  modal('Undo / '+(m.type==='hansoku'?'withdraw penalty':'Torikeshi'),'<p>'+target+'</p><label for="offReason">Reason</label><select id="offReason"><option>Mistaken entry</option><option>'+refereeReason+'</option></select><label for="offBy">Your initials (required)</label><input id="offBy" required maxlength="8" autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters"><p class="caption">The original entry stays in the history. Points and penalty awards are recalculated.</p>','Confirm undo',()=>{
+   m.offReason=el('offReason').value;m.offBy=el('offBy').value.toUpperCase();m.voided=true;
+   say(target+' undone · '+m.offReason+' · '+m.offBy+'.');
+  });
+  el('offBy').focus();return;
+ }
  if(d.act==='start'){const next=ready(court)[0];next.status='live';say(next.id+' started on Court '+court+'.');renderWithFocus('[data-side="red"]')}
  if(d.act==='finish' && b){const tally=scorecard(b).totals;
  modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select>','Confirm result',()=>{boutClock(b).stop();b.status='done';completed.push(b);b.winner=b[el('winner').value] || null;say(b.id+' confirmed. '+(b.winner?displayName(b.winner)+' won':'Draw')+' on Court '+court+'.')})}

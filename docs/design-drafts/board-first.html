@@ -395,22 +395,36 @@ function renderDetail(){
     scoring.append(exception);
    }else scoring.append(form);
   }
-  const describe=(p,i)=>'Mark '+(i+1)+' · '+displayName(b.names[p.side])+' · '+p.target+(p.encho?' · Encho '+p.encho:'');
-  if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.exception?' · rule exception':'')+(p.off?' · waved off by '+p.offBy:''))));
-  else scoring.append(node('p','No marks recorded.'));
+  const describe=(p,i)=>'Mark '+(i+1)+' · '+(p.side?'White':'Red')+' · '+displayName(b.names[p.side])+' · '+nameOf(p.target)+(p.encho?' · Encho '+p.encho:'');
   if(live){
-   const counted=b.points.map((p,i)=>[String(i),describe(p,i)]).filter(([i])=>!b.points[i].off);
+   const counted=b.points.flatMap((p,i)=>p.off?[]:[[String(i),describe(p,i)]]);
+   const undo=node('details');
+   undo.append(node('summary','Undo last entry / Torikeshi'));
    if(counted.length){
     const wave=node('form');
-    const mark=selectField(wave,'Mark to wave off',[['','Choose the referee’s waved-off mark'],...counted]);mark.required=true;
-    const initials=initialsField(wave);
-    wave.append(node('button','Wave off selected mark'));
+    const mark=selectField(wave,'Entry to undo',counted);
+    mark.value=counted.at(-1)[0];
+    const reason=selectField(wave,'Reason',[['Mistaken entry','Mistaken entry']]);
+    function updateReasons(){
+     const refereeReason=b.points[Number(mark.value)].target==='hansoku'?'Withdrawn penalty':'Torikeshi (referee wave-off)';
+     reason.options[1]=new Option(refereeReason,refereeReason);
+     reason.selectedIndex=0;
+    }
+    mark.onchange=updateReasons;updateReasons();
+    const initials=initialsField(wave);initials.value=operator;
+    wave.append(node('button','Confirm undo'));
     wave.onsubmit=e=>{
-     e.preventDefault();const point=b.points[Number(mark.value)];point.off=true;point.offBy=initials.value.trim();
-     changed(describe(point,Number(mark.value))+' waved off.');
+     e.preventDefault();const point=b.points[Number(mark.value)];
+     point.off=true;point.offBy=initials.value.trim();point.offReason=reason.value;
+     changed(describe(point,Number(mark.value))+' undone · '+point.offReason+' · '+point.offBy+'.');
     };
-    scoring.append(wave);
-   }
+    undo.append(wave);
+   }else undo.append(node('p','No entries to undo.'));
+   scoring.append(undo);
+  }
+  if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.exception?' · rule exception':'')+(p.off?' · '+p.offReason+' · '+p.offBy:''))));
+  else scoring.append(node('p','No marks recorded.'));
+  if(live){
    const finish=node('form');
    const decision=selectField(finish,'Referee’s decision',[['','Choose the outcome'],...b.names.map(n=>[n,displayName(n)+' won']),['Draw','Draw']]);decision.required=true;
    const initials=initialsField(finish);
