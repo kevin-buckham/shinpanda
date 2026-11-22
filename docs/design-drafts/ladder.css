@@ -1,0 +1,28 @@
+.dl-controls {display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0}
+.dl-controls button {font:inherit;font-size:.88rem;padding:.45rem .75rem;cursor:pointer;border:1px solid #8c9791;border-radius:.35rem;background:#fff;color:#22372e}
+.dl-controls button[aria-pressed=true] {background:#284738;color:white;border-color:#284738}
+.dl-panel {min-width:0}
+.dl-panel h4 {margin:.85rem 0 .25rem;font-size:.98rem}
+.dl-report ol {list-style:none;padding:0;margin:0}
+.dl-report li {display:grid;grid-template-columns:2.5em minmax(0,1fr);gap:.1rem .5rem;padding:.45rem 0;border-bottom:1px solid #c6cec6}
+.dl-id {grid-column:1;grid-row:1}
+.dl-meta,.dl-result {grid-column:2;font-size:.82rem}
+.dl-pair {font-weight:650}
+.dl-scroll {overflow-x:auto;overscroll-behavior-x:contain;padding:.25rem .15rem .65rem}
+.dl-grid {--dl-gap:1.8rem;display:grid;grid-template-columns:repeat(4,minmax(11.5rem,1fr));column-gap:var(--dl-gap);grid-template-rows:auto repeat(16,minmax(3.25rem,auto));min-width:calc(46rem + 3 * var(--dl-gap))}
+.dl-heading {text-align:center}
+.dl-slot {display:grid;align-items:center;position:relative}
+.dl-slot::before,.dl-fed::after {position:absolute;pointer-events:none;border-color:#728279;border-style:solid;border-width:0;box-sizing:border-box;width:calc(var(--dl-gap) / 2)}
+.dl-upper::before,.dl-lower::before {content:"";height:50%;right:100%;border-left-width:1px}
+.dl-upper::before {top:50%;border-top-width:1px}
+.dl-lower::before {bottom:50%;border-bottom-width:1px}
+.dl-card {position:relative;display:grid;align-content:center;gap:.08rem;min-height:5.4rem;border:1px solid #aab7af;border-radius:.35rem;background:#fff;color:#1e3227;padding:.45rem .55rem;font-size:.88rem;line-height:1.25}
+.dl-fed::after {content:"";border-top-width:1px;left:calc(100% + 1px);top:50%}
+.dl-card-meta,.dl-card small {font-size:.73rem}
+.dl-name {font-weight:600}
+.dl-win {margin-left:.35rem;color:#395b44;font-weight:500}
+.dl-pair {display:flex;flex-wrap:wrap;gap:.12rem 1.3rem}
+.dl-name {display:flex;align-items:baseline;gap:.32em}
+.dl-side {display:inline-flex;align-items:center;gap:.25em;min-width:3.7em;font-size:.73rem;font-weight:500}
+.dl-side::before {content:"";width:.5em;height:.72em;border:1px solid #6d7770;background:#fff;flex-shrink:0}
+.dl-red::before {background:#ae2c35;border-color:#8e2932}
