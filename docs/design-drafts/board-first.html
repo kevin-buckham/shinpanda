@@ -32,6 +32,7 @@
 <p class="clock-announcement" id="clock-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
 <footer>Practice draft · Changes last until this page is reloaded.</footer>
 </main>
+<dialog id="call-dialog" aria-labelledby="call-title"></dialog>
 <dialog id="handoff"><h2>Move pending bouts</h2><form id="move-form"><p id="summary"></p><label>Destination court<select id="destination"></select></label><label>Volunteer initials<input id="mover" type="text" required maxlength="12" pattern=".*[^ ].*" autocomplete="off"></label><p class="meta">This practice floor simulates the source court’s acknowledgement.</p><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Confirm move</button></div></form></dialog>
 <script src="scoring.js"></script>
 <script src="timer-settings.js"></script>
@@ -47,6 +48,11 @@ const bouts = [
  {id:'Q4',court:'A',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',names:[],state:'Awaiting pairing',points:[],moves:[]}))
 ];
+const queueOrder=new Map(bouts.map((b,i)=>[b.id,i]));
+const queueEdits=[];
+function ready(court){
+ return bouts.filter(b=>b.court===court && b.state==='Pending').sort((a,b)=>queueOrder.get(a.id)-queueOrder.get(b.id));
+}
 const selected = new Set();
 let finishOrder=1;
 let current=bouts[0];
@@ -117,7 +123,7 @@ function updateFeeds(){
  for(const bout of bouts.filter(b=>b.feeds)){
   const feeders=bout.feeds.map(id=>bouts.find(b=>b.id===id));
   const winners=feeders.map(winnerOf);
-  if(bout.state==='In progress' || bout.state==='Completed'){
+  if(bout.state==='In progress' || bout.state==='Completed' || bout.paused){
    bout.feedConflict=winners.some((name,i)=>name!==bout.names[i]);
    continue;
   }
@@ -127,20 +133,56 @@ function updateFeeds(){
   if(bout.state!=='Pending')selected.delete(bout.id);
  }
 }
+function callAction(b){
+ if(b?.state!=='Pending')return null;
+ const waiting=ready(b.court);
+ const live=bouts.find(other=>other.court===b.court && other.state==='In progress');
+ if(live && live.id[0]!==b.id[0])return null;
+ const before=[...(live?[live.id]:[]),...waiting.map(entry=>entry.id)];
+ const group=before.filter(id=>id[0]===b.id[0]);
+ const rotated=DraftLadder.callFrom(group,b.id);
+ // The selected bout starts now. Keep other rounds in their existing queue slots.
+ const rest=rotated.slice(1);
+ const after=before.filter(id=>id!==b.id).map(id=>id[0]===b.id[0]?rest.shift():id);
+ const preview=after.length?'Then on Court '+b.court+': '+after.join(' → ')+'.':'No further bouts are ready on this court.';
+ const label=b.paused?'Resume now':'Start now';
+ return {label,run:()=>{
+  const dialog=byId('call-dialog'),form=node('form');
+  const title=node('h2',(b.paused?'Resume ':'Start ')+b.id+' now on Court '+b.court+'?');
+  title.id='call-title';form.append(title,callPair(b));
+  if(live)form.append(node('p',live.id+' · '+live.names.map(displayName).join(' / ')+' returns to the queue with its score and remaining time.'));
+  form.append(node('p',preview));
+  const initials=initialsField(form);initials.value=operator;
+  form.append(action('Cancel',()=>dialog.close()),node('button',label));
+  form.onsubmit=e=>{
+   e.preventDefault();operator=initials.value.trim();
+   if(live){
+    boutClock(live).stop();live.state='Pending';live.paused=true;
+   }
+   b.state='In progress';b.paused=false;b.startedBy=operator;selected.delete(b.id);
+   after.forEach((id,i)=>queueOrder.set(id,i));
+   queueEdits.push({court:b.court,note:before.join(', ')+' → '+[b.id,...after].join(', ')+' · '+operator});
+   current=b;dialog.close();changed(b.id+' is up now on Court '+b.court+'. '+preview);
+  };
+  dialog.replaceChildren(form);dialog.showModal();initials.focus();
+ }};
+}
 function renderDraw(){
  const entries=bouts.map(b=>{
   const state=b.state==='Completed'?'done':b.state==='In progress'?'live':'pending';
-  const data={court:b.court,state,winner:winnerOf(b),score:state==='pending'?'':totalsOf(b).join('–')};
-  if(state!=='pending')data.names=b.names;
+  const data={court:b.court,state,parked:!!b.paused,queuePosition:b.state==='Pending'?ready(b.court).indexOf(b)+1:undefined,winner:winnerOf(b),score:state==='pending' && !b.paused?'':totalsOf(b).join('–')};
+  if(state!=='pending' || b.paused)data.names=b.names;
   return [b.id,data];
  });
- DraftLadder.render(byId('division-draw'),Object.fromEntries(entries));
+ DraftLadder.render(byId('division-draw'),Object.fromEntries(entries),{actionFor:row=>callAction(bouts.find(b=>b.id===row.id))});
 }
 function renderBoard(){
  const queues=byId('queues');
  queues.replaceChildren();
  for(const court of ['A','B','C']){
-  const group=bouts.filter(b=>b.court===court);
+  const waiting=ready(court);
+  const assigned=bouts.filter(b=>b.court===court);
+  const group=[...assigned.filter(b=>b.state==='In progress'),...assigned.filter(b=>b.state==='Completed'),...waiting,...assigned.filter(b=>b.state==='Awaiting pairing')];
   const card=node('section',undefined,'court');
   const bar=node('div',undefined,'court-head');
   const name=node('div',undefined,'line');
@@ -175,7 +217,7 @@ function renderBoard(){
   if(!group.length)card.append(node('p','No bouts assigned.','empty'));
   group.forEach(b=>{
    const row=node('div',undefined,'row'+(current===b?' active':''));
-   if(b.state==='Pending'){
+   if(b.state==='Pending' && !b.paused){
     const label=node('label');
     const box=node('input');box.type='checkbox';box.checked=selected.has(b.id);
     box.setAttribute('aria-label','Select '+b.id+' for a court move');
@@ -187,9 +229,11 @@ function renderBoard(){
    },'open');
    open.setAttribute('aria-label','Open '+b.id+', '+b.names.map(displayName).join(' versus ')+', '+b.state);
    if(current===b)open.setAttribute('aria-current','true');
-   const pair=node('span');pair.append(callPair(b));pair.append(node('small',b.state+(b.feedConflict?' · Check corrected feeder result':'')));
+   const pair=node('span');pair.append(callPair(b));pair.append(node('small',(b.paused?'Paused':b.state)+(b.feedConflict?' · Check corrected feeder result':'')));
    open.append(node('b',b.id),pair);row.append(open);card.append(row);
   });
+  const history=queueEdits.filter(edit=>edit.court===court);
+  if(history.length){const details=node('details');details.append(node('summary','Call order history'),list(history.map(edit=>edit.note)));card.append(details);}
   queues.append(card);
  }
  updateCount();
@@ -357,10 +401,9 @@ function renderDetail(){
   edit.append(form);panel.append(edit);
  }else if(b.state==='Pending'){
   const live=bouts.find(other=>other.court===b.court && other.state==='In progress');
-  if(live)panel.append(node('p','Court '+b.court+' is scoring '+live.id+'. Finish that bout before starting '+b.id+'.'));
-  else panel.append(action('Start '+b.id,()=>{
-   b.state='In progress';selected.delete(b.id);changed(b.id+' started on Court '+b.court+'.');
-  },'primary'));
+  if(live)panel.append(node('p','Court '+b.court+' is scoring '+live.id+'.'));
+  const call=callAction(b);
+  if(call)panel.append(action(call.label,call.run,'primary'));
  }else{
   const scoring=section('Court '+b.court+' scorecard');
   const live=b.state==='In progress';

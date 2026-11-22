@@ -94,7 +94,7 @@ function attachTimerSettings(b){
 const moves=[];
 function updateFeeds(){
  for(const b of bouts.filter(b=>b.feeds)){
-  if(b.status==='done' || b.status==='live')continue;
+  if(b.status==='done' || b.status==='live' || b.paused)continue;
   const feeders=b.feeds.map(id=>bouts.find(x=>x.id===id));
   b.unresolved=feeders.map(x=>!x.winner);
   [b.red,b.white]=feeders.map(x=>x.winner || 'Winner of '+x.id);
@@ -110,13 +110,15 @@ function renderDraw(){
   const state=b.status==='done' || b.status==='live'?b.status:'pending';
   let score='';
   if(b.id==='Q2')score='1–0';
-  else if(state!=='pending'){
+  else if(state!=='pending' || b.paused){
    const {red,white}=scorecard(b).totals;score=red+'–'+white;
   }
-  return [b.id,{court:b.court,state,winner:b.winner || null,score}];
+  return [b.id,{court:b.court,state,parked:!!b.paused,...(b.paused?{names:[b.red,b.white]}:{}),queuePosition:b.status==='ready'?ready(b.court).indexOf(b)+1:undefined,winner:b.winner || null,score}];
  });
- DraftLadder.render(el('division-draw'),Object.fromEntries(entries),{view:initialDrawView});
+ DraftLadder.render(el('division-draw'),Object.fromEntries(entries),{view:initialDrawView,actionFor:row=>callAction(bouts.find(b=>b.id===row.id))});
 }
+const queueEdits=[];
+const queueOrder=new Map(bouts.map((b,i)=>[b.id,i]));
 const completed=[bouts[1]];
 const revisions=[{strike:'kote',initials:''}];
 let court='A',dialogAction=null;
@@ -124,7 +126,7 @@ const el=id=>document.getElementById(id);
 el('preference-division').textContent=division.label;
 el('notation').onchange=()=>{kana=el('notation').value==='kana';render();};
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
-const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready');
+const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready').sort((a,b)=>queueOrder.get(a.id)-queueOrder.get(b.id));
 const pair=b=>displayName(b.red)+' / '+displayName(b.white);
 const callPair=b=>'<span class="call-pair">'+['red','white'].map((side,i)=>'<span class="call-side '+side+(b.unresolved?.[i]?' dl-unresolved':'')+'">'+(side==='red'?'Red':'White')+' · '+displayName(b[side])+'</span>').join('')+'</span>';
 function say(message){el('notice').textContent=message}
@@ -147,7 +149,7 @@ function render(){
   const buttons=atLimit?'':Object.entries(targets).map(([type,label])=>'<button data-side="'+side+'" data-type="'+type+'" aria-label="'+side+' '+label+'">'+label+'</button>').join('');
   return '<div class="side '+side+'"><span class="eyebrow call-side '+side+'">'+side+' side</span><strong class="name">'+displayName(b[side])+'</strong><span class="score">'+sheet.totals[side]+'</span><div class="stamps">'+sheet.stamps[side]+'</div><div class="actions">'+buttons+'</div></div>';
  }).join('')+'</div>'+undo+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>'+(boutClock(b).period==='encho'?'Encho point recorded.':'Two points reached.')+' Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
- }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">Start '+up.id+'</button></div>'}
+ }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">'+(up.paused?'Resume ':'Start ')+up.id+'</button></div>'}
  else{
   const later=bouts.find(x=>x.court===court && x.status==='waiting');
   card+='<h2>'+(later?'Awaiting pairing':'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
@@ -158,13 +160,15 @@ function render(){
   DraftScoring.paintClock(el('clock-panel'),boutClock(b));
   attachTimerSettings(b);
  }
- const q=(bout,rank)=>'<div class="queueitem '+(rank==='On deck' || (!b && rank==='Up now')?'on-deck':'')+'"><p class="eyebrow">'+rank+' · Report to Court '+bout.court+'</p><strong><span class="num">'+bout.id+'</span> '+callPair(bout)+'</strong></div>';
+ const q=(bout,rank)=>'<div class="queueitem '+(rank==='On deck' || (!b && rank==='Up now')?'on-deck':'')+'"><p class="eyebrow">'+rank+(bout.paused?' · Paused':'')+' · Report to Court '+bout.court+'</p><strong><span class="num">'+bout.id+'</span> '+callPair(bout)+'</strong>'+((b || bout!==waiting[0]) && callAction(bout)?'<button data-call-next="'+bout.id+'">'+(bout.paused?'Resume now':'Start now')+'</button>':'')+'</div>';
  let queue='<h2>Reporting order</h2><p class="caption">Court '+court+'</p>';
  if(b && !waiting.length)queue+='<p class="caption">No other pair is waiting on Court '+court+'.</p>';
  if(up && !b)queue+=q(up,'Up now');
  waiting.filter(x=>x!==up).forEach((x,i)=>{queue+=q(x,i?'Then':'On deck')});
  if(!up)queue+='<p class="caption">No competitors to call.</p>';
- if(ready('A').some(x=>['Q3','Q4'].includes(x.id)) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting quarterfinals from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
+ if(ready('A').some(x=>!x.paused && ['Q3','Q4'].includes(x.id)) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting quarterfinals from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
+ const changes=queueEdits.filter(edit=>edit.court===court);
+ if(changes.length)queue+='<div class="rule"><h3>Call order history</h3><ol>'+changes.map(edit=>'<li>'+edit.before+' → '+edit.after+' · '+edit.by+'</li>').join('')+'</ol></div>';
  if(moves.length)queue+='<div class="rule"><h3>Court move history</h3><ol>'+moves.map(m=>'<li>'+m.ids.join(' and ')+' · Court A to Court B · '+m.by+' · Source acknowledgement simulated</li>').join('')+'</ol></div>';
  el('queue').innerHTML=queue+'<p class="rule"><a href="#division-draw">All 15 matches · reporting courts and ladder</a></p>';
  const following=up && bouts.find(x=>x.feeds?.includes(up.id));
@@ -183,6 +187,37 @@ function render(){
   }
  }
 
+}
+function callAction(chosen){
+ if(chosen?.status!=='ready' || chosen.court!==court)return null;
+ const owner=chosen.court,waiting=ready(owner);
+ const live=bouts.find(x=>x.court===owner && x.status==='live');
+ if(live && live.id[0]!==chosen.id[0])return null;
+ const before=[...(live?[live.id]:[]),...waiting.map(entry=>entry.id)];
+ const group=before.filter(id=>id[0]===chosen.id[0]);
+ const rotated=DraftLadder.callFrom(group,chosen.id);
+ // The selected bout starts now. Keep other rounds in their existing queue slots.
+ const rest=rotated.slice(1);
+ const after=before.filter(id=>id!==chosen.id).map(id=>id[0]===chosen.id[0]?rest.shift():id);
+ const preview=after.length?'Then on Court '+chosen.court+': '+after.join(' → ')+'.':'No further bouts are ready on this court.';
+ const label=chosen.paused?'Resume now':'Start now';
+ return {label,run:()=>{
+  if(court!==owner)return;
+  const title=(chosen.paused?'Resume ':'Start ')+chosen.id+' now on Court '+owner+'?';
+  const displaced=live?'<p>'+live.id+' · '+pair(live)+' returns to the queue with its score and remaining time.</p>':'';
+  modal(title,'<p>'+callPair(chosen)+'</p>'+displaced+'<p>'+preview+'</p><label for="callBy">Volunteer initials</label><input id="callBy" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}">',label,()=>{
+   court=owner;
+   const by=el('callBy').value.toUpperCase();
+   if(live){
+    boutClock(live).stop();live.status='ready';live.paused=true;
+   }
+   chosen.status='live';chosen.paused=false;chosen.startedBy=by;
+   after.forEach((id,i)=>queueOrder.set(id,i));
+   queueEdits.push({court,before:before.join(', '),after:[chosen.id,...after].join(', '),by});
+   say(chosen.id+' is up now on Court '+court+'. '+preview);
+  });
+  el('callBy').focus();
+ }};
 }
 function renderWithFocus(selector){render();document.querySelector(selector)?.focus()}
 document.addEventListener('click',e=>{
@@ -217,7 +252,8 @@ document.addEventListener('click',e=>{
   });
   el('offBy').focus();return;
  }
- if(d.act==='start'){const next=ready(court)[0];next.status='live';say(next.id+' started on Court '+court+'.');renderWithFocus('[data-side="red"]')}
+ if(d.callNext){callAction(bouts.find(x=>x.id===d.callNext))?.run();return}
+ if(d.act==='start'){callAction(ready(court)[0])?.run();return}
  if(d.act==='finish' && b){const tally=scorecard(b).totals;
  modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select><label for="signer">Your initials (required)</label><input id="signer" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters">','Confirm result',()=>{
   boutClock(b).stop();b.status='done';completed.push(b);
@@ -234,7 +270,7 @@ document.addEventListener('click',e=>{
  revisions.push({strike:corrected.value,initials:el('initials').value.toUpperCase()});say('Q2 corrected from paper. The original live card is in its history.')})
  }
  if(d.act==='move'){
- const entries=ready('A').filter(x=>['Q3','Q4'].includes(x.id));
+ const entries=ready('A').filter(x=>!x.paused && ['Q3','Q4'].includes(x.id));
  modal('Move bouts to Court B','<p>Choose waiting bouts on Court A. Competitors in those bouts will report to Court B.</p>'+entries.map(x=>'<label class="choice"><input type="checkbox" name="move" value="'+x.id+'"> <strong>'+x.id+'</strong> · '+pair(x)+'</label>').join('')+'<p class="caption">The semifinal stays on Court C. This draft simulates the source court’s acknowledgement when you confirm.</p><label for="mover">Your initials</label><input id="mover" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters">','Confirm move',()=>{
  const selected=[...el('form').querySelectorAll('input[name=move]:checked')].map(input=>input.value);
  if(!selected.length){const first=el('form').querySelector('input[name=move]');first.setCustomValidity('Select at least one bout.');first.reportValidity();el('form').onchange=()=>{first.setCustomValidity('');el('form').onchange=null};return false}
