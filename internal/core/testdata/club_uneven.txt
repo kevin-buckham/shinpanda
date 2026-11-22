@@ -1,0 +1,4 @@
+000000000001 000000000003 2-0 representative=false
+000000000002 000000000004 0-1 representative=false
+000000000001 000000000005 1-0 representative=false
+wins 2-1 ippon 3-1 winning team 000000000070
