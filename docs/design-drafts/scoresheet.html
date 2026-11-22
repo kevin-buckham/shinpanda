@@ -317,7 +317,7 @@ function editMark(i,undoLast=false){
     });
   const status=el("entry-status");
   status.value=undoLast||before.undone?"undo":before.off?"referee":"active";
-  status.disabled=undoLast;
+  if(undoLast)status.querySelector('[value="active"]').disabled=true;
   function proposedMark(){
     return {...before,target,off:status.value!=="active",undone:status.value==="undo"};
   }
@@ -325,6 +325,7 @@ function editMark(i,undoLast=false){
   function preview(){
     const after=proposedMark();
     const next=sheet.marks.map((m,n)=>n===i?after:m);
+    if(undoLast)el("confirm").textContent=after.undone?"Undo entry":target==="hansoku"?"Record withdrawn penalty":"Record Torikeshi";
     el("referee-status").textContent=target==="hansoku"?"Referee withdrew the penalty":"Torikeshi · referee waved off the strike";
     buttons.forEach(b=>{b.disabled=undoLast;b.setAttribute("aria-pressed",String(b.dataset.type===target))});
     el("preview").textContent=pointName(before)+" → "+pointName(after)+" · Score "+totals(sheet.marks).join("–")+" → "+totals(next).join("–");
