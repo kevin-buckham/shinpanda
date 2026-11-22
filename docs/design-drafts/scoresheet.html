@@ -57,7 +57,7 @@ thead th{font-family:ui-monospace,monospace;font-size:.78rem;color:var(--muted);
 .scroll th:first-child{position:sticky;left:0;z-index:1;background:var(--paper);box-shadow:1px 0 var(--line)}
 th.person{text-align:left;min-width:126px}
 .row-id{display:flex;align-items:center;justify-content:space-between;gap:.55rem}
-.person strong{display:block;font-family:Georgia,serif;font-weight:500;font-size:clamp(1.1rem,2vw,1.55rem);white-space:nowrap}
+.person strong{display:block;font-family:Georgia,serif;font-weight:500;font-size:clamp(1.1rem,2vw,1.55rem);white-space:normal}
 .side-label{color:var(--red)}
 tr.white .side-label{color:var(--ink)}
 .mark{min-width:46px;padding:.1rem .45rem;background:#edf3fa;color:var(--blue);border:1px solid #8ea6c2;font:700 1.35rem/1 ui-monospace,monospace}
@@ -137,11 +137,17 @@ const el=id=>document.getElementById(id);
 const types={men:"Men",kote:"Kote",do:"Do",tsuki:"Tsuki",hansoku:"Hansoku"};
 let timer=DraftScoring.clock();
 const names={Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
+const displayName=name=>DraftLadder.displayName(name);
+const pairName=id=>names[id].map(displayName).join(" / ");
+function resultLabel(result){
+  const winner=names.Q1.find(name=>result===name+" won");
+  return winner?displayName(winner)+" won":result;
+}
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sideName=side=>side===0?"Red":"White";
 const pointName=mark=>types[mark.target]+(mark.off?" (waved off)":"");
 function newSheet(){
-  return {Q1:{marks:[],history:[["Scoring opened","Court A · Q1"]]},Q2:{marks:[{side:0,target:"kote",off:false}],history:[["Aki Mori won 1–0","Confirmed in the live record"],["Red · Kote","Original live entry · Court A"]]}};
+  return {Q1:{marks:[],history:[["Scoring opened","Court A · Q1"]]},Q2:{marks:[{side:0,target:"kote",off:false}],history:[[displayName(names.Q2[0])+" won 1–0","Confirmed in the live record"],["Red · Kote","Original live entry · Court A"]]}};
 }
 let sheets=newSheet(),courts={Q3:"A",Q4:"A"},selected=new Set(),moves=[],active="Q1",submitAction=null;
 function events(marks){
@@ -170,7 +176,7 @@ function renderClock(){
   el("clock-reset").hidden=!timer.used()||timer.running();
 }
 function reportingPair(id){
-  return '<span class="reporting-pair">'+names[id].map((name,side)=>'<span><i class="ribbon '+(side?"white":"red")+'" aria-hidden="true"></i>'+sideName(side)+' · '+name+'</span>').join("")+'</span>';
+  return '<span class="reporting-pair">'+names[id].map((name,side)=>'<span><i class="ribbon '+(side?"white":"red")+'" aria-hidden="true"></i>'+sideName(side)+' · '+displayName(name)+'</span>').join("")+'</span>';
 }
 function renderNeighbors(){
   const waiting=Object.keys(courts).filter(id=>courts[id]==="A");
@@ -197,11 +203,11 @@ function renderSheet(message=""){
   el("timer").hidden=completed;renderClock();renderNeighbors();renderDraw();
   for(const id of ["Q1","Q2"])el("tab-"+id).setAttribute("aria-pressed",String(id===active));
   el("tab-Q1").innerHTML='<span class="tabcode">Q1</span> '+(sheets.Q1.result?"Completed":atLimit(sheets.Q1)?"Awaiting decision":"Scoring now");
-  el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+sheet.result:limited?"Two points · Awaiting referee’s decision":"Live · Enter the referee’s calls");
+  el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?"Two points · Awaiting referee’s decision":"Live · Enter the referee’s calls");
   el("result-actions").hidden=completed;
   el("exception").hidden=!limited||completed;
-  el("sheet-title").textContent=names[active].join(" / ");
-  el("reference").innerHTML=paper?'<div class="paper-note"><strong>Official Q2 sheet</strong>Aki Mori · Men · Won 1–0</div>':"";
+  el("sheet-title").textContent=pairName(active);
+  el("reference").innerHTML=paper?'<div class="paper-note"><strong>Official Q2 sheet</strong>'+displayName(names.Q2[0])+' · Men · Won 1–0</div>':"";
   const cols=Math.max(2,sheet.marks.length);
   el("table-head").innerHTML='<tr><th scope="col">Fighter / ippon</th>'+Array.from({length:cols},(_,i)=>'<th scope="col">Mark '+(i+1)+'</th>').join("")+'</tr>';
   el("rows").innerHTML=[0,1].map(side=>{
@@ -210,10 +216,10 @@ function renderSheet(message=""){
       const award=m&&derived[i].awardSide===sideName(side).toLowerCase();
       if(award)return '<td title="Point from two opponent hansoku" aria-label="Point from two opponent hansoku'+(derived[i].awardFirst?', first point':'')+'">'+paperSymbol("penalty",derived[i].awardFirst)+'</td>';
       if(!m||m.side!==side)return '<td><span class="blank" aria-label="Empty">·</span></td>';
-      const label="Edit mark "+(i+1)+", "+names[active][side]+", "+pointName(m)+(derived[i].first?", first point":"");
+      const label="Edit mark "+(i+1)+", "+displayName(names[active][side])+", "+pointName(m)+(derived[i].first?", first point":"");
       return '<td><button class="mark '+(m.off?'off':'')+'" id="mark-'+i+'" data-mark="'+i+'" aria-label="'+label+'" title="'+label+'">'+paperSymbol(m.target,derived[i].first)+'</button></td>';
     }).join("");
-    return '<tr class="'+(side?"white":"red")+'"><th scope="row" class="person"><div class="row-id"><div><span class="side-label">'+sideName(side)+'</span><strong>'+names[active][side]+'</strong></div><span class="score" aria-label="'+score[side]+' ippon">'+score[side]+'</span></div></th>'+cells+'</tr>';
+    return '<tr class="'+(side?"white":"red")+'"><th scope="row" class="person"><div class="row-id"><div><span class="side-label">'+sideName(side)+'</span><strong>'+displayName(names[active][side])+'</strong></div><span class="score" aria-label="'+score[side]+' ippon">'+score[side]+'</span></div></th>'+cells+'</tr>';
   }).join("");
   el("hint").textContent=paper?"Select a mark to compare it with the paper sheet.":"Select a recorded mark to correct it or record a wave-off.";
   el("entry-actions").innerHTML=completed||limited?"":strikeControls();
@@ -243,11 +249,11 @@ function finish(focusId){
 }
 function logChange(title,detail){sheets[active].history.unshift([title,detail]);}
 function strikeControls(){
-  return [0,1].map(side=>'<fieldset><legend>'+sideName(side)+' · '+names[active][side]+'</legend><div class="strike-buttons">'+Object.entries(types).map(([key,name])=>'<button type="button" data-side="'+side+'" data-type="'+key+'" aria-label="'+sideName(side)+' '+name+'">'+paperSymbol(key,false)+name+'</button>').join("")+'</div></fieldset>').join("");
+  return [0,1].map(side=>'<fieldset><legend>'+sideName(side)+' · '+displayName(names[active][side])+'</legend><div class="strike-buttons">'+Object.entries(types).map(([key,name])=>'<button type="button" data-side="'+side+'" data-type="'+key+'" aria-label="'+sideName(side)+' '+name+'">'+paperSymbol(key,false)+name+'</button>').join("")+'</div></fieldset>').join("");
 }
 function addPoint(side,target,exception=false){
   if(active!=="Q1"||sheets.Q1.result||atLimit(sheets.Q1)!==exception)return;
-  const fighter=names[active][side],sheet=sheets[active],mark={side,target,off:false};
+  const fighter=displayName(names[active][side]),sheet=sheets[active],mark={side,target,off:false};
   sheet.marks.push(mark);
   const title=sideName(side)+" · "+pointName(mark),last=analyze(sheet.marks).at(-1);
   const detail=last.awardSide?" · Point to "+last.awardSide+" for two hansoku":"";
@@ -257,11 +263,11 @@ function addPoint(side,target,exception=false){
   else el("entry-actions").querySelector('[data-side="'+side+'"][data-type="'+target+'"]').focus();
 }
 function editMark(i){
-  const sheet=sheets[active],before=sheet.marks[i],fighter=names[active][before.side],paper=active==="Q2";
+  const sheet=sheets[active],before=sheet.marks[i],fighter=displayName(names[active][before.side]),paper=active==="Q2";
   let target=before.target;
   const choices=Object.entries(types).map(([key,name])=>'<button type="button" data-type="'+key+'">'+paperSymbol(key,false)+name+'</button>').join("");
   openDialog(active+" · "+fighter+" · Mark "+(i+1),paper?"Check against paper":"Correct a mark",
-    (paper?'<p class="paper-note">Official Q2 sheet · Aki Mori · Men · 1–0</p>':'')+
+    (paper?'<p class="paper-note">Official Q2 sheet · '+displayName(names.Q2[0])+' · Men · 1–0</p>':'')+
     '<fieldset><legend>Recorded mark</legend><div class="strike-buttons">'+choices+'</div></fieldset>'+
     '<label class="wave"><input type="checkbox" id="wave"> Wave off this mark</label>'+
     '<div class="preview" role="status" id="preview"></div><label>Your initials<input id="initials" maxlength="16" autocomplete="off" required></label>',
@@ -277,7 +283,7 @@ function editMark(i){
       const reason=additional<0?"":"Mark "+(additional+1)+" follows the two-point limit on the corrected sheet";
       if(reason&&!window.confirm(reason+". Save this rule exception as called by the referee?"))return;
       const oldScore=totals(sheet.marks).join("–");sheet.marks[i]=after;
-      if(sheet.result){logChange("Result reopened after correction",initials+" · Previous result: "+sheet.result);delete sheet.result}
+      if(sheet.result){logChange("Result reopened after correction",initials+" · Previous result: "+resultLabel(sheet.result));delete sheet.result}
       const title=sideName(before.side)+" · "+pointName(before)+" → "+pointName(after);
       logChange(title,(paper?"Paper correction":"Court correction")+" · "+initials+" · "+oldScore+" → "+totals(sheet.marks).join("–")+(reason?" · Confirmed rule exception: "+reason:""));
       renderSheet("Correction recorded for "+fighter+".");finish("mark-"+i);
@@ -305,17 +311,17 @@ el("exception").onclick=()=>{
   });
   el("confirm").disabled=true;
   el("dialog-body").querySelectorAll("[data-side]").forEach(button=>button.onclick=()=>{
-    choice=button.dataset;el("extra-call").textContent=names.Q1[Number(choice.side)]+" · "+types[choice.type];
+    choice=button.dataset;el("extra-call").textContent=displayName(names.Q1[Number(choice.side)])+" · "+types[choice.type];
     el("confirm").disabled=false;
   });
 };
 el("finish-bout").onclick=()=>{
   const sheet=sheets[active];if(active!=="Q1"||sheet.result)return;
-  openDialog("Q1 · Court A","Confirm the referee’s result",'<p>'+names.Q1.join(" / ")+' · '+totals(sheet.marks).join("–")+'</p><label>Referee’s decision<select id="decision" required><option value="">Choose the result</option><option>Nao Sato won</option><option>Emi Kato won</option><option>Draw</option></select></label><label>Your initials<input id="signer" maxlength="16" required></label>',"Confirm result",()=>{
+  openDialog("Q1 · Court A","Confirm the referee’s result",'<p>'+pairName("Q1")+' · '+totals(sheet.marks).join("–")+'</p><label>Referee’s decision<select id="decision" required><option value="">Choose the result</option>'+names.Q1.map(name=>'<option value="'+name+' won">'+displayName(name)+' won</option>').join("")+'<option>Draw</option></select></label><label>Your initials<input id="signer" maxlength="16" required></label>',"Confirm result",()=>{
     const initials=el("signer").value.trim(),result=el("decision").value;
     if(!initials){el("signer").setCustomValidity("Enter your initials.");el("signer").reportValidity();return}
     if(!result)return;
-    sheet.result=result;timer.stop();logChange(result,"Result confirmed · "+initials+" · "+totals(sheet.marks).join("–"));
+    sheet.result=result;timer.stop();logChange(resultLabel(result),"Result confirmed · "+initials+" · "+totals(sheet.marks).join("–"));
     renderSheet("Result recorded.");finish("tab-Q1");
   });
   el("signer").oninput=()=>el("signer").setCustomValidity("");
