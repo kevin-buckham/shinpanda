@@ -19,12 +19,16 @@ test('sixteen distinct entrants fill eight opening bouts and feed all four quart
 test('dojo codes follow the competitor while results retain their original names', () => {
   const bouts = byId({Q1:{state:'done',winner:'Nao Sato'}});
   for (const bout of Object.values(bouts).slice(0, 8)) {
-    for (const name of bout.names) assert.match(dojoCode(name), /^(RNB|STV|UVIC)$/);
+    for (const name of bout.names) assert.ok(dojoCode(name));
   }
   assert.equal(bouts.S1.names[0], 'Nao Sato');
   assert.equal(displayName(bouts.S1.names[0]), 'Nao Sato (UVIC)');
   assert.equal(displayName(bouts.S1.names[1]), 'Aki Mori (RNB)');
   assert.equal(displayName('Ren Ito'), 'Ren Ito (STV)');
+  assert.deepEqual(bouts.Q3.names.map(dojoCode), ['UBC','SFU']);
+  assert.deepEqual(bouts.Q4.names.map(dojoCode), ['VAN','YOU']);
+  const openingCodes = Object.values(bouts).slice(0, 8).flatMap(b => b.names.map(dojoCode));
+  for (const code of ['RNF','TOZ','LAN','MK']) assert.ok(openingCodes.includes(code));
   for (const name of ['Winner of Q3', 'Unknown', 'Aki Mori (RNB)']) {
     assert.equal(dojoCode(name), '');
     assert.equal(displayName(name), name);
