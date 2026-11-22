@@ -140,8 +140,10 @@ const el=id=>document.getElementById(id);
 const types={men:"Men",kote:"Kote",do:"Do",tsuki:"Tsuki",hansoku:"Hansoku"};
 const division=DraftScoring.divisions.find(d=>d.id==="open");
 el("preference-division").textContent=division.label;
-let timer=division.createClock(), live="Q1", previous="Q2";
-const names={Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
+const paperScenario=new URLSearchParams(location.search).get("scenario")==="paper";
+const previousBout=paperScenario?"Q2":"R8";
+let timer=division.createClock(), live="Q1", previous=previousBout;
+const names={R8:DraftLadder.matches().find(bout=>bout.id==="R8").names,Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
 const displayName=name=>DraftLadder.displayName(name);
 const pairName=id=>names[id].map(displayName).join(" / ");
 function resultLabel(result){
@@ -153,9 +155,17 @@ const sideName=side=>side===0?"Red":"White";
 const statusLabel=mark=>mark.undone?"Entry undone":mark.off?(mark.target==="hansoku"?"Penalty withdrawn":"Torikeshi · waved off"):"";
 const pointName=mark=>types[mark.target]+(statusLabel(mark)?" ("+statusLabel(mark)+")":"");
 function newSheet(){
-  return {Q3:{marks:[],history:[]},Q4:{marks:[],history:[]},Q1:{clock:timer,marks:[],history:[["Scoring opened","Court A · Q1"]]},Q2:{marks:[{side:0,target:"kote",off:false}],history:[[displayName(names.Q2[0])+" won 1–0","Confirmed in the live record"],["Red · Kote","Original live entry · Court A"]]}};
+  const sheets=Object.fromEntries(["Q1","Q2","Q3","Q4"].map(id=>[id,{marks:[],history:[]}]));
+  sheets.Q1.clock=timer;
+  sheets.Q1.history.push(["Scoring opened","Court A · Q1"]);
+  if(paperScenario){
+    sheets.Q2.marks.push({side:0,target:"kote",off:false});
+    sheets.Q2.history.push([displayName(names.Q2[0])+" won 1–0","Confirmed in the live record"],["Red · Kote","Original live entry · Court A"]);
+  }
+  return sheets;
 }
-let sheets=newSheet(),queues={A:["Q3","Q4"],B:[]},selected=new Set(),moves=[],active="Q1",submitAction=null;
+function initialQueues(){return {A:paperScenario?["Q3","Q4"]:["Q2","Q3","Q4"],B:[]}}
+let sheets=newSheet(),queues=initialQueues(),selected=new Set(),moves=[],active=paperScenario?"Q2":"Q1",submitAction=null;
 function events(marks){
   return marks.map(m=>({side:m.side?"white":"red",type:m.target,voided:m.off}));
 }
@@ -202,7 +212,7 @@ function reportingPair(id){
 function renderNeighbors(){
   const waiting=queues.A;
   const prior=active===live?previous:null;
-  const next=active==="Q2"&&!sheets[live].result?live:waiting[0];
+  const next=paperScenario&&active==="Q2"&&!sheets[live].result?live:waiting[0];
   function line(title,id){return '<p><b>'+title+'</b> '+(id?id+' · Court A · '+reportingPair(id):'No '+title.toLowerCase()+' bout in the Court A quarterfinals')+'</p>'}
   const semifinalists=["Q3","Q4"].map(id=>names[id].find(name=>sheets[id].result===name+" won"));
   el("semi-preview").innerHTML='<p class="meta">Semifinal · Court C · '+(semifinalists.every(Boolean)?"Ready":"Awaiting pairing")+'</p><p>'+semifinalists.map((name,i)=>'<span class="dl-name'+(name?'':' dl-unresolved')+'"><span class="dl-side'+(i?'':' dl-red')+'">'+sideName(i)+'</span>'+(name?displayName(name):"Winner of Q"+(i+3))+'</span>').join("")+'</p>';
@@ -210,8 +220,11 @@ function renderNeighbors(){
 }
 function renderDraw(){
   if(!el("full-draw").open)return;
-  const overrides={Q2:{court:"A",state:"done",winner:names.Q2[0],score:totals(sheets.Q2.marks).join("–")}};
-  for(const id of ["Q1","Q3","Q4"]){
+  const overrides={};
+  for(const id of Object.keys(sheets)){
+    if(id==="Q2"&&paperScenario){
+      overrides.Q2={court:"A",state:"done",winner:names.Q2[0],score:totals(sheets.Q2.marks).join("–")};continue;
+    }
     const sheet=sheets[id],decision=sheet.result;
     const winner=names[id].find(name=>decision===name+" won")||null;
     const status=decision==="Draw"?" · Draw":!decision&&atLimit(sheet)?" · Awaiting referee’s decision":"";
@@ -222,33 +235,37 @@ function renderDraw(){
       queuePosition:queued?queues[court].indexOf(id)+1:undefined};
   }
   DraftLadder.render(el("draw"),overrides,{view:"reporting",actionFor:bout=>
-    queues.A.includes(bout.id)?{label:"Start now",run:()=>startNow(bout.id)}:null});
+    queues.A.includes(bout.id)?{label:bout.parked?"Resume now":"Start now",run:()=>startNow(bout.id)}:null});
 }
 function startNow(id){
   if(!queues.A.includes(id))return;
   const displaced=sheets[live].result?null:live;
+  const resuming=Boolean(sheets[id].clock);
   const order=DraftLadder.callFrom(displaced?[displaced,...queues.A]:queues.A,id);
-  openDialog(id+" · Court A","Start "+id+" now?",
+  openDialog(id+" · Court A",(resuming?"Resume ":"Start ")+id+" now?",
     '<p>'+pairName(id)+' will fight now. Call order: '+order.join(" → ")+(displaced?'. '+displaced+' keeps its score and time.':'.')+'</p><label>Volunteer initials<input id="starter" required maxlength="16" autocomplete="off"></label>',
-    "Start now",()=>{
+    resuming?"Resume now":"Start now",()=>{
       const initials=el("starter").value.trim();
       if(!initials){el("starter").setCustomValidity("Enter your initials.");el("starter").reportValidity();return}
       timer.stop();queues.A=order.slice(1);
       if(!displaced)previous=live;
       selected.delete(id);live=id;active=id;
       timer=sheets[id].clock??=division.createClock();
-      const message=id+" started on Court A"+(queues.A.length?" · "+queues.A[0]+" is on deck":"");
-      logChange(message,initials);moves.unshift([message,initials]);
+      const message=id+(resuming?" resumed":" started")+" on Court A"+(queues.A.length?" · "+queues.A[0]+" is on deck":"");
+      const detail=initials+" · Call order: "+order.join(" → ");
+      logChange(message,detail);moves.unshift([message,detail]);
       renderSheet(message);renderQueue();finish("tab-Q1");
     });
   el("starter").oninput=()=>el("starter").setCustomValidity("");
   el("starter").focus();
 }
 function renderSheet(message=""){
-  const sheet=sheets[active],paper=active==="Q2",completed=paper||Boolean(sheet.result),limited=atLimit(sheet),score=totals(sheet.marks),derived=analyze(sheet.marks);
+  const sheet=sheets[active],paper=paperScenario&&active==="Q2",completed=paper||Boolean(sheet.result),limited=atLimit(sheet),score=totals(sheet.marks),derived=analyze(sheet.marks);
   DraftTimerSettings.attach(el("timer-setup"),{clock:completed ? null : timer,onChange:()=>renderSheet()},"settings");
   el("timer").hidden=completed;renderClock();renderNeighbors();renderDraw();
-  for(const id of ["Q1","Q2"])el("tab-"+id).setAttribute("aria-pressed",String(id==="Q2"?active==="Q2":active===live));
+  el("tab-Q2").hidden=!paperScenario;
+  el("tab-Q2").setAttribute("aria-pressed",String(paper));
+  el("tab-Q1").setAttribute("aria-pressed",String(!paper));
   el("tab-Q1").innerHTML='<span class="tabcode">'+live+'</span> '+(sheets[live].result?"Completed":atLimit(sheets[live])?"Awaiting decision":"Scoring now");
   el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
   el("result-actions").hidden=completed;
@@ -319,7 +336,7 @@ el("undo-last").onclick=()=>{
   if(index>=0)editMark(index,true);
 };
 function editMark(i,undoLast=false){
-  const sheet=sheets[active],before=sheet.marks[i],fighter=displayName(names[active][before.side]),paper=active==="Q2";
+  const sheet=sheets[active],before=sheet.marks[i],fighter=displayName(names[active][before.side]),paper=paperScenario&&active==="Q2";
   let target=before.target;
   const choices=Object.entries(types).map(([key,name])=>'<button type="button" data-type="'+key+'">'+paperSymbol(key,false)+name+'</button>').join("");
   openDialog(active+" · "+fighter+" · Mark "+(i+1),undoLast?"Undo last entry":paper?"Check against paper":"Correct a mark",
@@ -457,7 +474,7 @@ el("move").onclick=()=>{
   };
 };
 el("reset").onclick=()=>openDialog("Design draft","Reset the scoresheet?","<p>This clears this draft’s entries, court moves and call order changes.</p>","Reset draft",()=>{
-  live="Q1";previous="Q2";timer=division.createClock();el("notation").value="latin";sheets=newSheet();queues={A:["Q3","Q4"],B:[]};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
+  live="Q1";previous=previousBout;timer=division.createClock();el("notation").value="latin";sheets=newSheet();queues=initialQueues();selected.clear();moves=[];active=paperScenario?"Q2":"Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish(paperScenario?"tab-Q2":"tab-Q1");
 });
 renderSheet();renderQueue();
 </script>
