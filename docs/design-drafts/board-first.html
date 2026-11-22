@@ -40,10 +40,11 @@
 <script>
 'use strict';
 const displayName=DraftLadder.displayName;
+const paperScenario=new URLSearchParams(location.search).get('scenario')==='paper';
 const byId = id => document.getElementById(id);
 const bouts = [
  {id:'Q1',court:'A',names:['Nao Sato','Emi Kato'],state:'In progress',points:[],moves:[]},
- {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:'Completed',finished:1,points:[{side:0,target:'kote',off:false}],revisions:[],moves:[]},
+ {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:paperScenario?'Completed':'Pending',finished:paperScenario?1:0,points:paperScenario?[{side:0,target:'kote',off:false}]:[],paperSample:paperScenario,revisions:[],moves:[]},
  {id:'Q3',court:'A',names:['Yui Noda','Haru Ono'],state:'Pending',points:[],moves:[]},
  {id:'Q4',court:'A',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',names:[],state:'Awaiting pairing',points:[],moves:[]}))
@@ -54,7 +55,7 @@ function ready(court){
  return bouts.filter(b=>b.court===court && b.state==='Pending').sort((a,b)=>queueOrder.get(a.id)-queueOrder.get(b.id));
 }
 const selected = new Set();
-let finishOrder=1;
+let finishOrder=paperScenario?1:0;
 let current=bouts[0];
 let kana=false;
 let operator='';
@@ -350,7 +351,7 @@ function renderDetail(){
  if(b.state==='Awaiting pairing'){
   panel.append(node('p','Feeder bouts · '+b.feeds.join(' and ')+' · Court '+b.court,'meta'));return;
  }
- if(b.id==='Q2'){
+ if(b.paperSample){
   const history=section('Score history');
   history.append(list(['Live card · '+displayName(b.names[0])+' · Kote',...b.revisions]));
   panel.append(history);

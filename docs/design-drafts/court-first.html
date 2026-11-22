@@ -35,9 +35,10 @@
 <script>
 'use strict';
 const displayName=DraftLadder.displayName;
+const paperScenario=new URLSearchParams(location.search).get('scenario')==='paper';
 const bouts=[
  {id:'Q1',red:'Nao Sato',white:'Emi Kato',court:'A',status:'live',marks:[]},
- {id:'Q2',red:'Aki Mori',white:'Ren Ito',court:'A',status:'done',winner:'Aki Mori'},
+ {id:'Q2',red:'Aki Mori',white:'Ren Ito',court:'A',status:paperScenario?'done':'ready',winner:paperScenario?'Aki Mori':null,marks:[],paperSample:paperScenario},
  {id:'Q3',red:'Yui Noda',white:'Haru Ono',court:'A',status:'ready',marks:[]},
  {id:'Q4',red:'Sora Abe',white:'Kai Ueda',court:'A',status:'ready',marks:[]},
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',status:'waiting',marks:[]}))
@@ -109,7 +110,7 @@ function renderDraw(){
  const entries=bouts.map(b=>{
   const state=b.status==='done' || b.status==='live'?b.status:'pending';
   let score='';
-  if(b.id==='Q2')score='1–0';
+  if(b.paperSample)score='1–0';
   else if(state!=='pending' || b.paused){
    const {red,white}=scorecard(b).totals;score=red+'–'+white;
   }
@@ -119,7 +120,7 @@ function renderDraw(){
 }
 const queueEdits=[];
 const queueOrder=new Map(bouts.map((b,i)=>[b.id,i]));
-const completed=[bouts[1]];
+const completed=bouts.filter(b=>b.status==='done');
 const revisions=[{strike:'kote',initials:''}];
 let court='A',dialogAction=null;
 const el=id=>document.getElementById(id);
@@ -166,7 +167,7 @@ function render(){
  if(up && !b)queue+=q(up,'Up now');
  waiting.filter(x=>x!==up).forEach((x,i)=>{queue+=q(x,i?'Then':'On deck')});
  if(!up)queue+='<p class="caption">No competitors to call.</p>';
- if(ready('A').some(x=>!x.paused && ['Q3','Q4'].includes(x.id)) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting quarterfinals from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
+ if(ready('A').some(x=>!x.paused && x.id.startsWith('Q')) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting quarterfinals from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
  const changes=queueEdits.filter(edit=>edit.court===court);
  if(changes.length)queue+='<div class="rule"><h3>Call order history</h3><ol>'+changes.map(edit=>'<li>'+edit.before+' → '+edit.after+' · '+edit.by+'</li>').join('')+'</ol></div>';
  if(moves.length)queue+='<div class="rule"><h3>Court move history</h3><ol>'+moves.map(m=>'<li>'+m.ids.join(' and ')+' · Court A to Court B · '+m.by+' · Source acknowledgement simulated</li>').join('')+'</ol></div>';
@@ -178,7 +179,7 @@ function render(){
  el('paper').innerHTML='<p class="eyebrow">Completed / Court '+court+'</p><h2>Previous bouts</h2>';
  if(!history.length)el('paper').insertAdjacentHTML('beforeend','<p class="caption">No completed bouts on this court yet.</p>');
  for(const done of history){
-  if(done.id==='Q2'){
+  if(done.paperSample){
    const last=revisions.at(-1);
    el('paper').insertAdjacentHTML('beforeend','<h3>Q2 · '+pair(done)+'</h3><p>'+displayName(done.winner)+' won 1–0 · '+stamp(last.strike,true)+' '+targets[last.strike]+'</p><div class="rule"><h3>Scorecard history</h3><ol class="history">'+revisions.map((r,i)=>'<li>'+stamp(r.strike,true)+' '+targets[r.strike]+'<small>'+(i?'Paper correction · '+r.initials:'Original live entry · Court A')+'</small></li>').join('')+'</ol><button data-act="paper">Edit from paper sheet</button></div>');
   }else{
@@ -263,14 +264,14 @@ document.addEventListener('click',e=>{
  el('winner').value=DraftScoring.suggestedResult(tally.red,tally.white,'red','white');
   el(el('winner').value?'signer':'winner').focus();
  }
- if(d.act==='paper'){
+ if(d.act==='paper' && paperScenario){
  const paper=bouts.find(x=>x.id==='Q2');
  modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
  const corrected=el('form').querySelector('[name="corrected"]:checked');
  revisions.push({strike:corrected.value,initials:el('initials').value.toUpperCase()});say('Q2 corrected from paper. The original live card is in its history.')})
  }
  if(d.act==='move'){
- const entries=ready('A').filter(x=>!x.paused && ['Q3','Q4'].includes(x.id));
+ const entries=ready('A').filter(x=>!x.paused && x.id.startsWith('Q'));
  modal('Move bouts to Court B','<p>Choose waiting bouts on Court A. Competitors in those bouts will report to Court B.</p>'+entries.map(x=>'<label class="choice"><input type="checkbox" name="move" value="'+x.id+'"> <strong>'+x.id+'</strong> · '+pair(x)+'</label>').join('')+'<p class="caption">The semifinal stays on Court C. This draft simulates the source court’s acknowledgement when you confirm.</p><label for="mover">Your initials</label><input id="mover" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters">','Confirm move',()=>{
  const selected=[...el('form').querySelectorAll('input[name=move]:checked')].map(input=>input.value);
  if(!selected.length){const first=el('form').querySelector('input[name=move]');first.setCustomValidity('Select at least one bout.');first.reportValidity();el('form').onchange=()=>{first.setCustomValidity('');el('form').onchange=null};return false}
