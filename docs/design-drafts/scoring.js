@@ -47,13 +47,13 @@ globalThis.DraftScoring = (() => {
     });
   }
 
-  function validDurations(...values) {
-    return values.every(value => Number.isSafeInteger(value) && value > 0);
+  function validTiming(regulation, encho, policy) {
+    return (policy === 'single' || policy === 'unlimited') && [regulation, encho].every(value => Number.isSafeInteger(value) && value > 0);
   }
 
   const pulsePanels = new WeakMap();
 
-  function clock(seconds = 180, now = () => performance.now(), extension = seconds, division = null) {
+  function clock(seconds = 180, now = () => performance.now(), extension = seconds, division = null, policy = 'unlimited') {
     let elapsed = 0, startedAt = null, used = false;
     let enchoNumber = 0, firstEnchoMark = null;
     function duration() { return enchoNumber ? extension : seconds; }
@@ -72,6 +72,7 @@ globalThis.DraftScoring = (() => {
       division,
       get initialSeconds() { return duration(); },
       get regulationSeconds() { return seconds; },
+      get enchoPolicy() { return policy; },
       get enchoSeconds() { return extension; },
       get enchoNumber() { return enchoNumber; },
       get period() { return enchoNumber ? 'encho' : 'regulation'; },
@@ -93,11 +94,12 @@ globalThis.DraftScoring = (() => {
         clearPeriod(this);
         return true;
       },
-      configure(regulation, encho) {
-        if (!validDurations(regulation, encho) || this.running()) return false;
+      configure(regulation, encho, nextPolicy = policy) {
+        if (!validTiming(regulation, encho, nextPolicy) || this.running()) return false;
         this.stop();
         seconds = regulation;
         extension = encho;
+        policy = nextPolicy;
         if (remainingMs() > 0) pulsePanels.delete(this);
         return true;
       },
@@ -118,23 +120,25 @@ globalThis.DraftScoring = (() => {
     };
   }
 
-  function divisionTiming(id, label, regulation, encho) {
+  function divisionTiming(id, label, regulation, encho, policy = 'unlimited') {
     return {
       id, label,
       get regulationSeconds() { return regulation; },
+      get enchoPolicy() { return policy; },
       get enchoSeconds() { return encho; },
-      configure(seconds, extension) {
-        if (!validDurations(seconds, extension)) return false;
+      configure(seconds, extension, nextPolicy = policy) {
+        if (!validTiming(seconds, extension, nextPolicy)) return false;
         regulation = seconds;
         encho = extension;
+        policy = nextPolicy;
         return true;
       },
-      createClock(now) { return clock(regulation, now, encho, this); },
+      createClock(now) { return clock(regulation, now, encho, this, policy); },
     };
   }
 
   const divisions = [
-    divisionTiming('open', '1–2 dan', 180, 180),
+    divisionTiming('open', '1–2 dan', 180, 120, 'single'),
     divisionTiming('junior', 'Junior kyu', 120, 60),
     divisionTiming('teams', 'Open teams', 180, 120),
     divisionTiming('dan3', '3 dan', 180, 180),

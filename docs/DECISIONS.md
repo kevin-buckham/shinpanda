@@ -42,7 +42,7 @@ Rules guide what the UI offers but never prevent recording what happened (e.g. s
 These follow FIK rules as understood; verify against the current FIK edition.
 
 **D10. Tie policy is per division, overridable per stage and round** (Nov 21)
-Pools may go to hantei after regulation or one encho while semi-finals and finals use unlimited encho, within one division.
+Pools may go to hantei after regulation or one encho while semi-finals and finals use unlimited encho, within one division. Set the number of periods independently from their duration. For unlimited encho the usual timer preset is 3:00 per period. The timekeeper signals each expiry and starts the next period on the shushin’s resumption.
 
 **D11. Court authority uses initials, not PINs** (Nov 21)
 The court shunin or shinpan-cho approves court-level decisions (late undo, out-of-rules outcome, clearing flags) by entering initials. Reason: large events' main tables are too busy; PINs get forgotten. PINs or phone-based approval are later options for formal events. Cross-court corrections always go to the main table.

@@ -174,3 +174,60 @@ test('the higher displayed score suggests its outcome and tied quarters need a d
   assert.equal(suggestedResult(1, 1, 'A', 'B'), '');
   assert.equal(suggestedResult(0, 0, 'A', 'B'), '');
 });
+
+test('BC division timing and unlimited periods are independent bout settings', () => {
+  const [open,,, senior] = DraftScoring.divisions;
+  let time = 0;
+  const timer = open.createClock(() => time);
+  assert.deepEqual([timer.regulationSeconds, timer.enchoSeconds, timer.enchoPolicy], [180, 120, 'single']);
+  assert.equal(senior.createClock().enchoPolicy, 'unlimited');
+  assert.equal(timer.configure(180, 180, 'unlimited'), true);
+  assert.equal(open.enchoSeconds, 120);
+  assert.equal(open.enchoPolicy, 'single');
+  const calls = [{side:'white', type:'men'}, {side:'red', type:'do'}];
+  for (let period = 1; period <= 3; period++) {
+    assert.equal(timer.prepareEncho(calls.length), true);
+    assert.deepEqual([timer.remaining(), timer.running(), timer.enchoNumber], [180, false, period]);
+    timer.start();
+    time += 181000;
+    assert.deepEqual([timer.remaining(), timer.running()], [0, false]);
+    const panel = {dataset:{}};
+    DraftScoring.paintClock(panel, timer);
+    assert.equal(panel.dataset.expiryPulse, 'true');
+    assert.equal(timer.atPointLimit(calls), false);
+  }
+  calls.push({side:'white', type:'kote'});
+  assert.equal(timer.atPointLimit(calls), true);
+});
+
+test('advancing an unfinished encho requires the referee-called period control', () => {
+  require('./timer-settings.js');
+  for (const policy of ['single', 'unlimited']) {
+    let time = 0;
+    const timer = clock(180, () => time);
+    timer.configure(180, 120, policy);
+    const button = {setAttribute() {}};
+    const host = {append() {}};
+    const document = globalThis.document;
+    globalThis.document = {createElement: () => button};
+    function label() {
+      DraftTimerSettings.attach(host, {clock: timer, canEncho: () => true});
+      return button.textContent;
+    }
+    try {
+      assert.equal(label(), 'Prepare encho');
+      timer.prepareEncho(0);
+      assert.equal(label(), 'Record referee-called period');
+      timer.start();
+      time += 30000;
+      timer.stop();
+      assert.equal(label(), 'Record referee-called period');
+      timer.start();
+      time += 90000;
+      assert.equal(label(), policy === 'single' ? 'Record extra encho' : 'Prepare encho');
+    } finally {
+      if (document === undefined) delete globalThis.document;
+      else globalThis.document = document;
+    }
+  }
+});
