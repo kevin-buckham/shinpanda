@@ -126,3 +126,7 @@ A court tracks what is on the floor and what it can call next. A bout keeps its 
 
 **D35. Trust volunteers to initiate routine court moves** (Nov 21)
 A volunteer at any table can act on a verbal instruction from the court shunin, head table, a senior sensei or the head organizer. The volunteer records their own initials and may note who directed the move. A separate formal sign-off is a possible future tournament setting. The source court’s acknowledgment records when it released the bouts so the destination knows when to call them.
+
+**D36. Rehearse a local score at startup** (Nov 21)
+
+The first check runs automatically on a volunteer's laptop. Measuring small durable saves and reopening a fictional corrected bout in the tournament data folder tests the same storage path the court will use. A background run with a two-second budget keeps the status page available on slow machines. Volunteers can turn the check off for future launches from the page or through a per-user config file. Its readings describe this launch and guide a practice score or a check of available space.

@@ -67,3 +67,14 @@ On the experiment branch run the command below with each value of `TAIKAI_WRITE_
 ```sh
 CGO_ENABLED=0 TAIKAI_WRITE_PATH=materialized go test ./internal/store -run '^$' -bench '^BenchmarkTournament(Write|LivePoint)$' -benchtime=40x -count=1
 ```
+
+## Production writer
+
+On the M3 Pro, the production writer (schema v4) ran the same 40 fresh writes per workload, including the first write after fixture import. That first operation also prepares the verified reducer and rebuilds stale bout rows. The benchmark checks post-write results against replay. Run the same benchmark command on main without an experiment flag.
+
+| Operation | Starting events | Median | p95 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Live point | 1,426 | 0.329 ms | 0.715 ms | 114.5 ms |
+| Paper correction | 1,652 | 1.279 ms | 2.197 ms | 183.2 ms |
+
+An independent check compared each of the 1,294 bout rows with full replay of the 1,652-event fixture. Latencies are for this laptop and a single writer through SQLite commit.

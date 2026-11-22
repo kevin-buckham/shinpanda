@@ -41,7 +41,7 @@ Every machine runs the same app in one of three roles: main table, court station
 
 ## Data model
 
-The signed, append-only event log is the source of truth for each tournament. Devices exchange entries and build local views from them. The target scoring design saves each bout’s current scorecard and confirmed result in SQLite alongside its signed history. An ordinary scoring write applies the entry once and commits the entry, retry receipt and updated bout together. The same scoring rules can rebuild the local view during recovery or verification.
+The signed, append-only event log is the source of truth for each tournament. Devices exchange entries and build local views from them. The durable writer saves each bout’s current scorecard and confirmed result in SQLite alongside its signed history. An ordinary scoring write applies the entry once and commits the entry, retry receipt and updated bout together. The same scoring rules can rebuild the local view during recovery or verification. SQLite stores a revision for events and public trust. Imports, enrollment changes and older database versions can require one verified rebuild. A reader with current rows reads its bout directly. A scoring-logic or saved-format migration must invalidate affected rows even when the log has no new events.
 
 ### Event envelope
 
@@ -462,7 +462,7 @@ Displays are read-only browser pages fed live from any enrolled device; HDMI fro
 
 ### Layouts
 
-- **Court view:** court name and number, division, current match with red and white sides (nafuda name large, then full name and dojo, ippon marks M/K/D/T, hansoku triangles), match state (called, fighting, encho, hantei), and the next 3–5 matches with names. A "please report to court" highlight for the on-deck pair.
+- **Court view:** court name and number, division, current match with red and white sides (nafuda name large, then full name and dojo, ippon marks M/K/D/T, hansoku triangles), match state (called, fighting, encho, hantei), and the next 3–5 matches with names. Keep both on-deck names and an explicit reporting court continuously visible at hall distance, including during a team encounter. Show the next individual fighters and their teams. The call should remain visible through score changes and PA announcements. Further queue entries fit only where the current bout and the on-deck call remain legible. After a move use the acknowledged destination. Show a waiting state when a feeder has yet to determine the pair.
 - **Hall overview:** all courts in a grid, current match and next-up per court, rotating pages if courts exceed screen space. Suited to the lobby.
 - **Bracket view:** live bracket or pool table for one division, auto-cycling divisions.
 - **Results view:** finished divisions with placings, for the medal area.
@@ -492,6 +492,8 @@ The Cast protocol's custom receiver is avoided: it must be hosted over public HT
 A new display shows a 4-digit code. The main table or any court picks a view and enters the code. No typing URLs on a TV remote.
 
 ## Failure modes and recovery
+
+At launch, the local status window optionally checks available memory, free space on the selected data volume, small write-and-sync latency, and a disposable SQLite scoring rehearsal. The rehearsal saves a fictional point and a paper correction, closes the database, then verifies the result after reopening. All test files live in a private subdirectory of the data folder. The check runs in the background with a two-second work budget. A filesystem call already in progress can finish later. If the check is slow the status window offers a manual refresh. Warnings are advisory and the setting can be changed in the app or its local JSON file for the next launch.
 
 Every failure has a fallback that a volunteer can execute from an on-screen prompt, without calling the developer.
 
