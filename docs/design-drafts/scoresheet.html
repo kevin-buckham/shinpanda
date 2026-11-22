@@ -117,7 +117,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><div id="timer" class="bout-clock-panel"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
 <div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
 <p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
-<div class="actions" id="result-actions"><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
+<div class="actions" id="result-actions"><button id="undo-last" disabled>Undo last entry</button><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
 <p class="notice" id="notice" role="status" aria-live="polite"></p>
 <details class="rule-title" open><summary>Sheet history</summary><ol class="history" id="history"></ol></details>
 </article>
@@ -149,7 +149,8 @@ function resultLabel(result){
 }
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sideName=side=>side===0?"Red":"White";
-const pointName=mark=>types[mark.target]+(mark.off?" (waved off)":"");
+const statusLabel=mark=>mark.undone?"Entry undone":mark.off?(mark.target==="hansoku"?"Penalty withdrawn":"Torikeshi · waved off"):"";
+const pointName=mark=>types[mark.target]+(statusLabel(mark)?" ("+statusLabel(mark)+")":"");
 function newSheet(){
   return {Q1:{marks:[],history:[["Scoring opened","Court A · Q1"]]},Q2:{marks:[{side:0,target:"kote",off:false}],history:[[displayName(names.Q2[0])+" won 1–0","Confirmed in the live record"],["Red · Kote","Original live entry · Court A"]]}};
 }
@@ -224,6 +225,7 @@ function renderSheet(message=""){
   el("tab-Q1").innerHTML='<span class="tabcode">Q1</span> '+(sheets.Q1.result?"Completed":atLimit(sheets.Q1)?"Awaiting decision":"Scoring now");
   el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
   el("result-actions").hidden=completed;
+  el("undo-last").disabled=completed||!sheet.marks.some(mark=>!mark.off);
   el("exception").hidden=!limited||completed;
   el("sheet-title").textContent=pairName(active);
   el("reference").innerHTML=paper?'<div class="paper-note"><strong>Official Q2 sheet</strong>'+displayName(names.Q2[0])+' · Men · Won 1–0</div>':"";
@@ -236,11 +238,11 @@ function renderSheet(message=""){
       if(award)return '<td title="Point from two opponent hansoku" aria-label="Point from two opponent hansoku'+(derived[i].awardFirst?', first point':'')+'">'+paperSymbol("penalty",derived[i].awardFirst)+'</td>';
       if(!m||m.side!==side)return '<td><span class="blank" aria-label="Empty">·</span></td>';
       const label="Edit mark "+(i+1)+", "+displayName(names[active][side])+", "+pointName(m)+(derived[i].first?", first point":"");
-      return '<td><button class="mark '+(m.off?'off':'')+'" id="mark-'+i+'" data-mark="'+i+'" aria-label="'+label+'" title="'+label+'">'+paperSymbol(m.target,derived[i].first)+'</button></td>';
+      return '<td><button class="mark '+(m.off?'off':'')+'" id="mark-'+i+'" data-mark="'+i+'" aria-label="'+label+'" title="'+label+'">'+paperSymbol(m.target,derived[i].first)+(m.off?'<small style="display:block;font:normal .75rem sans-serif">'+statusLabel(m)+'</small>':"")+'</button></td>';
     }).join("");
     return '<tr class="'+(side?"white":"red")+'"><th scope="row" class="person"><div class="row-id"><div><span class="side-label">'+sideName(side)+'</span><strong>'+displayName(names[active][side])+'</strong></div><span class="score" aria-label="'+score[side]+' ippon">'+score[side]+'</span></div></th>'+cells+'</tr>';
   }).join("");
-  el("hint").textContent=paper?"Select a mark to compare it with the paper sheet.":"Select a recorded mark to correct it or record a wave-off.";
+  el("hint").textContent=paper?"Select a mark to compare it with the paper sheet.":"Select a mark to correct it, undo a mistaken entry, or record a referee’s reversal.";
   el("entry-actions").innerHTML=completed||limited?"":strikeControls();
   el("history").innerHTML=sheet.history.map(([title,detail])=>'<li>'+esc(title)+'<small>'+esc(detail)+'</small></li>').join("");
   el("notice").textContent=message;
@@ -281,19 +283,25 @@ function addPoint(side,target,exception=false){
   if(atLimit(sheet))el("finish-bout").focus();
   else el("entry-actions").querySelector('[data-side="'+side+'"][data-type="'+target+'"]').focus();
 }
-function editMark(i){
+el("undo-last").onclick=()=>{
+  if(active!=="Q1"||sheets.Q1.result)return;
+  const index=sheets.Q1.marks.findLastIndex(mark=>!mark.off);
+  if(index>=0)editMark(index,true);
+};
+function editMark(i,undoLast=false){
   const sheet=sheets[active],before=sheet.marks[i],fighter=displayName(names[active][before.side]),paper=active==="Q2";
   let target=before.target;
   const choices=Object.entries(types).map(([key,name])=>'<button type="button" data-type="'+key+'">'+paperSymbol(key,false)+name+'</button>').join("");
-  openDialog(active+" · "+fighter+" · Mark "+(i+1),paper?"Check against paper":"Correct a mark",
+  openDialog(active+" · "+fighter+" · Mark "+(i+1),undoLast?"Undo last entry":paper?"Check against paper":"Correct a mark",
     (paper?'<p class="paper-note">Official Q2 sheet · '+displayName(names.Q2[0])+' · Men · 1–0</p>':'')+
+    (sheet.result?'<p>Saving this correction reopens the bout for a new result confirmation.</p>':'')+
     '<fieldset><legend>Recorded mark</legend><div class="strike-buttons">'+choices+'</div></fieldset>'+
-    '<label class="wave"><input type="checkbox" id="wave"> Wave off this mark</label>'+
+    '<label>Entry status<select id="entry-status"><option value="active">Count this mark</option><option value="undo">Undo · mistaken entry</option><option value="referee" id="referee-status"></option></select></label>'+
     '<div class="preview" role="status" id="preview"></div><label>Your initials<input id="initials" maxlength="16" autocomplete="off" required></label>',
-    paper?"Save paper correction":"Save correction",()=>{
+    undoLast?"Undo entry":paper?"Save paper correction":sheet.result?"Save and reopen bout":"Save correction",()=>{
       const initials=el("initials").value.trim();if(!initials){el("initials").setCustomValidity("Enter your initials.");el("initials").reportValidity();return}
-      const after={...before,target,off:el("wave").checked};
-      if(after.target===before.target&&after.off===before.off)return;
+      const after=proposedMark();
+      if(after.target===before.target&&after.off===before.off&&after.undone===Boolean(before.undone))return;
       const original=events(sheet.marks),proposed=original.slice();
       proposed[i]={...original[i],type:target,voided:after.off};
       const additional=proposed.findIndex((call,index)=>!call.voided &&
@@ -307,18 +315,24 @@ function editMark(i){
       logChange(title,(paper?"Paper correction":"Court correction")+" · "+initials+" · "+oldScore+" → "+totals(sheet.marks).join("–")+(reason?" · Confirmed rule exception: "+reason:""));
       renderSheet("Correction recorded for "+fighter+".");finish("mark-"+i);
     });
-  el("wave").checked=before.off;
+  const status=el("entry-status");
+  status.value=undoLast||before.undone?"undo":before.off?"referee":"active";
+  status.disabled=undoLast;
+  function proposedMark(){
+    return {...before,target,off:status.value!=="active",undone:status.value==="undo"};
+  }
   const buttons=el("dialog-body").querySelectorAll("[data-type]");
   function preview(){
-    const after={...before,target,off:el("wave").checked};
+    const after=proposedMark();
     const next=sheet.marks.map((m,n)=>n===i?after:m);
-    buttons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.type===target)));
+    el("referee-status").textContent=target==="hansoku"?"Referee withdrew the penalty":"Torikeshi · referee waved off the strike";
+    buttons.forEach(b=>{b.disabled=undoLast;b.setAttribute("aria-pressed",String(b.dataset.type===target))});
     el("preview").textContent=pointName(before)+" → "+pointName(after)+" · Score "+totals(sheet.marks).join("–")+" → "+totals(next).join("–");
-    el("confirm").disabled=after.target===before.target&&after.off===before.off;
+    el("confirm").disabled=after.target===before.target&&after.off===before.off&&after.undone===Boolean(before.undone);
   }
   buttons.forEach(b=>b.onclick=()=>{target=b.dataset.type;preview()});
   el("initials").oninput=()=>el("initials").setCustomValidity("");
-  el("wave").onchange=preview;preview();
+  status.onchange=preview;preview();
 }
 el("exception").onclick=()=>{
   const sheet=sheets[active];
