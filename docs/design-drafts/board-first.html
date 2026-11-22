@@ -17,17 +17,17 @@
 .draw-panel{margin-top:1rem;padding:1.25rem}
 .call-side.dl-unresolved::before{border-color:#89918d}.call-side.red.dl-unresolved::before{background:#bc9599}
 .clock-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.court-division{font-weight:650;color:var(--green)}.court-division,.on-deck,.open,.detail .meta,#preference-division{overflow-wrap:anywhere}.court-head .line,.open,.open>span{min-width:0}
+#queues{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.65rem;align-items:start}#queues .court-head{padding:.55rem .7rem}#queues .on-court,#queues button.on-deck{display:grid;text-align:left;width:100%;border:0;border-radius:0;padding:.45rem .7rem}#queues .on-court{background:#fff}#queues .call-pair{display:flex;font:600 .9rem/1.35 system-ui,sans-serif;gap:.15rem .6rem}#queues button>span:first-child,.court-queue>summary{font-size:.83rem}.court-queue>summary{cursor:pointer;padding:.45rem .7rem;border-top:1px solid var(--line)}.layout{margin-top:1rem;grid-template-columns:minmax(18rem,.9fr) minmax(0,1.7fr)}.draw-panel{margin:0;min-width:0}@media(max-width:800px){.layout{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 <header><div class="wrap top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
 <main class="wrap">
-<div class="head"><div><p>Head table</p><h1>Floor board</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">All matches and courts</a></nav></div>
-<div class="layout">
+<div class="head"><div><p>Head table</p><h1>Floor board</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">Division draw</a></nav></div>
 <div class="column"><div class="actions toolbar"><span id="count">0 bouts selected</span><button class="primary" id="move" disabled>Move selected</button></div><div id="queues" class="column"></div></div>
-<aside class="detail" id="details" aria-label="Selected bout"></aside>
-</div>
-<section class="court draw-panel"><h2>All matches and courts</h2><div id="division-draw" aria-label="Division draw"></div></section>
+<div class="layout"><aside class="detail" id="details" aria-label="Selected bout"></aside>
+<section class="court draw-panel"><h2 id="draw-heading">Division draw</h2><div id="division-draw" aria-label="Division draw"></div></section></div>
 <p class="notice" role="status" id="notice"></p>
 <p class="clock-announcement" id="clock-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
 <footer>Practice draft · Changes last until this page is reloaded.</footer>
@@ -39,16 +39,39 @@
 <script src="ladder.js"></script>
 <script>
 'use strict';
-const displayName=DraftLadder.displayName;
-const paperScenario=new URLSearchParams(location.search).get('scenario')==='paper';
+const poolDojos=new Map();
+function displayName(name){
+ return poolDojos.has(name)?name+' ('+poolDojos.get(name)+')':DraftLadder.displayName(name);
+}
+const scenario=new URLSearchParams(location.search).get('scenario');
+const paperScenario=scenario==='paper';
+const singleCourtExercise=paperScenario || scenario==='free-court';
+const poolCourts=[
+ {court:'C',divisionId:'dan3',pairs:[['Ao Inui','Kyo Hama'],['Mei Oki','Jun Kishi']]},
+ {court:'D',divisionId:'womens',pairs:[['Ena Arai','Rei Imai'],['Mio Oka','Rin Hara']]},
+ {court:'E',divisionId:'dan4plus',pairs:[['Kei Nasu','Yu Kumi'],['Aoi Kaji','Noa Sawa']]},
+ {court:'F',divisionId:'junior',pairs:[['Rio Seki','Tomo Asa'],['Aki Sone','Haru Ogi']]},
+ {court:'G',divisionId:'nonbogu',pairs:[['Sei Maki','Tae Ota'],['Rui Hiki','Miki Kasa']]}
+];
+const scheduledPools=singleCourtExercise?[]:scenario==='seven-courts'?poolCourts:poolCourts.slice(0,2);
+const courtIds=singleCourtExercise?['A','B','C']:['A','B',...scheduledPools.map(pool=>pool.court)];
 const byId = id => document.getElementById(id);
-const bouts = [
+const drawBouts = [
  {id:'Q1',court:'A',names:['Nao Sato','Emi Kato'],state:'In progress',points:[],moves:[]},
  {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:paperScenario?'Completed':'Pending',finished:paperScenario?1:0,points:paperScenario?[{side:0,target:'kote',off:false}]:[],paperSample:paperScenario,revisions:[],moves:[]},
- {id:'Q3',court:'A',names:['Yui Noda','Haru Ono'],state:'Pending',points:[],moves:[]},
- {id:'Q4',court:'A',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
- ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',names:[],state:'Awaiting pairing',points:[],moves:[]}))
-];
+ {id:'Q3',court:singleCourtExercise?'A':'B',names:['Yui Noda','Haru Ono'],state:singleCourtExercise?'Pending':'In progress',points:[],moves:[]},
+ {id:'Q4',court:singleCourtExercise?'A':'B',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
+ ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:singleCourtExercise?'C':'A',names:[],state:'Awaiting pairing',points:[],moves:[]}))
+].map(b=>({...b,divisionId:'open',round:b.id==='F'?'Final':b.id.startsWith('S')?'Semifinal':'Quarterfinal'}));
+// These fictional entrants use the event's printed dojo abbreviations.
+for(const {pairs} of scheduledPools){
+ const codes=['UBC','SFU','VAN','YOU'];
+ pairs.flat().forEach((name,i)=>poolDojos.set(name,codes[i]));
+}
+const practiceBouts=scheduledPools.flatMap(({court,divisionId,pairs})=>pairs.map((names,i)=>({
+ id:court+'P'+(i+1),divisionId,court,names,round:'Pool bout',state:i?'Pending':'In progress',points:[],moves:[]
+})));
+const bouts=[...drawBouts,...practiceBouts];
 const queueOrder=new Map(bouts.map((b,i)=>[b.id,i]));
 const queueEdits=[];
 function ready(court){
@@ -60,14 +83,14 @@ let current=bouts[0];
 let kana=false;
 let operator='';
 let paperIndex=0;
-const division=DraftScoring.divisions.find(item=>item.id==='open');
-byId('preference-division').textContent=division.label;
+function divisionOf(b){return DraftScoring.divisions.find(item=>item.id===b.divisionId);}
 byId('notation').onchange=()=>{kana=byId('notation').value==='kana';renderDetail();refreshClock();};
 const clocks=new Map();
 function boutClock(b){
- if(!clocks.has(b.id))clocks.set(b.id,division.createClock());
+ if(!clocks.has(b.id))clocks.set(b.id,divisionOf(b).createClock());
  return clocks.get(b.id);
 }
+bouts.filter(b=>b.state==='In progress').forEach(boutClock);
 function node(tag,text,className){
  const el=document.createElement(tag);
  if(text!==undefined) el.textContent=text;
@@ -98,8 +121,8 @@ function list(items){
 function updateCount(){
  byId('count').textContent=selected.size+' bout'+(selected.size===1?'':'s')+' selected';
  const courts=new Set(bouts.filter(b=>selected.has(b.id)).map(b=>b.court));
- byId('move').disabled=selected.size===0 || courts.size===3;
- if(courts.size===3)byId('count').textContent+=' · choose a destination court outside the selection';
+ byId('move').disabled=selected.size===0 || courts.size===courtIds.length;
+ if(courts.size===courtIds.length)byId('count').textContent+=' · choose a destination court outside the selection';
 }
 function eventsOf(points){
  return points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
@@ -138,13 +161,14 @@ function callAction(b){
  if(b?.state!=='Pending')return null;
  const waiting=ready(b.court);
  const live=bouts.find(other=>other.court===b.court && other.state==='In progress');
- if(live && live.id[0]!==b.id[0])return null;
+ const sameRound=other=>other.divisionId===b.divisionId && other.round===b.round;
+ if(live && !sameRound(live))return null;
  const before=[...(live?[live.id]:[]),...waiting.map(entry=>entry.id)];
- const group=before.filter(id=>id[0]===b.id[0]);
+ const group=[...(live?[live]:[]),...waiting].filter(sameRound).map(entry=>entry.id);
  const rotated=DraftLadder.callFrom(group,b.id);
  // The selected bout starts now. Keep other rounds in their existing queue slots.
  const rest=rotated.slice(1);
- const after=before.filter(id=>id!==b.id).map(id=>id[0]===b.id[0]?rest.shift():id);
+ const after=before.filter(id=>id!==b.id).map(id=>group.includes(id)?rest.shift():id);
  const preview=after.length?'Then on Court '+b.court+': '+after.join(' → ')+'.':'No further bouts are ready on this court.';
  const label=b.paused?'Resume now':'Start now';
  return {label,run:()=>{
@@ -160,7 +184,7 @@ function callAction(b){
    if(live){
     boutClock(live).stop();live.state='Pending';live.paused=true;
    }
-   b.state='In progress';b.paused=false;b.startedBy=operator;selected.delete(b.id);
+   boutClock(b);b.state='In progress';b.paused=false;b.startedBy=operator;selected.delete(b.id);
    after.forEach((id,i)=>queueOrder.set(id,i));
    queueEdits.push({court:b.court,note:before.join(', ')+' → '+[b.id,...after].join(', ')+' · '+operator});
    current=b;dialog.close();changed(b.id+' is now on Court '+b.court+'. '+preview);
@@ -169,7 +193,8 @@ function callAction(b){
  }};
 }
 function renderDraw(){
- const entries=bouts.map(b=>{
+ byId('draw-heading').textContent=divisionOf(drawBouts[0]).label+' · Elimination draw';
+ const entries=drawBouts.map(b=>{
   const state=b.state==='Completed'?'done':b.state==='In progress'?'live':'pending';
   const data={court:b.court,state,parked:!!b.paused,queuePosition:b.state==='Pending'?ready(b.court).indexOf(b)+1:undefined,winner:winnerOf(b),score:state==='pending' && !b.paused?'':totalsOf(b).join('–')};
   if(state!=='pending' || b.paused)data.names=b.names;
@@ -179,8 +204,10 @@ function renderDraw(){
 }
 function renderBoard(){
  const queues=byId('queues');
+ const openQueues=new Set(Array.from(queues.querySelectorAll('.court-queue[open]'),item=>item.dataset.court));
+ const firstRender=!queues.childElementCount;
  queues.replaceChildren();
- for(const court of ['A','B','C']){
+ for(const court of courtIds){
   const waiting=ready(court);
   const assigned=bouts.filter(b=>b.court===court);
   const group=[...assigned.filter(b=>b.state==='In progress'),...assigned.filter(b=>b.state==='Completed'),...waiting,...assigned.filter(b=>b.state==='Awaiting pairing')];
@@ -189,33 +216,44 @@ function renderBoard(){
   const name=node('div',undefined,'line');
   const letter=node('span',court,'letter');
   letter.setAttribute('aria-hidden','true');
-  name.append(letter,node('h2','Court '+court));
+  const heading=node('div');
+  heading.append(node('h2','Court '+court));
+  const active=group.find(b=>b.state==='In progress');
+  const scheduled=active || waiting[0] || group.find(b=>b.state==='Awaiting pairing');
+  if(scheduled)heading.append(node('p',divisionOf(scheduled).label,'court-division'));
+  name.append(letter,heading);
   const pending=group.filter(b=>b.state==='Pending').length;
-  const behind=court==='A' && pending>=2;
-  const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.state==='Awaiting pairing')?'Later rounds':'Free';
-  bar.append(name,node('span',status,'status'+(behind?' behind':'')));
+  const status=active?(pending?'Scoring · '+pending+' ready':'Scoring'):pending?pending+' ready':group.some(b=>b.state==='Awaiting pairing')?'Later rounds':'Free';
+  bar.append(name,node('span',status,'status'));
   card.append(bar);
+  function openBout(b){
+   current=b;render();byId('detail-title').focus();
+  }
+  function courtCall(b,label,className){
+   const call=action('',()=>openBout(b),className);
+   call.append(node('span',label+' · '+b.id+' · '+divisionOf(b).label),callPair(b));
+   return call;
+  }
+  if(active)card.append(courtCall(active,'On court','on-court'));
+  const next=waiting[0];
+  if(next)card.append(courtCall(next,'On deck','on-deck'));
+  else{
+   const upcoming=group.find(b=>b.state==='Awaiting pairing');
+   if(upcoming)card.append(courtCall(upcoming,'Awaiting pairing','on-deck'));
+   else card.append(node('p','No bout queued','empty'));
+  }
+  const queue=node('details',undefined,'court-queue');
+  queue.dataset.court=court;
+  queue.open=openQueues.has(court) || (firstRender && singleCourtExercise);
+  queue.append(node('summary','Bout list ('+group.length+')'));
   const previous=group.filter(b=>b.state==='Completed').sort((a,b)=>b.finished-a.finished)[0];
   if(previous){
    const summary=node('div',undefined,'on-deck');
    const winner=winnerOf(previous);
    const result=winner?displayName(winner)+' won':previous.decision==='Draw'?'Draw':'Winner unconfirmed';
-   summary.append(node('span','Previous · Court '+court+' · '+previous.id),node('strong',previous.names.map(displayName).join(' vs ')),node('span',result+' · '+totalsOf(previous).join('–')));
-   card.append(summary);
+   summary.append(node('span','Previous · Court '+court+' · '+previous.id+' · '+divisionOf(previous).label),node('strong',previous.names.map(displayName).join(' vs ')),node('span',result+' · '+totalsOf(previous).join('–')));
+   queue.append(summary);
   }
-  const next=group.find(b=>b.state==='Pending');
-  if(next){
-   const call=node('div',undefined,'on-deck');
-   call.append(node('span','On deck · Court '+court+' · '+next.id),callPair(next));
-   card.append(call);
-  }
-  else{
-   const waiting=group.find(b=>b.state==='Awaiting pairing');
-   const call=node('div',undefined,'on-deck');
-   call.append(node('span',(waiting?'Awaiting pairing':'On deck')+' · Court '+court),waiting?callPair(waiting):node('strong','No bout queued'));
-   card.append(call);
-  }
-  if(!group.length)card.append(node('p','No bouts assigned.','empty'));
   group.forEach(b=>{
    const row=node('div',undefined,'row'+(current===b?' active':''));
    if(b.state==='Pending' && !b.paused){
@@ -228,13 +266,14 @@ function renderBoard(){
    const open=action('',()=>{
     current=b;render();byId('detail-title').focus();
    },'open');
-   open.setAttribute('aria-label','Open '+b.id+', '+b.names.map(displayName).join(' versus ')+', '+b.state);
+   open.setAttribute('aria-label','Open '+b.id+', '+b.names.map(displayName).join(' versus ')+', '+b.state+', '+divisionOf(b).label);
    if(current===b)open.setAttribute('aria-current','true');
-   const pair=node('span');pair.append(callPair(b));pair.append(node('small',(b.paused?'Paused':b.state)+(b.feedConflict?' · Check corrected feeder result':'')));
-   open.append(node('b',b.id),pair);row.append(open);card.append(row);
+   const pair=node('span');pair.append(callPair(b));pair.append(node('small',(b.paused?'Paused':b.state)+' · '+divisionOf(b).label+(b.feedConflict?' · Check corrected feeder result':'')));
+   open.append(node('b',b.id),pair);row.append(open);queue.append(row);
   });
   const history=queueEdits.filter(edit=>edit.court===court);
-  if(history.length){const details=node('details');details.append(node('summary','Call order history'),list(history.map(edit=>edit.note)));card.append(details);}
+  if(history.length){const details=node('details');details.append(node('summary','Call order history'),list(history.map(edit=>edit.note)));queue.append(details);}
+  if(group.length)card.append(queue);
   queues.append(card);
  }
  updateCount();
@@ -342,10 +381,11 @@ function changed(message){
 function renderDetail(){
  const b=current;
  const panel=byId('details');
- const title=node('h2',b.id+' · '+(b.id==='F'?'Final':b.id.startsWith('S')?'Semifinal':'Quarterfinal'));
+ const title=node('h2',b.id+' · '+b.round);
  title.id='detail-title';title.tabIndex=-1;
- panel.replaceChildren(node('p','Court '+b.court+' · '+b.state,'meta'),title);
- DraftTimerSettings.attach(byId('timer-setup'),{clock:b.state==='In progress' ? boutClock(b) : null,onChange:()=>{renderDetail();refreshClock();}},'settings');
+ byId('preference-division').textContent=divisionOf(b).label;
+ panel.replaceChildren(node('p','Court '+b.court+' · '+divisionOf(b).label+' · '+b.state,'meta'),title);
+ DraftTimerSettings.attach(byId('timer-setup'),{defaultDivision:divisionOf(b),clock:b.state==='In progress' ? boutClock(b) : null,onChange:()=>{renderDetail();refreshClock();}},'settings');
  panel.append(scoreCard(b));
  if(b.feedConflict)panel.append(node('p','A feeder result changed after this bout started. Check the recorded competitors with the head table.'));
  if(b.state==='Awaiting pairing'){
@@ -490,12 +530,15 @@ function renderDetail(){
 }
 function render(){updateFeeds();renderBoard();renderDetail();refreshClock();renderDraw();}
 setInterval(refreshClock,250);
+function selectedInCallOrder(){
+ return courtIds.flatMap(court=>ready(court).filter(b=>selected.has(b.id)));
+}
 byId('move').onclick=()=>{
- const chosen=bouts.filter(b=>selected.has(b.id));
+ const chosen=selectedInCallOrder();
  const from=new Set(chosen.map(b=>b.court));
  const destination=byId('destination');
  destination.replaceChildren();
- for(const court of ['B','A','C'])if(!from.has(court))destination.add(new Option('Court '+court,court));
+ for(const court of courtIds)if(!from.has(court))destination.add(new Option('Court '+court,court));
  byId('summary').textContent=chosen.map(b=>b.id+' from Court '+b.court).join(' · ');
  byId('mover').value='';
  byId('handoff').showModal();
@@ -504,9 +547,11 @@ byId('cancel').onclick=()=>byId('handoff').close();
 byId('move-form').onsubmit=e=>{
  e.preventDefault();
  const dest=byId('destination').value;
- const ids=[...selected];
+ const chosen=selectedInCallOrder();
+ const ids=chosen.map(b=>b.id);
  const by=byId('mover').value.trim();
- for(const b of bouts.filter(b=>selected.has(b.id))){
+ for(const b of chosen){
+  queueOrder.set(b.id,Math.max(0,...ready(dest).map(entry=>queueOrder.get(entry.id)))+1);
   b.moves.push('Court '+b.court+' to Court '+dest+' · '+by);b.court=dest;
  }
  byId('handoff').close();selected.clear();current=bouts.find(b=>b.id===ids[0]);changed(ids.join(' and ')+' moved to Court '+dest+'.');
