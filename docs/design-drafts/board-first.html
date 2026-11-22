@@ -129,12 +129,13 @@ function renderDetail(){
  if(b.id==='S2'){
   panel.append(node('p','Both quarterfinal winners report to Court C.','meta'));return;
  }
- if(b.state==='Completed'){
+ if(b.id==='Q2'){
   const history=section('Score history');
   history.append(list(['Live card · Aki Mori scored kote on Court A.',...b.revisions.map(r=>'Paper correction · '+r.by+' changed '+r.from+' to '+r.to+'.')]));
   panel.append(history);
   const edit=section('Check against paper');
   const form=node('form');
+  form.append(node('p','Official Q2 sheet · Aki Mori scored men (head) and won 1–0.'));
   const target=selectField(form,'Strike on the paper sheet',targets);
   target.value=b.points[0].target;
   const initials=initialsField(form);
@@ -147,28 +148,53 @@ function renderDetail(){
   };
   target.onchange=()=>target.setCustomValidity('');
   edit.append(form);panel.append(edit);
+ }else if(b.state==='Pending'){
+  const live=bouts.find(other=>other.court===b.court && other.state==='In progress');
+  if(live)panel.append(node('p','Court '+b.court+' is scoring '+live.id+'. Finish that bout before starting '+b.id+'.'));
+  else panel.append(action('Start '+b.id,()=>{
+   b.state='In progress';selected.delete(b.id);changed(b.id+' started on Court '+b.court+'.');
+  },'primary'));
  }else{
   const scoring=section('Court '+b.court+' scorecard');
-  const form=node('form');
-  const side=selectField(form,'Competitor',b.names.map((n,i)=>[String(i),n]));
-  const target=selectField(form,'Strike',targets);
-  const initials=initialsField(form);
-  const buttons=node('div',undefined,'actions');
-  const point=node('button','Record point','primary');point.value='point';
-  const off=node('button','Wave off last point');off.value='off';off.disabled=!b.points.some(p=>!p.off);
-  buttons.append(point,off);form.append(buttons);
-  form.onsubmit=e=>{
-   e.preventDefault();
-   const by=initials.value.trim();
-   if(e.submitter?.value==='off'){
-    const last=b.points.findLast(p=>!p.off);
-    if(!last)return;
-    last.off=true;last.offBy=by;
-   }else b.points.push({side:Number(side.value),target:target.value,off:false,by});
-   b.state='In progress';selected.delete(b.id);changed('Scorecard updated for '+b.id+'.');
-  };
-  scoring.append(form);
-  if(b.points.length)scoring.append(list(b.points.map(p=>b.names[p.side]+' · '+p.target+' · '+p.by+(p.off?' · waved off by '+p.offBy:''))));
+  const live=b.state==='In progress';
+  if(live){
+   const form=node('form');
+   const side=selectField(form,'Competitor',b.names.map((n,i)=>[String(i),n]));
+   const target=selectField(form,'Strike',targets);
+   const initials=initialsField(form);
+   form.append(node('button','Record point','primary'));
+   form.onsubmit=e=>{
+    e.preventDefault();b.points.push({side:Number(side.value),target:target.value,off:false,by:initials.value.trim()});
+    changed('Point recorded for '+b.names[Number(side.value)]+'.');
+   };
+   scoring.append(form);
+  }
+  const describe=(p,i)=>'Mark '+(i+1)+' · '+b.names[p.side]+' · '+p.target;
+  if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.off?' · waved off by '+p.offBy:''))));
+  else scoring.append(node('p','No marks recorded.'));
+  if(live){
+   const counted=b.points.map((p,i)=>[String(i),describe(p,i)]).filter(([i])=>!b.points[i].off);
+   if(counted.length){
+    const wave=node('form');
+    const mark=selectField(wave,'Mark to wave off',[['','Choose the referee’s waved-off mark'],...counted]);mark.required=true;
+    const initials=initialsField(wave);
+    wave.append(node('button','Wave off selected mark'));
+    wave.onsubmit=e=>{
+     e.preventDefault();const point=b.points[Number(mark.value)];point.off=true;point.offBy=initials.value.trim();
+     changed(describe(point,Number(mark.value))+' waved off.');
+    };
+    scoring.append(wave);
+   }
+   const finish=node('form');
+   const decision=selectField(finish,'Referee’s decision',[['','Choose the outcome'],...b.names.map(n=>[n,n+' won']),['Draw','Draw']]);decision.required=true;
+   const initials=initialsField(finish);
+   finish.append(node('button','Confirm result'));
+   finish.onsubmit=e=>{
+    e.preventDefault();b.state='Completed';b.decision=decision.value;b.confirmedBy=initials.value.trim();
+    changed('Result confirmed for '+b.id+'.');
+   };
+   scoring.append(finish);
+  }else scoring.append(node('p','Confirmed result · '+b.decision+' · '+b.confirmedBy));
   panel.append(scoring);
  }
  if(b.moves.length){
