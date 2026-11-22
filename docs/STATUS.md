@@ -45,6 +45,7 @@ Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournamen
 
 ## Still open
 
+- A benchmark-only prototype of saved bout state measured 0.321 ms median for a live point and 1.275 ms for a paper correction on the M3 Pro. The paired production medians were 161.4 ms and 323.9 ms. See the [experiment and reproduction command](plans/2026-11-21-phase-1d-tournament-replay.md#follow-up-experiment-with-saved-bout-state).
 - Check scoring responsiveness on a club laptop in Phase 2. The current durable writer re-verifies signed history and folds it inside the write transaction. A follow-up profile of 20 fresh writes per workload on the same M3 Pro attributed about 106 ms per live point and 249 ms per paper correction to preparing and admitting the event, each of which replays the tournament. Rebuilding and verifying the log took another 48 ms and 56 ms respectively. Mean SQLite commit time was under 0.5 ms in both runs. The main replay costs were scanning all bouts for injury holds and, once the bracket existed, repeatedly recomputing pool standings. Reuse verified state on ordinary appends and retain the full replay gate as the correctness check. Partitioned retries referring to a discarded duplicate score event can require human review.
 - Phase 5 arbitration must let the main table adopt a flagged non-owner report when a match has no accepted result. Phase 1b supports main-table corrections to an existing confirmed result.
 - Japan: required results paperwork (unconfirmed; export templates are the plan).
