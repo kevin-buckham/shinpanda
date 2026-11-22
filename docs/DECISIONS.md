@@ -134,3 +134,7 @@ The first check runs automatically on a volunteer's laptop. Measuring small dura
 **D37. Put first-loss consolation into the division’s reporting order** (Nov 21)
 
 For divisions using this format, schedule consolation after opening-round bouts and before the second main round. The draw determines each feeder slot. Confirming or correcting an opening result fills that slot in place, so two courts reporting at different times produce the same pairings. Where eligibility depends on a later first bout after a bye, run the necessary feeder before calling that consolation pairing.
+
+**D38. Keep bout timing at the court desk** (Nov 22)
+
+A court may use a separate physical timer. Displaying the remaining time to spectators can also prompt sideline coaching as the clock runs down. The public TV shows the time of day. The timekeeper sees the bout countdown and its pause and expiry signals at the desk.
