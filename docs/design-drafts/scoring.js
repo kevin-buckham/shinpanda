@@ -30,6 +30,18 @@ globalThis.DraftScoring = (() => {
     });
   }
 
+  function atPointLimit(events, pointsToWin = 2) {
+    const totals = { red: 0, white: 0 };
+    const annotations = marks(events);
+    return events.some(({ side, type, voided }, i) => {
+      if (voided) return false;
+      const scoringSide = type === 'hansoku' ? annotations[i].awardSide : side;
+      if (!scoringSide) return false;
+      totals[scoringSide]++;
+      return totals[scoringSide] >= pointsToWin;
+    });
+  }
+
   function clock(seconds = 180, now = () => performance.now()) {
     let left = seconds * 1000;
     let startedAt = null;
@@ -38,6 +50,7 @@ globalThis.DraftScoring = (() => {
       return startedAt === null ? left : Math.max(0, left - (now() - startedAt));
     }
     return {
+      initialSeconds: seconds,
       remaining: () => Math.ceil(remainingMs() / 1000),
       running: () => startedAt !== null && remainingMs() > 0,
       used: () => used,
@@ -50,6 +63,13 @@ globalThis.DraftScoring = (() => {
       stop() {
         left = remainingMs();
         startedAt = null;
+      },
+      reset() {
+        if (!used || this.running()) return false;
+        left = seconds * 1000;
+        used = false;
+        startedAt = null;
+        return true;
       },
     };
   }
@@ -68,5 +88,5 @@ globalThis.DraftScoring = (() => {
     return kana ? '“時間です！” (Jikan desu!)' : '“TIME!”';
   }
 
-  return { symbol, marks, clock, clockStatus, formatTime, expiryCall };
+  return { symbol, marks, atPointLimit, clock, clockStatus, formatTime, expiryCall };
 })();

@@ -49,3 +49,37 @@ test('timekeeper’s call follows the selected score notation', () => {
   assert.equal(globalThis.DraftScoring.expiryCall(false), '“TIME!”');
   assert.equal(globalThis.DraftScoring.expiryCall(true), '“時間です！” (Jikan desu!)');
 });
+
+test('reset requires a stopped or expired used clock and restores its configured duration', () => {
+  let now = 0;
+  const timer = clock(75, () => now);
+  assert.equal(timer.initialSeconds, 75);
+  assert.equal(timer.reset(), false);
+  timer.start();
+  now += 5400;
+  assert.equal(timer.reset(), false);
+  assert.equal(timer.remaining(), 70);
+  timer.stop();
+  assert.equal(timer.reset(), true);
+  assert.equal(clockStatus(timer), 'Ready');
+  assert.equal(timer.remaining(), 75);
+  timer.start();
+  now += 75000;
+  assert.equal(timer.reset(), true);
+  assert.equal(timer.remaining(), 75);
+  assert.equal(timer.running(), false);
+});
+
+test('the usual score buttons stop at the configured target, including awards from penalties', () => {
+  const events = [
+    {side:'red', type:'men'}, {side:'white', type:'kote'},
+    {side:'white', type:'hansoku'}, {side:'white', type:'hansoku'}
+  ];
+  const { atPointLimit } = globalThis.DraftScoring;
+  assert.equal(atPointLimit(events.slice(0, 2), 1), true);
+  assert.equal(atPointLimit(events.slice(0, 3)), false);
+  assert.equal(atPointLimit(events), true);
+  assert.equal(atPointLimit(events, 3), false);
+  events[2].voided = true;
+  assert.equal(atPointLimit(events), false);
+});
