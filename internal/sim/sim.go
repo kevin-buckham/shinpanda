@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"maps"
+	"math/bits"
 	"math/rand/v2"
 	"slices"
 
@@ -29,7 +30,7 @@ func Generate(seed uint64) (Recording, error) {
 	return (Scenario{Entrants: 300, Courts: 4, PoolsPerCourt: 8}).Generate(seed)
 }
 
-// Scenario sizes a practice tournament with up to 300 entrants and eight courts.
+// Scenario distributes entrants over courts, with the same number of pools on each.
 type Scenario struct {
 	Entrants, Courts, PoolsPerCourt int
 }
@@ -46,36 +47,62 @@ type recorder struct {
 	err      error
 }
 
-func (r *recorder) id(n int) core.EntityID {
-	h := sha256.Sum256(fmt.Appendf(nil, "%s/entity/%d", r.namespace, n))
+// The original recording used numeric ordinals. Reserve each original range
+// so regenerating those scenarios retains their event IDs and signatures.
+type idDomain struct {
+	name         string
+	first, count int
+}
+
+var (
+	competitorIDs      = idDomain{"competitor", 1, 300}
+	courtDeviceIDs     = idDomain{"court-device", 480, 8}
+	courtIDs           = idDomain{"court", 500, 8}
+	poolDivisionIDs    = idDomain{"pool-division", 510, 8}
+	poolStageIDs       = idDomain{"pool-stage", 520, 8}
+	eliminationBoutIDs = idDomain{"elimination-bout", 800, 127}
+)
+
+func (r *recorder) indexedID(domain idDomain, index int) core.EntityID {
+	if index < domain.count {
+		return r.id(domain.first + index)
+	}
+	return r.hashedID(fmt.Sprintf("%s/%d", domain.name, index))
+}
+
+func (r *recorder) id(n int) core.EntityID { return r.hashedID(fmt.Sprint(n)) }
+
+func (r *recorder) hashedID(name string) core.EntityID {
+	h := sha256.Sum256(fmt.Appendf(nil, "%s/entity/%s", r.namespace, name))
 	h[6] = h[6]&15 | 128
 	h[8] = h[8]&63 | 128
 	return core.EntityID(fmt.Sprintf("%x-%x-%x-%x-%x", h[:4], h[4:6], h[6:8], h[8:10], h[10:16]))
 }
 
 // Generate records round robins followed by a single elimination for the pool winners.
-// It requires at least four entrants, at least two fighters per pool and a power
-// of two qualifying pools (at least two).
+// Each of at least two pools needs two fighters. Unpaired qualifiers advance by bye.
 func (scenario Scenario) Generate(seed uint64) (Recording, error) {
 	entrants, courtCount, poolsPerCourt := scenario.Entrants, scenario.Courts, scenario.PoolsPerCourt
-	if entrants < 4 || entrants > 300 || courtCount < 1 || courtCount > 8 || poolsPerCourt < 1 || poolsPerCourt > (entrants/courtCount)/2 {
-		return Recording{}, fmt.Errorf("practice needs 4–300 entrants, 1–8 courts and at least two fighters per pool")
+	if entrants < 4 || courtCount < 1 || poolsPerCourt < 1 || poolsPerCourt > (entrants/courtCount)/2 {
+		return Recording{}, fmt.Errorf("practice needs at least four entrants, one court and two fighters per pool")
 	}
 	pools := courtCount * poolsPerCourt
-	if pools < 2 || pools&(pools-1) != 0 {
-		return Recording{}, fmt.Errorf("the number of qualifying pools must be a power of two of at least two")
+	if pools < 2 {
+		return Recording{}, fmt.Errorf("practice needs at least two qualifying pools for the final")
 	}
 
 	r := recorder{
 		namespace: fmt.Sprintf("shinpanda/practice/v1/%d/%d/%d/%d", seed, entrants, courtCount, poolsPerCourt),
 		Recording: Recording{Keys: core.KeyRing{}, SigningKeys: map[core.DeviceID]ed25519.PrivateKey{}},
-		authors:   map[core.DeviceID]*core.Author{}, rng: rand.New(rand.NewPCG(seed, 0)), strength: map[core.EntityID]int{},
+		authors:   map[core.DeviceID]*core.Author{},
+		rng:       rand.New(rand.NewPCG(seed, 0)), // #nosec G404 -- reproducible practice draws and results.
+		strength:  map[core.EntityID]int{},
 	}
 	r.Elimination, r.Encounter = r.id(600), r.id(700)
 	r.Main = core.DeviceID(r.id(401))
 	r.enroll(r.Main)
 	for i := range courtCount {
-		c := core.Court{ID: r.id(500 + i), Name: fmt.Sprintf("Court %d", i+1), DeviceID: core.DeviceID(r.id(480 + i))}
+		c := core.Court{ID: r.indexedID(courtIDs, i), Name: fmt.Sprintf("Court %d", i+1), DeviceID: core.DeviceID(r.indexedID(courtDeviceIDs, i))}
 		r.courts = append(r.courts, c)
 		r.enroll(c.DeviceID)
 	}
@@ -86,7 +113,7 @@ func (scenario Scenario) Generate(seed uint64) (Recording, error) {
 	}
 	strengths := r.rng.Perm(entrants)
 	for i, skill := range strengths {
-		who := r.id(i + 1)
+		who := r.indexedID(competitorIDs, i)
 		r.roster = append(r.roster, who)
 		r.strength[who] = skill
 		r.define(core.CompetitorRegistered, core.Competitor{ID: who, Name: core.Name{Full: fmt.Sprintf("Practice Fighter %03d", i+1), Nafuda: fmt.Sprintf("P%03d", i+1)}})
@@ -176,11 +203,16 @@ func (r *recorder) team() {
 			r.define(core.TeamRepresentativesSelected, core.TeamRepresentativeSelection{EncounterID: r.Encounter, BoutParticipants: core.BoutParticipants{RedID: r.roster[0], WhiteID: r.roster[2]}})
 		}
 		s := r.state()
+		if r.err != nil {
+			return
+		}
 		result, err := s.TeamEncounter(r.Encounter)
-		if err != nil || len(result.Bouts) != i+1 {
-			if r.err == nil {
-				r.err = fmt.Errorf("team progression at bout %d: %v", i+1, err)
-			}
+		if err != nil {
+			r.err = fmt.Errorf("team progression at bout %d: %w", i+1, err)
+			return
+		}
+		if len(result.Bouts) != i+1 {
+			r.err = fmt.Errorf("team progression at bout %d produced %d bouts", i+1, len(result.Bouts))
 			return
 		}
 		r.score(&s, c.DeviceID, result.Bouts[i].ID, i != 1)
@@ -192,7 +224,7 @@ func (r *recorder) pools(count int) {
 		return
 	}
 	for i, c := range r.courts {
-		div, stage := r.id(510+i), r.id(520+i)
+		div, stage := r.indexedID(poolDivisionIDs, i), r.indexedID(poolStageIDs, i)
 		r.PoolStages = append(r.PoolStages, stage)
 		line := r.roster[i*len(r.roster)/len(r.courts) : (i+1)*len(r.roster)/len(r.courts)]
 		r.define(core.DivisionDefined, core.Division{ID: div, Name: c.Name + " qualifiers", CourtID: c.ID})
@@ -230,15 +262,23 @@ func (r *recorder) ladder() {
 	}
 	s := r.state()
 	var slots []core.ScheduleSlot
-	for _, pool := range slices.Sorted(maps.Keys(s.Pools)) {
+	pools := slices.Sorted(maps.Keys(s.Pools))
+	// Place each bye opposite a qualifier. The remaining qualifiers pair up
+	// normally, so even the smallest irregular bracket has a played final.
+	size := 1 << bits.Len(uint(len(pools)-1)) // #nosec G115 -- at least two qualifying pools.
+	byes := size - len(pools)
+	for i, pool := range pools {
 		slots = append(slots, core.ScheduleSlot{PoolID: pool, Rank: 1})
+		if i < byes {
+			slots = append(slots, core.ScheduleSlot{Bye: true})
+		}
 	}
-	r.define(core.StageDefined, core.Stage{ID: r.Elimination, DivisionID: r.id(510), Kind: core.Elimination, Name: "Pool winners"})
-	n := 800
+	r.define(core.StageDefined, core.Stage{ID: r.Elimination, DivisionID: r.indexedID(poolDivisionIDs, 0), Kind: core.Elimination, Name: "Pool winners"})
+	n := 0
 	for round := 1; len(slots) > 1; round++ {
 		var next []core.ScheduleSlot
 		for i := 0; i < len(slots); i += 2 {
-			m := r.id(n)
+			m := r.indexedID(eliminationBoutIDs, n)
 			n++
 			c := r.courts[(i/2)%len(r.courts)]
 			r.define(core.ScheduledMatchDefined, core.ScheduledMatchDefinition{ID: m, StageID: r.Elimination, CourtID: c.ID, Round: round, Red: slots[i], White: slots[i+1]})
@@ -247,6 +287,9 @@ func (r *recorder) ladder() {
 		s = r.state()
 		for _, slot := range next {
 			m := s.Schedule[slot.WinnerOf]
+			if m.RedBye || m.WhiteBye {
+				continue
+			}
 			r.score(&s, s.Courts[m.CourtID].DeviceID, m.ID, r.rng.IntN(2) == 0)
 		}
 		r.Final = next[0].WinnerOf
