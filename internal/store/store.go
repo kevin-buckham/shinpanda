@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
 	_ "modernc.org/sqlite" // Registers the SQLite driver.
@@ -18,7 +19,10 @@ const eventColumns = "device, seq, hlc_wall, hlc_logical, wall_time, operator, t
 
 // Store persists the events for one log in a SQLite database.
 type Store struct {
-	db *sql.DB
+	db        *sql.DB
+	reducerMu sync.Mutex
+	reducer   *core.WriteReducer
+	revision  int64
 }
 
 // Open opens or creates an event database.

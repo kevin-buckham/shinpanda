@@ -73,7 +73,7 @@ func TestOpenUsesWAL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if journal != "wal" || schema != 3 || sync != 2 {
+	if journal != "wal" || schema != 4 || sync != 2 {
 		t.Fatalf("got journal=%s version=%d synchronous=%d", journal, schema, sync)
 	}
 }

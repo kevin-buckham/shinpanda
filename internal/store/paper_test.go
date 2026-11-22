@@ -1,7 +1,9 @@
 package store
 
 import (
+	"database/sql"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
@@ -42,6 +44,26 @@ func TestPaperCorrectionSurvivesDurableRetryAndReopen(t *testing.T) {
 	write("stage", core.StageDefined, core.Stage{ID: stage, Name: "Practice", Kind: core.FreeMatches, DivisionID: division})
 	write("bout", core.MatchDefined, core.MatchDefinition{ID: bout, StageID: stage, RedID: red, WhiteID: white, Round: 1})
 	point := write("point", core.PointAwarded, core.ScoreAction{MatchID: bout, Target: "kote", CompetitorID: red})
+	peer := openStoreAt(t, path)
+	projected, found, err := peer.CurrentBout(bout)
+	if err != nil || !found || projected.ScorecardEvent != point.ID {
+		t.Fatalf("committed live bout = %+v, %v, %v", projected, found, err)
+	}
+	// Fail after admission and event insertion to exercise both SQL rollback
+	// and the private writer's in-memory reducer on the following retry.
+	if _, err := s.db.Exec("CREATE TRIGGER fail_score BEFORE UPDATE ON current_bouts BEGIN SELECT RAISE(ABORT,'disk full'); END"); err != nil {
+		t.Fatal(err)
+	}
+	end := EventDraft{Type: core.MatchEnded, Payload: core.ResultPayload{MatchID: bout, Outcome: core.RecordedOutcome{Kind: core.OutcomePoints}}, Operator: "JB"}
+	if _, err := s.Write("desk", key, "result", end, 10); err == nil {
+		t.Fatal("acknowledged failed scorecard write")
+	}
+	if _, err := s.db.Exec("DROP TRIGGER fail_score"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := peer.CurrentBout(bout); err != nil || !reflect.DeepEqual(got, projected) {
+		t.Fatalf("failed transaction changed bout: %+v, %v", got, err)
+	}
 	result := write("result", core.MatchEnded, core.ResultPayload{MatchID: bout, Outcome: core.RecordedOutcome{Kind: core.OutcomePoints}})
 	paper := []core.ScoreMark{
 		{Origin: point.ID, Kind: core.PointAwarded, Target: "men", CompetitorID: red, Torikeshi: true},
@@ -69,6 +91,75 @@ func TestPaperCorrectionSurvivesDurableRetryAndReopen(t *testing.T) {
 	if state.Tournament.OfficialRecord != core.PaperRecord || m.Result == nil || m.Result.Winner != white || m.ResultSource != "paper" || len(m.Corrections) != 1 {
 		t.Fatalf("reloaded bout %+v, diagnostics %+v", m, state.Diagnostics)
 	}
+	saved, found, err := s.CurrentBout(bout)
+	if err != nil || !found || !reflect.DeepEqual(saved, m) {
+		t.Fatalf("reopened materialized bout = %+v, want %+v, error %v", saved, m, err)
+	}
+	events, err := s.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("late import and enrollment", func(t *testing.T) {
+		replicaPath := filepath.Join(t.TempDir(), "replica.db")
+		read := openStoreAt(t, replicaPath)
+		importer := openStoreAt(t, replicaPath)
+		// Deliver the paper edit first and omit its earlier result.
+		if _, err := importer.Append(revised); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := importer.AppendBatch(events[:len(events)-2]); err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := read.CurrentBout(bout); err != nil || found {
+			t.Fatalf("untrusted bout found=%v, err=%v", found, err)
+		}
+		if err := importer.Bootstrap("desk", pub); err != nil {
+			t.Fatal(err)
+		}
+		if got, found, err := read.CurrentBout(bout); err != nil || !found || !reflect.DeepEqual(got, projected) {
+			t.Fatalf("enrolled live score = %+v, %v, %v", got, found, err)
+		}
+		if _, err := importer.Append(result); err != nil {
+			t.Fatal(err)
+		}
+		if got, found, err := read.CurrentBout(bout); err != nil || !found || !reflect.DeepEqual(got, m) {
+			t.Fatalf("late result did not restore corrected bout: %+v, %v, %v", got, found, err)
+		}
+	})
+	t.Run("version three migration", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "legacy.db")
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(schemaV1 + schemaV2 + schemaV3); err != nil {
+			t.Fatal(err)
+		}
+		legacy := &Store{db: db}
+		if err := legacy.Bootstrap("desk", pub); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := legacy.AppendBatch(events); err != nil {
+			t.Fatal(err)
+		}
+		if err := legacy.Close(); err != nil {
+			t.Fatal(err)
+		}
+		migrated := openStoreAt(t, path)
+		if got, found, err := migrated.CurrentBout(bout); err != nil || !found || !reflect.DeepEqual(got, m) {
+			t.Fatalf("migrated bout = %+v, %v, %v", got, found, err)
+		}
+	})
+	t.Run("backup", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "snapshot.db")
+		if err := s.Backup(path); err != nil {
+			t.Fatal(err)
+		}
+		snapshot := openStoreAt(t, path)
+		if got, found, err := snapshot.CurrentBout(bout); err != nil || !found || !reflect.DeepEqual(got, m) {
+			t.Fatalf("snapshot bout = %+v, %v, %v", got, found, err)
+		}
+	})
 	audit := m.Corrections[0]
 	if m.Scorecard[0].Target != "kote" || !m.OfficialScorecard[0].Torikeshi || audit.Initials != "AR" || audit.Attribution.Approvals[0].EvidenceRef != "example-receipt" {
 		t.Fatalf("incorrect paper audit %+v", audit)

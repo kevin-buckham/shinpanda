@@ -40,6 +40,8 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 		return core.Event{}, fmt.Errorf("encode intent: %w", err)
 	}
 	digest := sha256.Sum256(intent)
+	s.reducerMu.Lock()
+	defer s.reducerMu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return core.Event{}, fmt.Errorf("begin durable write: %w", err)
@@ -83,13 +85,16 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 		return getCached()
 	}
 
-	events, err := eventsFrom(tx)
+	revision, saved, err := projectionRevision(tx)
 	if err != nil {
 		return core.Event{}, err
 	}
-	log, _ := rebuildLog(events, keys)
+	reducer, err := s.verifiedReducer(tx, revision, bootstrap, keys)
+	if err != nil {
+		return core.Event{}, err
+	}
 	if imported {
-		if first, ok := core.AppliedRequest(log, bootstrap, requestID); ok {
+		if first, ok := reducer.AppliedRequest(requestID); ok {
 			if first.Request.Digest != digest || (cached && !bytes.Equal(previous, digest[:])) {
 				return core.Event{}, ErrRequestConflict
 			}
@@ -105,7 +110,7 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 		}
 		return event, err
 	}
-	payload, err := core.PrepareTournamentEvent(log, bootstrap, draft.Type, draft.Payload, draft.Operator, draft.Supersedes)
+	payload, err := reducer.Prepare(draft.Type, draft.Payload, draft.Operator, draft.Supersedes)
 	if err != nil {
 		return core.Event{}, fmt.Errorf("prepare event: %w", err)
 	}
@@ -113,14 +118,16 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 	if err := tx.QueryRow("SELECT COALESCE(MAX(seq),0) FROM events WHERE device=?", device).Scan(&seq); err != nil {
 		return core.Event{}, fmt.Errorf("read writer sequence: %w", err)
 	}
-	author := core.NewAuthor(device, key, seq, core.NewClock(log.MaxHLC()))
+	author := core.NewAuthor(device, key, seq, core.NewClock(reducer.MaxHLC()))
 	event, err := author.NewAttributed(draft.Type, payload, draft.Operator, draft.Supersedes, physical, draft.Attribution)
 	if err != nil {
 		return core.Event{}, fmt.Errorf("author event: %w", err)
 	}
 	event.Request = &core.RequestReceipt{ID: requestID, Digest: digest}
 	event = core.Sign(event, key)
-	if err := core.AdmitTournamentEvent(log, bootstrap, event); err != nil {
+	// Admission mutates the reducer. Publish it again only after commit.
+	s.reducer = nil
+	if err := reducer.Admit(event); err != nil {
 		return core.Event{}, fmt.Errorf("admit event: %w", err)
 	}
 	if _, err := appendEvent(tx, event); err != nil {
@@ -129,8 +136,13 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 	if _, err := tx.Exec("INSERT INTO requests(request_id,digest,device,seq) VALUES(?,?,?,?)", requestID, digest[:], device, event.ID.Seq); err != nil {
 		return core.Event{}, fmt.Errorf("persist receipt: %w", err)
 	}
+	if err := saveBouts(tx, reducer, saved != revision); err != nil {
+		return core.Event{}, err
+	}
 	if err := commit(tx); err != nil {
 		return core.Event{}, err
 	}
+	s.reducer = reducer
+	s.revision = revision + 1 // The INSERT trigger advanced this transaction's revision.
 	return event, nil
 }

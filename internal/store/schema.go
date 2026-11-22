@@ -39,6 +39,18 @@ CREATE INDEX event_requests ON events(request_id) WHERE request_id IS NOT NULL;
 PRAGMA user_version = 3;
 `
 
+// The signed inputs and derived rows have distinct revisions so a different
+// connection, a restored backup, or a newly enrolled key cannot bypass replay.
+const schemaV4 = `
+CREATE TABLE bout_projection (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, saved INTEGER NOT NULL);
+INSERT INTO bout_projection VALUES(1,0,-1);
+CREATE TABLE current_bouts (bout_id TEXT PRIMARY KEY, match_json BLOB NOT NULL);
+CREATE TRIGGER bout_bootstrap_changed AFTER UPDATE OF bootstrap ON log_config
+WHEN NEW.bootstrap IS NOT OLD.bootstrap
+BEGIN UPDATE bout_projection SET revision=revision+1 WHERE id=1; END;
+PRAGMA user_version = 4;
+`
+
 func initializeSchema(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -71,7 +83,20 @@ func initializeSchema(db *sql.DB) error {
 		if _, err := tx.Exec(schemaV3); err != nil {
 			return fmt.Errorf("create signed receipt columns: %w", err)
 		}
+		fallthrough
 	case 3:
+		if _, err := tx.Exec(schemaV4); err != nil {
+			return fmt.Errorf("create current bout schema: %w", err)
+		}
+		for _, table := range []string{"events", "trust"} {
+			for _, action := range []string{"INSERT", "UPDATE", "DELETE"} {
+				query := fmt.Sprintf("CREATE TRIGGER bout_%s_%s AFTER %s ON %s BEGIN UPDATE bout_projection SET revision=revision+1 WHERE id=1; END", table, action, action, table)
+				if _, err := tx.Exec(query); err != nil {
+					return fmt.Errorf("create bout invalidation trigger: %w", err)
+				}
+			}
+		}
+	case 4:
 	default:
 		return fmt.Errorf("unsupported schema version %d", version)
 	}
