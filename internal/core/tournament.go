@@ -14,16 +14,24 @@ func FoldTournament(log *Log, main DeviceID) TournamentState {
 
 func replayTournament(log *Log, main DeviceID, receipts appliedRequests) TournamentState {
 	state := TournamentState{
-		Authority: TableAuthority{Main: main},
-		Schedule:  make(map[EntityID]ScheduledMatch), Lineups: make(map[EntityID]TeamLineup),
-		Pools:       make(map[EntityID]Pool),
-		Courts:      make(map[EntityID]Court),
-		Dojos:       make(map[EntityID]Dojo),
-		Competitors: make(map[EntityID]Competitor),
-		Divisions:   make(map[EntityID]Division),
-		Stages:      make(map[EntityID]Stage),
-		Teams:       make(map[EntityID]Team),
-		Matches:     make(map[EntityID]Match),
+		Authority:       TableAuthority{Main: main},
+		Clearances:      make(map[EntityID]EventID),
+		Encounters:      make(map[EntityID]TeamEncounterDefinition),
+		Representatives: make(map[EntityID][]BoutParticipants),
+		TeamBouts:       make(map[EntityID]EntityID),
+		TeamForfeits:    make(map[EntityID]TeamBout),
+		TeamRemainders:  make(map[EntityID]TeamRemainder),
+		TeamCalls:       make(map[EntityID]bool),
+		Schedule:        make(map[EntityID]ScheduledMatch),
+		Lineups:         make(map[EntityID]TeamLineup),
+		Pools:           make(map[EntityID]Pool),
+		Courts:          make(map[EntityID]Court),
+		Dojos:           make(map[EntityID]Dojo),
+		Competitors:     make(map[EntityID]Competitor),
+		Divisions:       make(map[EntityID]Division),
+		Stages:          make(map[EntityID]Stage),
+		Teams:           make(map[EntityID]Team),
+		Matches:         make(map[EntityID]Match),
 	}
 	edits := fieldHistory{}
 	for _, event := range log.Ordered() {
@@ -55,14 +63,14 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 	switch e.Type {
 	case MainChanged, BackupMainDesignated:
 		return s.Authority.change(s.Tournament.ID, e, keys)
-	case ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined:
-		if e.ID.Device != main {
-			return fmt.Errorf("main table required for %s", e.Type)
-		}
-		return s.scheduleEvent(e)
+	case TeamForfeitsConfirmed:
+		return s.confirmTeamForfeits(e)
+	case MedicalClearanceRecorded:
+		return s.clearInjury(e, main)
 	case ClubCreated, ClubMemberDefined, ClubSessionLinked:
 		return fmt.Errorf("%s belongs to a club log", e.Type)
-	case TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged:
+	case TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
+		ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined, LateArrivalPlaced, TeamEncounterDefined, TeamRepresentativesSelected, PoolsDrawn, BracketGenerated, FeedRuleDefined:
 		if e.ID.Device != main {
 			return fmt.Errorf("main table required for %s", e.Type)
 		}
@@ -74,7 +82,7 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 		return s.roster(e, edits, main)
 	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided:
 		return s.matchEvent(e, main)
-	case PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, ParticipantCorrected, DeviceEnrolled, NoShowCalled:
+	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, ParticipantCorrected, DeviceEnrolled, NoShowCalled:
 		return fmt.Errorf("%s has no projection in this version", e.Type)
 	case Note:
 		return nil // Notes remain in the signed history.
@@ -96,6 +104,14 @@ func (s *TournamentState) structure(e Event) error {
 	// Only structural events reach this helper.
 	//exhaustive:ignore
 	switch e.Type {
+	case ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined:
+		return s.scheduleEvent(e)
+	case LateArrivalPlaced:
+		return s.placeLate(e)
+	case TeamEncounterDefined, TeamRepresentativesSelected:
+		return s.teamEncounterEvent(e)
+	case PoolsDrawn, BracketGenerated, FeedRuleDefined:
+		return s.drawEvent(e)
 	case TournamentCreated:
 		p, err := decode[Tournament](e)
 		if err != nil {
@@ -150,6 +166,9 @@ func (s *TournamentState) structure(e Event) error {
 		}
 		if strings.TrimSpace(p.Name) == "" || (p.CourtID != "" && s.Courts[p.CourtID].ID == "") {
 			return fmt.Errorf("invalid division name or court")
+		}
+		if p.TeamFormat != "" && p.TeamFormat != PointMatch && p.TeamFormat != Kachinuki {
+			return fmt.Errorf("unknown team format %q", p.TeamFormat)
 		}
 		if err := p.Rules.Validate(); err != nil {
 			return err
@@ -214,7 +233,7 @@ func (s *TournamentState) structure(e Event) error {
 		if err != nil {
 			return err
 		}
-		if _, exists := s.Schedule[p.ID]; exists {
+		if s.matchIDUsed(p.ID) {
 			return fmt.Errorf("match %s already scheduled", p.ID)
 		}
 		stage := s.Stages[p.StageID]
@@ -265,7 +284,17 @@ func (s *TournamentState) structure(e Event) error {
 			}
 			d.PoolRules = *p.PoolRules
 		}
+		if p.TeamFormat != nil {
+			if *p.TeamFormat != "" && *p.TeamFormat != PointMatch && *p.TeamFormat != Kachinuki {
+				return fmt.Errorf("unknown team format %q", *p.TeamFormat)
+			}
+			d.TeamFormat = *p.TeamFormat
+		}
+		if p.Consolation != nil {
+			d.Consolation = *p.Consolation
+		}
 		s.Divisions[d.ID] = d
+		s.refreshSchedule(e.ID)
 	case StageRulesChanged:
 		p, err := decode[StageRuleChange](e)
 		if err != nil {

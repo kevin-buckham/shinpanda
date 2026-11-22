@@ -7,8 +7,10 @@ import (
 	"slices"
 )
 
+// LateKind names a placement the organizer can accept.
 type LateKind string
 
+// Supported late-entry placements.
 const (
 	LatePool        LateKind = "pool"
 	LateNewPool     LateKind = "new_pool"
@@ -30,6 +32,7 @@ type LateOption struct {
 	OpponentID   EntityID `json:"opponent_id,omitempty"`
 }
 
+// LatePlacement records the accepted option and any new entities needed to apply it.
 type LatePlacement struct {
 	LateOption
 	AdditionalCompetitors []EntityID `json:"additional_competitors,omitempty"`

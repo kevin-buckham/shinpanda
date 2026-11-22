@@ -24,6 +24,7 @@ type TeamForfeitEntry struct {
 	Pending     bool       `json:"pending,omitempty"`
 }
 
+// PrepareTeamForfeitConfirmation captures the decisions and awards the owning court is confirming.
 func (s TournamentState) PrepareTeamForfeitConfirmation(id EntityID) (TeamForfeitConfirmation, error) {
 	current, err := s.TeamEncounter(id)
 	if err != nil {

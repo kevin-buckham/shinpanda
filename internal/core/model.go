@@ -122,20 +122,23 @@ type Competitor struct {
 	ExternalIDs  []ExternalID `json:"external_ids,omitempty"`
 	Rank         string       `json:"rank,omitempty"`
 	Withdrawn    bool         `json:"-"`
+	ExpectedLate bool         `json:"expected_late,omitempty"`
 	CheckedIn    bool         `json:"-"`
 }
 
 // Division groups competitors by eligibility and supplies match and pool rules.
 type Division struct {
-	ID        EntityID     `json:"id"`
-	Name      string       `json:"name"`
-	CourtID   EntityID     `json:"court_id,omitempty"`
-	RankBand  string       `json:"rank_band,omitempty"`
-	AgeBand   string       `json:"age_band,omitempty"`
-	Gender    string       `json:"gender,omitempty"`
-	Team      bool         `json:"team,omitempty"`
-	Rules     RuleOverride `json:"rules"`
-	PoolRules PoolRules    `json:"pool_rules"`
+	ID          EntityID         `json:"id"`
+	Name        string           `json:"name"`
+	CourtID     EntityID         `json:"court_id,omitempty"`
+	RankBand    string           `json:"rank_band,omitempty"`
+	AgeBand     string           `json:"age_band,omitempty"`
+	Gender      string           `json:"gender,omitempty"`
+	TeamFormat  TeamFormat       `json:"team_format,omitempty"`
+	Team        bool             `json:"team,omitempty"`
+	Rules       RuleOverride     `json:"rules"`
+	PoolRules   PoolRules        `json:"pool_rules"`
+	Consolation ConsolationRules `json:"consolation,omitzero"`
 }
 
 // StageKind identifies the format of an activity in a division.
@@ -202,24 +205,33 @@ type Match struct {
 	Rules                                        *MatchRules
 	Outcome                                      *RecordedOutcome
 	Result                                       *MatchResult
+	InjuryEvent                                  EventID // First result recording the currently affected competitor in this bout.
 	ResultEvent                                  EventID
 }
 
 // TournamentState contains tournament entities and event diagnostics in canonical order.
 type TournamentState struct {
-	Authority   TableAuthority
-	Schedule    map[EntityID]ScheduledMatch
-	Lineups     map[EntityID]TeamLineup
-	Pools       map[EntityID]Pool
-	Tournament  Tournament
-	Dojos       map[EntityID]Dojo
-	Courts      map[EntityID]Court
-	Competitors map[EntityID]Competitor
-	Divisions   map[EntityID]Division
-	Stages      map[EntityID]Stage
-	Teams       map[EntityID]Team
-	Matches     map[EntityID]Match
-	Diagnostics []Diagnostic
+	Clearances      map[EntityID]EventID
+	Encounters      map[EntityID]TeamEncounterDefinition
+	Representatives map[EntityID][]BoutParticipants
+	TeamBouts       map[EntityID]EntityID
+	TeamForfeits    map[EntityID]TeamBout
+	TeamRemainders  map[EntityID]TeamRemainder
+	TeamCalls       map[EntityID]bool
+	LatePlacements  []LatePlacement
+	Authority       TableAuthority
+	Schedule        map[EntityID]ScheduledMatch
+	Lineups         map[EntityID]TeamLineup
+	Pools           map[EntityID]Pool
+	Tournament      Tournament
+	Dojos           map[EntityID]Dojo
+	Courts          map[EntityID]Court
+	Competitors     map[EntityID]Competitor
+	Divisions       map[EntityID]Division
+	Stages          map[EntityID]Stage
+	Teams           map[EntityID]Team
+	Matches         map[EntityID]Match
+	Diagnostics     []Diagnostic
 }
 
 // MatchRef identifies the subject of a match action.
@@ -256,9 +268,11 @@ type TeamPatch struct {
 
 // DivisionRuleChange replaces each supplied group of settings. An empty override restores inheritance.
 type DivisionRuleChange struct {
-	DivisionID EntityID      `json:"division_id"`
-	Rules      *RuleOverride `json:"rules,omitempty"`
-	PoolRules  *PoolRules    `json:"pool_rules,omitempty"`
+	DivisionID  EntityID          `json:"division_id"`
+	Rules       *RuleOverride     `json:"rules,omitempty"`
+	TeamFormat  *TeamFormat       `json:"team_format,omitempty"`
+	PoolRules   *PoolRules        `json:"pool_rules,omitempty"`
+	Consolation *ConsolationRules `json:"consolation,omitempty"`
 }
 
 // StageRuleChange replaces rules for a stage or one numbered round.

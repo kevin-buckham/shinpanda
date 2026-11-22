@@ -78,6 +78,13 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	//exhaustive:ignore
 	switch e.Type {
 	case MatchCalled:
+		if s.TeamBouts[m.ID] != "" {
+			s.freezePriorTeamForfeits(m.ID)
+			s.TeamCalls[m.ID] = true
+			if !ok {
+				return nil
+			}
+		}
 		if scheduled, ok := s.Schedule[m.ID]; ok {
 			scheduled.Called = true
 			s.Schedule[m.ID] = scheduled
@@ -163,6 +170,11 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			m.ResultSource = p.Source
 		}
 		m.Result = &result
+		if p.Outcome.Kind != OutcomeKiken {
+			m.InjuryEvent = EventID{}
+		} else if m.Outcome == nil || m.Outcome.Kind != OutcomeKiken || m.Outcome.Affected != p.Outcome.Affected {
+			m.InjuryEvent = e.ID
+		}
 		m.Outcome = &p.Outcome
 		m.ResultEvent = e.ID
 		for _, flag := range result.Flags {
@@ -177,6 +189,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		m.ResultSource = ""
 		m.Result = nil
 		m.Outcome = nil
+		m.InjuryEvent = EventID{}
 		m.ResultEvent = EventID{}
 	default:
 		return fmt.Errorf("unsupported match event %s", e.Type)
@@ -188,7 +201,21 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	if resultEdit || liveEdit {
 		m.Corrections = append(m.Corrections, ScoreCorrection{Target: editTarget, Source: ctx.Source, Note: ctx.Note, Event: e.ID, Initials: strings.TrimSpace(e.Operator), Attribution: e.Attribution.clone(), Before: before, After: m.revision()})
 	}
+	if e.Type != MatchCalled && !resultEdit && !s.Matches[m.ID].Started && s.Matches[m.ID].Rules == nil {
+		for _, id := range []EntityID{m.RedID, m.WhiteID} {
+			if len(s.InjuryHolds(id)) > 0 {
+				s.Diagnostics = append(s.Diagnostics, Diagnostic{e.ID, fmt.Sprintf("Competitor %s had an uncleared injury when this bout was recorded.", id)})
+			}
+		}
+	}
+	if !ok && s.TeamBouts[m.ID] != "" {
+		s.freezePriorTeamForfeits(m.ID)
+		s.flagTeamPairing(m, e.ID)
+	}
 	s.Matches[m.ID] = m
+	if encounter := s.TeamBouts[m.ID]; encounter != "" {
+		s.freezeConsumedTeamForfeits(encounter)
+	}
 	if !ok || isResultEvent(e.Type) {
 		s.refreshSchedule(e.ID)
 	}

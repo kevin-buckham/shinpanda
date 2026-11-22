@@ -11,6 +11,7 @@ import (
 // TeamFormat controls how competitors advance in one encounter.
 type TeamFormat string
 
+// Supported team competition formats.
 const (
 	PointMatch TeamFormat = "point_match"
 	Kachinuki  TeamFormat = "kachinuki"

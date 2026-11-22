@@ -58,6 +58,7 @@ type FeedChange struct {
 	CloseFirstLoss *FirstLossClosure `json:"close_first_loss,omitempty"`
 }
 
+// FirstLossClosure identifies the reviewed result that left a consolation slot empty.
 type FirstLossClosure struct {
 	SourceID    EntityID `json:"source_id"`
 	ResultEvent EventID  `json:"result_event"`

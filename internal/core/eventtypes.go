@@ -5,24 +5,29 @@ type EventType string
 
 // These event types are defined by the current event model.
 const (
-	MainChanged           EventType = "MainChanged"
-	BackupMainDesignated  EventType = "BackupMainDesignated"
-	CourtDeviceChanged    EventType = "CourtDeviceChanged"
-	ScorecardCorrected    EventType = "ScorecardCorrected"
-	ResultCorrected       EventType = "ResultCorrected"
-	ScheduledMatchDefined EventType = "ScheduledMatchDefined"
-	ScheduleSlotChanged   EventType = "ScheduleSlotChanged"
-	TeamLineupDefined     EventType = "TeamLineupDefined"
-	ClubCreated           EventType = "ClubCreated"
-	ClubMemberDefined     EventType = "ClubMemberDefined"
-	ClubSessionLinked     EventType = "ClubSessionLinked"
-	DojoDefined           EventType = "DojoDefined"
-	PoolDefined           EventType = "PoolDefined"
-	StageDefined          EventType = "StageDefined"
-	MatchDefined          EventType = "MatchDefined"
-	DivisionRulesChanged  EventType = "DivisionRulesChanged"
-	StageRulesChanged     EventType = "StageRulesChanged"
-	TeamEdited            EventType = "TeamEdited"
+	TeamForfeitsConfirmed       EventType = "TeamForfeitsConfirmed"
+	MedicalClearanceRecorded    EventType = "MedicalClearanceRecorded"
+	TeamEncounterDefined        EventType = "TeamEncounterDefined"
+	TeamRepresentativesSelected EventType = "TeamRepresentativesSelected"
+	LateArrivalPlaced           EventType = "LateArrivalPlaced"
+	MainChanged                 EventType = "MainChanged"
+	BackupMainDesignated        EventType = "BackupMainDesignated"
+	CourtDeviceChanged          EventType = "CourtDeviceChanged"
+	ScorecardCorrected          EventType = "ScorecardCorrected"
+	ResultCorrected             EventType = "ResultCorrected"
+	ScheduledMatchDefined       EventType = "ScheduledMatchDefined"
+	ScheduleSlotChanged         EventType = "ScheduleSlotChanged"
+	TeamLineupDefined           EventType = "TeamLineupDefined"
+	ClubCreated                 EventType = "ClubCreated"
+	ClubMemberDefined           EventType = "ClubMemberDefined"
+	ClubSessionLinked           EventType = "ClubSessionLinked"
+	DojoDefined                 EventType = "DojoDefined"
+	PoolDefined                 EventType = "PoolDefined"
+	StageDefined                EventType = "StageDefined"
+	MatchDefined                EventType = "MatchDefined"
+	DivisionRulesChanged        EventType = "DivisionRulesChanged"
+	StageRulesChanged           EventType = "StageRulesChanged"
+	TeamEdited                  EventType = "TeamEdited"
 
 	TournamentCreated    EventType = "TournamentCreated"
 	DivisionDefined      EventType = "DivisionDefined"
@@ -64,7 +69,7 @@ const (
 // Known reports whether this version recognizes the event type.
 func (t EventType) Known() bool {
 	switch t {
-	case MainChanged, BackupMainDesignated, CourtDeviceChanged, ScorecardCorrected, ResultCorrected, ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined,
+	case TeamForfeitsConfirmed, MedicalClearanceRecorded, TeamEncounterDefined, TeamRepresentativesSelected, LateArrivalPlaced, MainChanged, BackupMainDesignated, CourtDeviceChanged, ScorecardCorrected, ResultCorrected, ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined,
 		ClubCreated, ClubMemberDefined, ClubSessionLinked, DojoDefined, PoolDefined, StageDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged, TeamEdited, TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled,
 		PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined,
 		OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced,
