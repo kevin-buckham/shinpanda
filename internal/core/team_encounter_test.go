@@ -236,3 +236,82 @@ func TestRepresentativeResultSurvivesConcurrentRegulationCorrection(t *testing.T
 		t.Fatalf("lost actual representative bout: %+v", got)
 	}
 }
+
+func TestOwnerConfirmsTerminalTeamForfeits(t *testing.T) {
+	f := encounterSetup(t, PointMatch, []int{1, 1}, []int{3, 4})
+	first := f.encounter().Bouts[0]
+	raw, err := f.state().PrepareMatchPayload(Kiken, ResultPayload{MatchID: first.ID, Outcome: RecordedOutcome{Kind: OutcomeKiken, Affected: encounterID(1), Cause: KikenSelf}}, "AB", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	injury := f.add(f.court, Kiken, raw, nil)
+	s := f.state()
+	confirmation, err := s.PrepareTeamForfeitConfirmation(encounterID(94))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.encounter().Provisional {
+		t.Fatal("automatic final forfeit was presented as confirmed")
+	}
+	f.add(f.main, TeamForfeitsConfirmed, confirmation, nil)
+	if !f.encounter().Provisional {
+		t.Fatal("non-owner confirmed terminal forfeit")
+	}
+	award := 3
+	f.add(f.main, DivisionRulesChanged, DivisionRuleChange{DivisionID: encounterID(92), Rules: &RuleOverride{FusenIppon: &award}}, nil)
+	f.add(f.court, TeamForfeitsConfirmed, confirmation, nil)
+	if !f.encounter().Provisional {
+		t.Fatal("stale forfeit score accepted")
+	}
+	s = f.state()
+	confirmation, err = s.PrepareTeamForfeitConfirmation(encounterID(94))
+	if err != nil {
+		t.Fatal(err)
+	}
+	confirmed := f.add(f.court, TeamForfeitsConfirmed, confirmation, nil)
+	f.add(f.court, MedicalClearanceRecorded, MedicalClearance{MatchID: first.ID, CompetitorID: encounterID(1), InjuryEvent: injury}, nil)
+	final := f.encounter()
+	if final.Provisional || final.Winner != encounterID(71) || final.Bouts[1].WhiteIppon != 3 {
+		t.Fatal("confirmed forfeit reopened", final)
+	}
+	raw, err = f.state().PrepareMatchPayload(ResultCorrected, ResultPayload{MatchID: final.Bouts[1].ID, Score: &BoutScore{RedIppon: 2}, Outcome: RecordedOutcome{Kind: OutcomePoints}, Source: "paper"}, "AB", &confirmed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.add(f.court, ResultCorrected, raw, &confirmed)
+	if got := f.encounter(); got.Bouts[1].Forfeit || got.WhiteWins != 1 {
+		t.Fatal("owner's actual bout lost", got)
+	}
+}
+
+func TestOutOfOrderTeamResultLocksEarlierVacancy(t *testing.T) {
+	f := encounterSetup(t, PointMatch, []int{1, 0, 2}, []int{3, 4, 5})
+	last := teamBoutID(encounterID(94), false, 2)
+	raw, err := f.state().PrepareMatchPayload(MatchEnded, struct {
+		ResultPayload
+		BoutParticipants
+	}{ResultPayload{MatchID: last, Score: &BoutScore{WhiteIppon: 1}, Outcome: RecordedOutcome{Kind: OutcomePoints}}, BoutParticipants{encounterID(2), encounterID(5)}}, "AB", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.add(f.court, MatchEnded, raw, nil)
+	f.result(f.encounter().Bouts[0], 2, 0)
+	award := 7
+	f.add(f.main, DivisionRulesChanged, DivisionRuleChange{DivisionID: encounterID(92), Rules: &RuleOverride{FusenIppon: &award}}, nil)
+	got := f.encounter()
+	if got.Provisional || got.Bouts[1].WhiteIppon != 2 {
+		t.Fatalf("late earlier result failed to consume intervening vacancy: %+v", got)
+	}
+}
+
+func TestFinalKachinukiDrawRetainsAvailableBench(t *testing.T) {
+	f := encounterSetup(t, Kachinuki, []int{1, 2}, []int{3})
+	f.result(f.encounter().Bouts[0], 0, 0)
+	if f.encounter().Winner != encounterID(70) {
+		t.Fatal("remaining red fighter should win")
+	}
+	f.add(f.main, CompetitorWithdrawn, CompetitorRef{CompetitorID: encounterID(2)}, nil)
+	if got := f.encounter(); got.Winner != encounterID(70) {
+		t.Fatalf("later withdrawal changed completed match: %+v", got)
+	}
+}

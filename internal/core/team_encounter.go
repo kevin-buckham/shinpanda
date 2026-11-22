@@ -52,6 +52,9 @@ type TeamEncounterResult struct {
 	RedIppon, WhiteIppon *big.Int
 	Winner               EntityID
 	NeedsRepresentatives bool
+	// Provisional marks a projection that includes unconfirmed automatic forfeits.
+	Provisional bool
+	remainder   TeamRemainder
 }
 
 // The regular and representative series have separate ID namespaces, so a
@@ -90,6 +93,7 @@ func (s *TournamentState) teamEncounterEvent(e Event) error {
 		} else {
 			s.Diagnostics = append(s.Diagnostics, Diagnostic{e.ID, fmt.Sprintf("Representatives were selected for encounter %s outside its current progression.", d.ID)})
 		}
+		s.freezeTeamRemainder(current)
 		s.TeamBouts[id] = d.ID
 		s.Representatives[d.ID] = append(s.Representatives[d.ID], p.BoutParticipants)
 		return nil
@@ -150,6 +154,7 @@ func (s *TournamentState) encounterBout(d TeamEncounterDefinition, id EntityID, 
 		b.ParticipantConflict = b.Expected != b.BoutParticipants
 		if m.Result != nil {
 			b.Complete = true
+			b.Forfeit = m.Result.Kind == OutcomeFusen
 			b.RedIppon = m.Result.RedIppon
 			b.WhiteIppon = m.Result.WhiteIppon
 			switch m.Result.Winner {
@@ -246,18 +251,26 @@ func (s *TournamentState) TeamEncounter(id EntityID) (TeamEncounterResult, error
 			case white.TeamID:
 				lead = -1
 			default:
-				for _, who := range red.Positions[ri:] {
-					if !s.unavailableForTeamBout(who) {
-						lead = 1
-						break
+				r := TeamRemainder{BoutID: last.ID, RedConsumed: ri, WhiteConsumed: wi, ResultEvent: s.Matches[last.ID].ResultEvent}
+				frozen := s.TeamRemainders[last.ID]
+				if frozen.BoutID == r.BoutID && frozen.RedConsumed == ri && frozen.WhiteConsumed == wi && frozen.ResultEvent == r.ResultEvent {
+					r.Lead = frozen.Lead
+				} else {
+					for _, who := range red.Positions[ri:] {
+						if !s.unavailableForTeamBout(who) {
+							r.Lead = 1
+							break
+						}
+					}
+					for _, who := range white.Positions[wi:] {
+						if !s.unavailableForTeamBout(who) {
+							r.Lead = -1
+							break
+						}
 					}
 				}
-				for _, who := range white.Positions[wi:] {
-					if !s.unavailableForTeamBout(who) {
-						lead = -1
-						break
-					}
-				}
+				lead = r.Lead
+				result.remainder = r
 			}
 		} else {
 			lead = cmp.Compare(result.RedWins, result.WhiteWins)
@@ -286,6 +299,9 @@ func (s *TournamentState) TeamEncounter(id EntityID) (TeamEncounterResult, error
 	seen := make(map[EntityID]bool, len(result.Bouts))
 	for _, b := range result.Bouts {
 		seen[b.ID] = true
+		if b.Forfeit && s.TeamForfeits[b.ID].ID == "" && s.Matches[b.ID].Result == nil {
+			result.Provisional = true
+		}
 	}
 	for match := range s.Matches {
 		if s.TeamBouts[match] == id && !seen[match] {
