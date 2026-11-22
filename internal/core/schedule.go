@@ -56,6 +56,7 @@ type ScheduledMatch struct {
 	BoutParticipants
 	Called              bool
 	ParticipantConflict bool
+	RedBye, WhiteBye    bool // Effective byes, including a winner feed from an empty branch.
 }
 
 func (s *TournamentState) validSlot(p ScheduleSlot) bool {
@@ -172,6 +173,12 @@ func (s *TournamentState) scheduledBout(id EntityID, e Event) (Match, error) {
 // Feed definitions reject cycles before refreshing dependent pairings.
 func (s *TournamentState) refreshSchedule(event EventID) {
 	visited := make(map[EntityID]bool, len(s.Schedule))
+	// A winner feed is empty only when both upstream slots are known byes.
+	// A pending result or an unresolved eligibility decision can still send a fighter.
+	emptyWinners := make(map[EntityID]bool)
+	isBye := func(slot ScheduleSlot) bool {
+		return slot.Bye || emptyWinners[slot.WinnerOf]
+	}
 	var resolveMatch func(EntityID)
 	resolveSlot := func(slot ScheduleSlot) EntityID {
 		if slot.PoolID != "" {
@@ -206,10 +213,10 @@ func (s *TournamentState) refreshSchedule(event EventID) {
 		}
 		resolveMatch(source)
 		upstream := s.Schedule[source]
-		if upstream.Red.Bye {
+		if isBye(upstream.Red) {
 			return upstream.WhiteID
 		}
-		if upstream.White.Bye {
+		if isBye(upstream.White) {
 			return upstream.RedID
 		}
 		return ""
@@ -220,9 +227,18 @@ func (s *TournamentState) refreshSchedule(event EventID) {
 		}
 		visited[id] = true
 		p := s.Schedule[id]
+		// First-loss eligibility can depend on a bye several rounds upstream.
+		// Resolve its current entrants before reading the consolation feed.
+		for _, slot := range []ScheduleSlot{p.Red, p.White} {
+			if source := slotMatchSource(slot); s.Schedule[source].ID != "" {
+				resolveMatch(source)
+			}
+		}
 		p.RedID = resolveSlot(p.Red)
 		p.WhiteID = resolveSlot(p.White)
 		m := s.Matches[id]
+		p.RedBye, p.WhiteBye = isBye(p.Red), isBye(p.White)
+		emptyWinners[id] = m.ID == "" && p.RedBye && p.WhiteBye
 		conflict := m.ID != "" && (m.RedID != p.RedID || m.WhiteID != p.WhiteID)
 		if conflict && !p.ParticipantConflict {
 			s.Diagnostics = append(s.Diagnostics, Diagnostic{event, fmt.Sprintf("Scheduled participants for match %s differ from the court's recorded bout.", id)})

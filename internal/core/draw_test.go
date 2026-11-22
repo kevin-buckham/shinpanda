@@ -274,3 +274,21 @@ func TestCloseFirstLossFeed(t *testing.T) {
 		t.Fatal("later clearance changed the confirmed branch")
 	}
 }
+
+func TestEmptyConsolationBranchAdvancesRemainingEntrant(t *testing.T) {
+	s := lateFixture(Elimination)
+	empty, semi, final := lateID(20), lateID(21), lateID(22)
+	s.Schedule[empty] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: empty, Red: ScheduleSlot{Bye: true}, White: ScheduleSlot{Bye: true}}}
+	s.Schedule[semi] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: semi, Red: ScheduleSlot{WinnerOf: empty}, White: ScheduleSlot{CompetitorID: lateID(1)}}}
+	s.Schedule[final] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: final, Red: ScheduleSlot{WinnerOf: semi}, White: ScheduleSlot{CompetitorID: lateID(2)}}}
+	s.refreshSchedule(EventID{})
+	if s.Schedule[final].RedID != lateID(1) {
+		t.Fatal("empty branch stalled the final")
+	}
+	// A court can still record a real bout in the nominally empty branch.
+	s.Matches[empty] = Match{ID: empty, RedID: lateID(3), WhiteID: lateID(4), Called: true}
+	s.refreshSchedule(EventID{})
+	if s.Schedule[final].RedID != "" {
+		t.Fatal("bypassed an actual bout awaiting its result")
+	}
+}
