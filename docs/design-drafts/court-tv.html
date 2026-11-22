@@ -19,7 +19,7 @@
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
 <label>Event <select id="mode"><option value="individual">Open individual</option><option value="junior">Junior individual</option><option value="team">Team</option></select></label>
 <label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
-<label id="order-label">Call order <select id="order"><option value="scheduled">Q3 then Q4</option><option value="q4-first">Q4 then Q3</option></select></label>
+<label id="order-label">Call order <select id="order"><option value="scheduled">Q3 then Q4</option><option value="q4-first">Q4 then Q3</option><option value="q3-now">Q3 now · Q4 next · Q1 later</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
 <div class="desk-preferences" role="group" aria-label="Presenter preferences"><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
@@ -37,15 +37,17 @@ const $=id=>document.getElementById(id);
 const inputs=['layout','mode','sample','assignment','notation','order'];
 let hidden=false;
 const fixtures=new Map();
+function startsQ3(){return $('mode').value!=='team' && $('order').value==='q3-now'}
+let shownFixture;
 function fixture(){
- const mode=$('mode').value,sample=$('sample').value,key=mode+'-'+sample;
+ const mode=$('mode').value,sample=$('sample').value,key=mode+'-'+(startsQ3()?'q3-now':sample);
  if(!fixtures.has(key)){
   const previous=mode==='team'?'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay':'Q2 · '+DraftLadder.displayName('Aki Mori')+' won 1–0';
-  const events=[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
-  if(sample==='tied')events.push({side:'white',type:'do'});
+  const events=startsQ3()?[]:[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
+  if(!startsQ3()&&sample==='tied')events.push({side:'white',type:'do'});
   const divisionId={individual:'open',junior:'junior',team:'teams'}[mode];
   const division=DraftScoring.divisions.find(d=>d.id===divisionId);
-  fixtures.set(key,{division,clock:null,timing:'external',previous,events,tied:sample==='tied'});
+  fixtures.set(key,{division,clock:null,timing:'external',previous,events,tied:startsQ3()||sample==='tied'});
  }
  return fixtures.get(key);
 }
@@ -98,8 +100,14 @@ function save(){
 function draw(){
  const team=$('mode').value==='team',call=$('layout').value==='call',dest=$('assignment').value;
  $('tools').hidden=hidden;$('restore').hidden=!hidden;
- const events=fixture().events, kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
- const fighters=team?teamFighters:individualFighters;
+ const currentFixture=fixture();
+ if(shownFixture!==currentFixture){shownFixture?.clock?.stop();shownFixture=currentFixture}
+ const fresh=startsQ3();
+ $('sample').parentElement.hidden=fresh;
+ const events=currentFixture.events, kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
+ const fighters=team?teamFighters:fresh?[
+  {side:'red',name:'Noda',full:'Yui Noda'}, {side:'white',name:'Ono',full:'Haru Ono'}
+ ]:individualFighters;
  const card=f=>{
   let score=0, marks='';
   function add(type,first){
@@ -115,10 +123,10 @@ function draw(){
   return '<article class="fighter '+f.side+'"><span class="tag">'+f.side+' tasuki</span><div><div class="name">'+f.name+'</div><div class="person">'+DraftLadder.displayName(f.full)+(team?' · '+f.teamName:'')+'</div></div><div class="scorecell"><span class="number">'+score+'</span><span class="unit">ippon</span></div><div class="marks">'+marks+'</div></article>';
  };
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
- const title=team?'Team final · Position 3 of 5':'Quarterfinal 1';
+ const title=team?'Team final · Position 3 of 5':fresh?'Quarterfinal 3':'Quarterfinal 1';
  $('order-label').hidden=team;
- const q3={number:3,red:'Yui Noda',white:'Haru Ono'},q4={number:4,red:'Sora Abe',white:'Kai Ueda'};
- const [nextPair,laterPair]=!team && $('order').value==='q4-first'?[q4,q3]:[q3,q4];
+ const q1={number:1,red:'Nao Sato',white:'Emi Kato'},q3={number:3,red:'Yui Noda',white:'Haru Ono'},q4={number:4,red:'Sora Abe',white:'Kai Ueda'};
+ const [nextPair,laterPair]=fresh?[q4,q1]:!team && $('order').value==='q4-first'?[q4,q3]:[q3,q4];
  const onDeck=team?'On deck · Position 4 of 5':'On deck · Quarterfinal '+nextPair.number;
  function onDeckFighter(name,side,teamName){
   const code=DraftLadder.dojoCode(name);
