@@ -1,0 +1,5 @@
+.shinpanda-sign {display:inline-flex;align-items:center;gap:.45rem}
+.shinpanda-mark {display:block;width:2.45rem;height:auto;flex:none;border-radius:.25rem}
+.shinpanda-lockup {display:block;width:5.5rem;height:auto;border-radius:.35rem}
+.mast .shinpanda-sign {gap:.7cqw}
+.mast .shinpanda-mark {width:clamp(2rem,6.4cqh,4.6rem)}

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Shinpanda · Court A scoresheet</title>
+<link rel="icon" type="image/png" sizes="64x64" href="branding/favicon.png">
+<link rel="stylesheet" href="branding/brand.css">
 <link rel="stylesheet" href="scoring.css">
 <link rel="stylesheet" href="ladder.css">
 <style>
@@ -100,7 +102,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 </style>
 </head>
 <body>
-<header><div class="top"><span class="brand">Shinpanda</span><nav aria-label="Design drafts"><a href="index.html">All designs</a><button class="link" id="reset">Reset draft</button></nav></div></header>
+<header><div class="top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><nav aria-label="Design drafts"><a href="index.html">All designs</a><button class="link" id="reset">Reset draft</button></nav></div></header>
 <main>
 <p class="meta">Open division · Quarterfinals</p><h1>Court A scoresheet</h1>
 <div class="columns">
@@ -112,7 +114,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <article class="sheet">
 <p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
 <div id="neighbors" class="neighbors"></div><div id="reference"></div>
-<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><div id="timer" class="bout-clock-panel"><span id="clock-status"></span> <output id="time" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
+<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><div id="timer" class="bout-clock-panel"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
 <div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
 <p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
 <div class="actions" id="result-actions"><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
@@ -178,17 +180,19 @@ function paperSymbol(type,first){
   return '<span class="glyph'+(first?' first':'')+'">'+DraftScoring.symbol(type,el("kana").checked)+'</span>';
 }
 function renderClock(){
+  const panel=el("timer");
+  if(panel.hidden)return;
   const remaining=timer.remaining();
   const status=DraftScoring.clockStatus(timer);
-  DraftScoring.paintClock(el("timer"),timer);
-  el("clock-status").innerHTML=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("kana").checked):"");
+  DraftScoring.paintClock(panel,timer);
+  const message=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("kana").checked):"");
+  if(el("clock-status").innerHTML!==message)el("clock-status").innerHTML=message;
   el("time").textContent=DraftScoring.formatTime(remaining);
   el("clock-toggle").textContent=status==="Running"?"Stop clock":status==="Ready"?"Start clock":"Resume clock";
   el("clock-toggle").hidden=remaining===0;
   el("clock-reset").hidden=!timer.used()||timer.running();
   const host=el("time-settings");
-  host.hidden=el("timer").hidden;
-  if(!host.hidden)DraftTimerSettings.attach(host,{clock:timer,onChange:()=>renderSheet(),canEncho,markCount:()=>sheets.Q1.marks.length});
+  DraftTimerSettings.attach(host,{clock:timer,onChange:()=>renderSheet(),canEncho,markCount:()=>sheets.Q1.marks.length});
 }
 function reportingPair(id){
   return '<span class="reporting-pair">'+names[id].map((name,side)=>'<span><i class="ribbon '+(side?"white":"red")+'" aria-hidden="true"></i>'+sideName(side)+' · '+displayName(name)+'</span>').join("")+'</span>';
