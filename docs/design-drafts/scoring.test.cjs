@@ -231,3 +231,39 @@ test('advancing an unfinished encho requires the referee-called period control',
     }
   }
 });
+
+test('scoreline places penalty awards in point order and shows only outstanding hansoku', () => {
+  const { scoreline } = DraftScoring;
+  const events = [
+    { side: 'white', type: 'hansoku' },
+    { side: 'white', type: 'men' },
+    { side: 'red', type: 'hansoku' },
+    { side: 'white', type: 'hansoku' },
+    { side: 'red', type: 'do' },
+  ];
+  assert.deepEqual(scoreline(events), {
+    points: [
+      { side: 'white', type: 'men', first: true },
+      { side: 'red', type: 'penalty', first: true },
+      { side: 'red', type: 'do', first: false },
+    ],
+    hansoku: { red: true, white: false },
+  });
+  events[0].voided = true;
+  events[1].voided = true;
+  assert.deepEqual(scoreline(events), {
+    points: [{ side: 'red', type: 'do', first: true }],
+    hansoku: { red: true, white: true },
+  });
+});
+
+test('bout circling follows the opening effective ippon through corrections', () => {
+  const events = [
+    {side:'white', type:'hansoku'}, {side:'white', type:'hansoku'},
+    {side:'white', type:'do'}, {side:'red', type:'men'},
+  ];
+  assert.equal(marks(events, 'bout')[1].awardFirst, true);
+  assert.deepEqual(DraftScoring.scoreline(events, 'bout').points.map(p => p.first), [true, false, false]);
+  events[0].voided = true;
+  assert.deepEqual(DraftScoring.scoreline(events, 'bout').points.map(p => p.first), [true, false]);
+});

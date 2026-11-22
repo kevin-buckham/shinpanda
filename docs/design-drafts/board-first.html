@@ -47,6 +47,7 @@
 <dialog id="call-dialog" aria-labelledby="call-title"></dialog>
 <dialog id="handoff"><h2>Move pending bouts</h2><form id="move-form"><p id="summary"></p><label>Destination court<select id="destination"></select></label><label>Volunteer initials<input id="mover" type="text" required maxlength="12" pattern=".*[^ ].*" autocomplete="off"></label><p class="meta">This practice floor simulates the source court’s acknowledgement.</p><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Confirm move</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="circle-rule.js"></script>
 <script src="timer-settings.js"></script>
 <script src="ladder.js"></script>
 <script src="awards.js"></script>
@@ -97,6 +98,7 @@ let kana=false;
 let operator='';
 let paperIndex=0;
 function divisionOf(b){return DraftScoring.divisions.find(item=>item.id===b.divisionId);}
+DraftCircleRule.attach(byId('notation'),render);
 byId('notation').onchange=()=>{kana=byId('notation').value==='kana';renderDetail();refreshClock();};
 const clocks=new Map();
 function boutClock(b){
@@ -142,12 +144,9 @@ function eventsOf(points){
 }
 function totalsOf(b){
  const totals=[0,0];
- const events=eventsOf(b.points);
- DraftScoring.marks(events).forEach((mark,i)=>{
-  const event=events[i];
-  if(!event.voided && event.type!=='hansoku')totals[event.side==='red'?0:1]++;
-  if(mark.awardSide)totals[mark.awardSide==='red'?0:1]++;
- });
+ for(const point of DraftScoring.scoreline(eventsOf(b.points),DraftCircleRule.value()).points){
+  totals[point.side==='red'?0:1]++;
+ }
  return totals;
 }
 function winnerOf(b){
@@ -311,22 +310,16 @@ function strikeButtons(record){
  return group;
 }
 function scoreCard(b){
- const events=eventsOf(b.points);
- const marks=DraftScoring.marks(events);
+ const {points,hansoku}=DraftScoring.scoreline(eventsOf(b.points),DraftCircleRule.value());
  const scores=node('div',undefined,'score');
  for(const [i,name] of b.names.entries()){
   const color=i?'white':'red';
   const side=node('div',undefined,'side '+color);
   const symbols=node('div',undefined,'marks');
-  let total=0;
-  for(const [index,p] of events.entries()){
-   if(p.voided)continue;
-   const m=marks[index];
-   const own=p.side===color;
-   if(!own && m.awardSide!==color)continue;
-   const type=own?p.type:'penalty';
-   const first=own?m.first:m.awardFirst;
-   if(type!=='hansoku')total++;
+  const entries=points.filter(point=>point.side===color);
+  const total=entries.length;
+  if(hansoku[color])entries.push({type:'hansoku',first:false});
+  for(const {type,first} of entries){
    const mark=node('span',symbol(type),'mark'+(first?' first':''));
    mark.title=(type==='penalty'?'Point from opposing hansoku':nameOf(type))+(first?' · first point':'');
    mark.setAttribute('aria-label',mark.title);

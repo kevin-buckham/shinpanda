@@ -29,6 +29,7 @@
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle"><form id="form"><div id="dialogBody"></div><div class="controls"><button class="main" id="confirm">Confirm</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="circle-rule.js"></script>
 <script src="timer-settings.js"></script>
 <script src="ladder.js"></script>
 <script>
@@ -62,15 +63,15 @@ function stamp(type,first=false){
  return '<span class="stamp'+(first?' first':'')+'" aria-label="'+(first?'First point · ':'')+(targets[type]||'Penalty point')+'">'+DraftScoring.symbol(type,kana)+'</span>';
 }
 function scorecard(b){
- const rows=DraftScoring.marks(b.marks), totals={red:0,white:0}, stamps={red:'',white:''};
- b.marks.forEach((m,i)=>{
-  if(m.voided)return;
-  const row=rows[i];
-  stamps[m.side]+=stamp(m.type,row.first);
-  if(m.type!=='hansoku')totals[m.side]++;
-  if(row.awardSide){totals[row.awardSide]++;stamps[row.awardSide]+=stamp('penalty',row.awardFirst)}
- });
- return {rows,totals,stamps};
+ const {points,hansoku}=DraftScoring.scoreline(b.marks,DraftCircleRule.value()), totals={red:0,white:0}, stamps={red:'',white:''};
+ for(const {side,type,first} of points){
+  totals[side]++;
+  stamps[side]+=stamp(type,first);
+ }
+ for(const side of ['red','white']){
+  if(hansoku[side])stamps[side]+=stamp('hansoku');
+ }
+ return {rows:DraftScoring.marks(b.marks,DraftCircleRule.value()),totals,stamps};
 }
 function ledger(b,rows,editable){
  if(!b.marks.length)return '<p class="caption">No entries yet.</p>';
@@ -148,6 +149,7 @@ if(consolationScenario){
  intro.textContent='First-loss consolation · All 16 competitors have an opening bout. Each opening-round loser gets one consolation bout before the quarterfinals.';
  document.querySelector('header').append(intro);
 }
+DraftCircleRule.attach(el('notation'),render);
 el('notation').onchange=()=>{kana=el('notation').value==='kana';render();};
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
 function held(b){

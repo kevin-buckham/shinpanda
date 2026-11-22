@@ -10,7 +10,7 @@ The first release targets a club practice day on one laptop. A volunteer will be
 
 - **Court desk** — Record ippon and hansoku, run the bout timer, and correct a result from the paper sheet. Each correction keeps the earlier entry and the volunteer’s initials.
 - **Head table** — See which division each court is running, move upcoming bouts to a free court, and follow individual and team placings.
-- **Court TV** — Show the current score and the next three pairings, with dojo codes and red or white tasuki so competitors know when and where to report.
+- **Court TV** — Show the current bout’s scoring marks between the competitors’ names. List the next three pairings with dojo codes and tasuki colours so competitors know when and where to report.
 
 The plan is for courts to keep scoring through a network outage and exchange results over the local network or by USB when convenient. See the [design](docs/DESIGN.md), [roadmap](docs/ROADMAP.md) and [development status](docs/STATUS.md).
 

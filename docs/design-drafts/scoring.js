@@ -14,8 +14,13 @@ globalThis.DraftScoring = (() => {
     return red > white ? redOutcome : whiteOutcome;
   }
 
-  function marks(events) {
+  function marks(events, circleRule = 'side') {
     const scored = new Set();
+    function recordPoint(side) {
+      const first = circleRule === 'bout' ? scored.size === 0 : !scored.has(side);
+      scored.add(side);
+      return first;
+    }
     const penalties = { red: 0, white: 0 };
     return events.map(({ side, type, voided }) => {
       const mark = { first: false, awardSide: null, awardFirst: false };
@@ -24,15 +29,30 @@ globalThis.DraftScoring = (() => {
         penalties[side]++;
         if (penalties[side] % 2 === 0) {
           mark.awardSide = side === 'red' ? 'white' : 'red';
-          mark.awardFirst = !scored.has(mark.awardSide);
-          scored.add(mark.awardSide);
+          mark.awardFirst = recordPoint(mark.awardSide);
         }
       } else {
-        mark.first = !scored.has(side);
-        scored.add(side);
+        mark.first = recordPoint(side);
       }
       return mark;
     });
+  }
+
+  function scoreline(events, circleRule) {
+    const points = [];
+    const hansoku = { red: false, white: false };
+    const annotations = marks(events, circleRule);
+    events.forEach(({ side, type, voided }, index) => {
+      if (voided) return;
+      const { first, awardSide, awardFirst } = annotations[index];
+      if (type === 'hansoku') {
+        hansoku[side] = awardSide === null;
+        if (awardSide) points.push({ side: awardSide, type: 'penalty', first: awardFirst });
+      } else {
+        points.push({ side, type, first });
+      }
+    });
+    return { points, hansoku };
   }
 
   function atPointLimit(events, pointsToWin = 2) {
@@ -181,5 +201,5 @@ globalThis.DraftScoring = (() => {
     return kana ? '“時間です！” (Jikan desu!)' : '“TIME!”';
   }
 
-  return { symbol, suggestedResult, marks, atPointLimit, clock, divisions, paintClock, clockStatus, formatTime, expiryCall };
+  return { symbol, suggestedResult, marks, scoreline, atPointLimit, clock, divisions, paintClock, clockStatus, formatTime, expiryCall };
 })();

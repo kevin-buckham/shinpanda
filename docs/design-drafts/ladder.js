@@ -80,6 +80,7 @@ globalThis.DraftLadder = (() => {
 
   function status(bout) {
     if (bout.state === 'done') return 'Completed';
+    if (bout.state === 'review') return 'Result under review';
     if (bout.state === 'live') return 'In progress';
     if (!bout.names.every(Boolean)) return 'Awaiting pairing';
     if (bout.scheduledDeck) return 'On deck after the opening round';

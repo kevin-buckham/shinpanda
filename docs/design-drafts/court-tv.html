@@ -7,90 +7,59 @@
 <link rel="stylesheet" href="branding/brand.css">
 <link rel="stylesheet" href="scoring.css">
 <style>
-:root{color-scheme:dark;--ink:#0b151e;--sheet:#f7f4e9;--red:#a52236;font-family:"Avenir Next",Avenir,system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#091018;color:var(--sheet)}button,select{font:inherit}button,select,a{touch-action:manipulation}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #95d6fd;outline-offset:3px}button,select{border:1px solid #74828d;color:white;background:#28333d;border-radius:5px;padding:.3rem .55rem}button,select{cursor:pointer}a{color:inherit}.toolbar{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.5rem 1.3vw;background:#19232b;color:white;font-size:.85rem}.toolbar a{margin-right:auto}.toolbar label{display:inline-flex;align-items:center;gap:.35rem}.toolbar[hidden],.restore[hidden]{display:none}.restore{position:fixed;right:6px;top:5px;z-index:2;opacity:0}.restore:hover,.restore:focus-visible{opacity:1}.stage{container-type:size;min-height:540px;height:calc(100svh - var(--bar,45px));position:relative;overflow:hidden}.screen{height:100%;padding:2cqh 2.1cqw;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:1.5cqh}.mast{display:flex;align-items:center;justify-content:space-between;gap:1cqw}.court{font-weight:850;font-size:clamp(28px,6.9cqh,100px);line-height:1;letter-spacing:-.045em}.meta{font-size:clamp(15px,2.7cqh,44px);font-weight:620}.over{font-weight:750;font-size:2.4cqh;letter-spacing:.065em;text-transform:uppercase}.active{display:grid;grid-template-rows:auto minmax(0,1fr);gap:1cqh;min-height:0}.matchline{display:flex;align-items:baseline;justify-content:space-between;gap:1cqw}.matchline h1{font-size:3.8cqh;line-height:1.15;margin:0}.aggregate{font-size:2.65cqh;font-weight:650}.fighters{display:grid;grid-template-columns:1fr 1fr;gap:.65cqw;min-height:0}.fighter{min-width:0;padding:1.4cqh 1.55cqw;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;column-gap:1cqw}.red{background:var(--red);color:#fff}.white{background:var(--sheet);color:var(--ink)}.tag{font-weight:800;text-transform:uppercase;font-size:2.65cqh;letter-spacing:.04em}.name{font-size:min(6.95cqw,11.5cqh);font-weight:840;line-height:1;letter-spacing:-.065em}.person{font-size:2.75cqh;font-weight:600}.number{text-align:center;font-size:min(8.2cqw,16cqh);line-height:.94;letter-spacing:-.07em;font-weight:850}.unit{display:block;font-size:2.25cqh;font-weight:700;text-align:center}.marks{font-size:2.35cqh;font-weight:670;margin-top:1cqh}.deck{background:#fff;color:var(--ink);padding:1.6cqh 1.6cqw 2cqh}.decktitle{display:flex;flex-wrap:wrap;gap:1cqw;align-items:baseline;justify-content:space-between}.decktitle h2{font-size:3.7cqh;margin:0;line-height:1.1}.where{font-size:4.7cqh;font-weight:850;line-height:1.08;letter-spacing:-.04em}.later{display:flex;justify-content:space-between;gap:1.5cqw;align-items:center;font-size:2cqh;color:#e0e3de}.later time{white-space:nowrap}
-.call .screen{background:#efece2;color:#122a28;grid-template-areas:"mast" "deck" "active" "foot";grid-template-rows:auto auto minmax(0,1fr) auto}.call .mast{grid-area:mast;border-bottom:3px solid #153a36;padding-bottom:1cqh}.call .active{grid-area:active}.call .deck{grid-area:deck;background:#073e37;color:#fffbe9;border-left:1.1cqw solid #d5f07b}.call .later{grid-area:foot;color:#243b37}.call .fighters{display:grid;grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:.6cqh}.call .fighter{display:grid;grid-template-columns:12% minmax(0,1fr) 13% 15%;gap:1cqw;padding:.4cqh 1.6cqw}.call .fighter.white{background:#fffdfa;box-shadow:inset 0 0 0 1px #87978d}.call .name{font-size:min(5.8cqw,8.1cqh)}.call .person{font-size:2.2cqh}.call .number{font-size:7.5cqh}.call .marks{font-size:2.25cqh;margin:0}.call .where{color:#dcf68b}.call .decktitle h2{font-family:Georgia,serif;font-size:4.6cqh}.call .scorecell{grid-column:4;grid-row:1}.call .marks{grid-column:3;grid-row:1}.score .fighter>.tag{grid-column:1 / -1}.score .marks{grid-column:1 / -1}
-@media(max-width:700px) and (orientation:portrait){.toolbar{gap:.5rem}.stage{min-height:730px;height:auto;container-type:inline-size;overflow:visible}.screen{height:auto;padding:12px;gap:12px}.mast{flex-wrap:wrap}.court{font-size:2.4rem}.meta,.over,.tag,.unit,.person,.marks,.aggregate,.later,.call .person,.call .marks{font-size:.95rem}.matchline,.decktitle,.later{align-items:flex-start;flex-direction:column}.matchline h1,.decktitle h2,.call .decktitle h2{font-size:1.35rem}.where{font-size:1.6rem}.fighters{gap:5px}.fighter{padding:10px;display:block}.name,.call .name{font-size:2rem}.number,.call .number{font-size:2.5rem}.scorecell{text-align:left}.unit,.number{text-align:left;display:inline}.deck{padding:12px}.call .fighter{grid-template-columns:16% 1fr 16%;padding:9px}.call .marks{display:none}.call .scorecell{grid-column:3}.call .unit{display:block}}
-.first{display:inline-grid;place-items:center;border:.12em solid currentColor;border-radius:50%;width:1.6em;height:1.6em}.toolbar button:disabled{opacity:.5;cursor:default}
-@media(max-width:700px) and (orientation:portrait){.call .marks{display:block;grid-column:2;grid-row:2}}
-.side-badge.aka{color:white;background:#9d1931}.side-badge.shiro{color:#192125;background:white;border:1px solid #68736e}
-.toolbar [hidden]{display:none!important}.dojo-code{font-size:.6em;letter-spacing:normal;white-space:nowrap}
-
-.mast{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2cqw}
-.meta{font-size:clamp(28px,min(5.8cqw,7.4cqh),96px);font-weight:820;letter-spacing:-.045em;line-height:1.04}
-.wall{display:grid;text-align:right;line-height:1.12;white-space:nowrap}
-
-.wall time{font-size:clamp(22px,4.1cqh,56px);font-weight:720;font-variant-numeric:tabular-nums}
-.matchline{align-items:center}
-.call .screen{grid-template-rows:auto minmax(min-content,1fr) auto auto}
-.call .deck{display:flex;flex-direction:column;justify-content:center;border:0;padding:2cqh 2cqw}
-.call .decktitle h2{font-family:inherit}
-.call .decktitle h2{font-size:4cqh}.call .where{font-size:4cqh}
-
-.call .fighters{grid-template-columns:1fr 1fr;grid-template-rows:auto;gap:2cqw}
-.call .fighter{background:transparent;color:inherit;border-inline-start:.55cqw solid var(--red);padding:.4cqh 1cqw;grid-template-columns:minmax(0,1fr) auto;gap:0 1cqw}
-.call .fighter.white{background:transparent;border-color:white;box-shadow:none}
-.call .fighter>.tag{grid-column:1;font-size:2.5cqh}
-.call .fighter .name{font-size:7.6cqh}
-.call .scorecell{grid-column:2;grid-row:1 / 3}
-.call .number{font-size:10cqh}.call .marks{grid-column:2;grid-row:3;text-align:center}
-.call .fighter>div:nth-child(2){grid-row:2 / 4}
+:root{font-family:"Avenir Next",Avenir,system-ui,sans-serif;--ink:#17191c;--red:#982239;--paper:#faf9f6}
+*{box-sizing:border-box}body{margin:0;background:var(--ink);color:white}
+button,select{font:inherit;cursor:pointer;color:inherit;background:#292b30;border:1px solid #797a80;border-radius:.3rem;padding:.3rem .45rem}
+a{color:inherit} :focus-visible{outline:3px solid #7cb9ff;outline-offset:2px}
+[hidden]{display:none!important}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .85rem;padding:.45rem 1.3vw;background:#212327;font-size:.84rem}
+.toolbar a{margin-right:auto}.toolbar label{display:inline-flex;align-items:center;gap:.35rem}.toolbar .desk-preferences{margin:0}
+.restore{position:fixed;right:5px;top:5px;z-index:2;opacity:0}.restore:hover,.restore:focus-visible{opacity:1}
+.stage{container-type:size;height:calc(100svh - var(--bar,45px));min-height:530px}
+.screen{height:100%;padding:2cqh 2.2cqw;display:grid;grid-template-areas:"mast" "active" "deck" "foot";grid-template-rows:auto 1fr auto auto;gap:1.8cqh}
+.mast{grid-area:mast;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:1cqw}
+.court,.meta{font-weight:780;letter-spacing:-.045em;line-height:1.05}.court{font-size:min(5.2cqw,6.6cqh)}.meta{text-align:center;font-size:min(5.4cqw,7.1cqh)}
+.wall{text-align:right;font-size:4cqh;font-weight:650;font-variant-numeric:tabular-nums}
+.active{grid-area:active;display:grid;grid-template-rows:auto 1fr;gap:1.2cqh}.matchline{display:flex;align-items:baseline;justify-content:space-between;gap:1cqw}
+h1,h2{margin:0;line-height:1.12}h1{font-size:3.7cqh}.aggregate{font-size:2.4cqh;font-weight:600}
+.fighters{display:grid;grid-template-columns:minmax(0,1fr) 3.8cqw minmax(0,1fr);align-items:stretch}
+.fighter{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.8cqw;padding:2cqh 1.35cqw}
+.fighter.right{grid-template-columns:auto minmax(0,1fr);text-align:right}.fighter.right .identity{grid-column:2}.fighter.right .record{grid-column:1;grid-row:1}
+.red{background:var(--red);color:white}.white{background:var(--paper);color:var(--ink)}
+.tag{font-size:2.35cqh;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
+.name{font-size:min(5.8cqw,10.6cqh);font-weight:700;line-height:1.05;letter-spacing:-.05em}
+.person{font-size:min(1.65cqw,3cqh);font-weight:600}.team-name{display:block}
+.record{display:grid;grid-template-rows:auto 1.3em;font-size:min(3.8cqw,7.4cqh);gap:.24em}
+.points{display:grid;grid-template-columns:repeat(3,1.28em);gap:.11em}
+.point{display:grid;place-items:center;height:1.28em;font-weight:780;border-bottom:.045em solid currentColor;line-height:1}
+.point.first{border:.075em solid currentColor;border-radius:50%}
+.penalties{align-self:start;text-align:left;font-size:.88em;font-weight:700;line-height:1.05}.right .penalties{text-align:right}
+.draw-mark{align-self:center;text-align:center;font-size:4.1cqw;font-weight:700}
+.deck{grid-area:deck;background:white;color:var(--ink);padding:1.7cqh 1.7cqw}.deck h2{font-size:5cqh;letter-spacing:-.035em}
+.reporting{border-collapse:collapse;table-layout:fixed;width:100%;margin-top:.75cqh;text-align:left;line-height:1.1}
+.match-column{width:19%}.reporting th,.reporting td{padding:.55cqh .7cqw;overflow-wrap:anywhere}.reporting th:first-child{padding-left:0}
+.reporting thead th,.reporting tbody th{font-size:2.45cqh}.side-badge{display:inline-block;padding:.12em .48em}.aka{background:var(--red);color:white}.shiro{color:var(--ink);background:white;box-shadow:inset 0 0 0 1px #777}
+.reporting tbody td{font-size:min(3.1cqw,5cqh);font-weight:570}.reporting .next-pair td{font-size:min(4.2cqw,6.4cqh);font-weight:720;letter-spacing:-.035em}.dojo-code{font-size:.55em;white-space:nowrap}
+.reporting tr+tr>*{border-top:1px solid #aaa}.later{grid-area:foot;font-size:2.15cqh}
+.call .screen{background:#f1efeb;color:var(--ink);grid-template-areas:"mast" "deck" "active" "foot";grid-template-rows:auto 1fr auto auto}
+.call .mast{border-bottom:2px solid var(--ink);padding-bottom:1.2cqh}.call .deck{display:flex;flex-direction:column;justify-content:center;background:#242428;color:white;padding:2.3cqh 2cqw}
+.call .deck h2{font-size:6.3cqh}.call .reporting .next-pair td{font-size:min(4.9cqw,8cqh)}
+.call .fighter{padding:1.6cqh 1.2cqw}.call .name{font-size:min(4.9cqw,7.2cqh)}
+.call .fighter.white{border:1px solid #b9b5af}
 @media(max-width:700px) and (orientation:portrait){
- .mast{grid-template-columns:1fr auto}.meta{grid-column:1;grid-row:2;font-size:2.3rem}.wall{grid-column:2;grid-row:1 / 3}
- .matchline{align-items:flex-start}
- .call .screen{grid-template-rows:auto auto auto auto}.call .deck{padding:12px}
- .call .fighters{grid-template-columns:1fr}.call .fighter>.tag,.call .marks{font-size:.85rem}
- .call .fighter .name,.call .number{font-size:1.85rem}
- .call .where,.call .decktitle h2{font-size:1.3rem}
-}
-.mast{grid-template-columns:minmax(0,1fr) fit-content(52%) minmax(0,1fr)}
-.meta{text-align:center;overflow-wrap:anywhere}.court{min-width:0}.wall{justify-self:end}
-.marks,.call .marks{display:flex;align-items:center;gap:.24em;font-size:clamp(24px,min(4cqw,5.6cqh),85px);line-height:1;font-weight:750}
-.call .marks{justify-content:center}.first{flex:none;width:1.38em;height:1.38em;border-width:.085em}
-.reporting{border-collapse:collapse;table-layout:fixed;width:100%;margin-top:1cqh;text-align:left;line-height:1.12}
-.match-column{width:19%}.reporting th,.reporting td{padding:.5cqh .65cqw;overflow-wrap:anywhere;vertical-align:middle}
-.reporting th:first-child{padding-left:0}.reporting thead th{font-size:2.6cqh}
-.reporting .side-badge{display:inline-block;padding:.1em .5em}
-.reporting tbody th{font-size:clamp(14px,2.5cqh,38px)}.reporting tbody td{font-size:clamp(17px,3.7cqh,54px);font-weight:650}
-.reporting .next-pair td{font-size:min(4.4cqw,6.9cqh);letter-spacing:-.04em;font-weight:820;padding-bottom:1cqh}
-.reporting .next-pair th{font-weight:750}
-.reporting tr+tr>*{border-top:1px solid #83958d}
-.call .reporting .next-pair td{font-size:min(5cqw,8.1cqh);padding-bottom:1.6cqh}
-.reporting .redirected th{font-weight:850}.reporting .dojo-code{font-size:.58em;font-weight:600}
-@media(max-width:900px){
- .mast{grid-template-columns:minmax(0,1fr) auto;row-gap:.4rem}
- .meta{grid-column:1 / -1;grid-row:2}.wall{grid-row:1;grid-column:2}
-}
-@media(max-width:700px) and (orientation:portrait){
- .meta{font-size:2rem}.marks,.call .marks{font-size:1.6rem}.call .marks{grid-column:2;grid-row:3}
- .reporting{margin-top:.7rem}.match-column{width:23%}
- .reporting th,.reporting td{padding:.35rem .25rem}.reporting thead th,.reporting tbody th{font-size:.85rem}
- .reporting tbody td{font-size:1rem}.reporting .next-pair td,.call .reporting .next-pair td{font-size:1.25rem}
-}
-/* Keep the queue hierarchy consistent as the available display height changes. */
-.decktitle h2,.call .decktitle h2{font-size:5.2cqh;font-weight:750;letter-spacing:-.02em}
-.reporting{--queue-size:min(3.25cqw,5.3cqh)}
-.reporting tbody td{font-size:var(--queue-size);font-weight:600}
-.reporting .next-pair td,.call .reporting .next-pair td{font-size:calc(1.3 * var(--queue-size));letter-spacing:-.018em;font-weight:650;padding-bottom:.65cqh}
-.name{font-weight:650;letter-spacing:-.025em}
-@media(min-width:701px),(orientation:landscape){
- .score .screen{grid-template-rows:auto minmax(min-content,1fr) auto auto}
- .score .fighter,.call .fighter{grid-template-columns:auto auto;grid-template-rows:auto auto auto;justify-content:start;column-gap:2cqw;align-content:center}
- .fighter>.tag,.score .fighter>.tag{grid-column:1;grid-row:1}
- .fighter>div:nth-child(2),.call .fighter>div:nth-child(2){grid-column:1;grid-row:2 / 4}
- .fighter .scorecell{grid-column:2;grid-row:1 / 3;text-align:center}
- .fighter .marks,.score .fighter .marks{grid-column:2;grid-row:3;justify-content:center;margin-top:.35cqh}
- .fighter .number{font-size:min(7.4cqw,12cqh)}
- .unit{font-size:2cqh}
-}
-@media(max-width:700px) and (orientation:portrait){
- .decktitle h2,.call .decktitle h2{font-size:1.65rem}
- .reporting{--queue-size:1.1rem}
+.stage{min-height:0;height:auto;container-type:inline-size}.screen,.call .screen{height:auto;padding:12px;gap:14px;grid-template-rows:auto auto auto auto}
+.mast{grid-template-columns:1fr auto}.court,.meta{font-size:1.8rem}.meta{grid-row:2;grid-column:1/-1}.wall{grid-row:1;grid-column:2;font-size:1.25rem}
+.matchline{align-items:start;flex-direction:column}.aggregate,.later{font-size:.84rem}h1{font-size:1.15rem}.deck h2,.call .deck h2{font-size:1.65rem}
+.fighter,.fighter.right{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;padding:.65rem}
+.tag,.person{font-size:.8rem}.name,.call .name{font-size:1.8rem}.record{font-size:5.4cqw;align-self:end}.right .record{align-self:start}
+.deck,.call .deck{padding:.65rem}.reporting .match-column{width:25%}.reporting thead th,.reporting tbody th{font-size:.74rem}
+.reporting tbody td{font-size:1rem}.reporting .next-pair td,.call .reporting .next-pair td{font-size:1.14rem}.reporting th,.reporting td{padding:.4rem .2rem}
 }
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
 <label>Division <select id="mode"></select></label>
-<label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
+<label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Live tie 1–1</option><option value="penalty">Penalty point</option><option value="third">Three points</option><option value="draw">Confirmed hikiwake (team)</option></select></label>
+<label>Left side <select id="left"><option value="red">Red</option><option value="white">White</option></select></label>
 <label id="order-label">Call order <select id="order"><option value="scheduled">Scheduled · Q1 to Q4</option><option value="q4-first">Q4 next · Q2 then Q3</option><option value="q3-now">Q3 now · Q4, Q1, Q2</option><option value="final">Final · Last match</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <div class="desk-preferences" role="group" aria-label="Presenter preferences"><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
@@ -98,10 +67,11 @@
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>
 <script src="ladder.js"></script>
 <script src="scoring.js"></script>
+<script src="circle-rule.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const inputs=['layout','mode','sample','assignment','notation','order'];
+const inputs=['layout','mode','sample','assignment','notation','order','left'];
 let hidden=false;
 const fixtures=new Map();
 // Keep existing links to the individual and team examples valid.
@@ -118,7 +88,11 @@ function fixture(){
  if(!fixtures.has(key)){
   const previous=mode==='team'?'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay':isFinal()?'Semifinal 2 · '+DraftLadder.displayName('Kai Ueda')+' won 2–0':'R8 · '+DraftLadder.displayName('Kai Ueda')+' won 2–0';
   const events=startsQ3()?[]:[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
-  if(!startsQ3()&&sample==='tied')events.push({side:'white',type:'do'});
+  if(!startsQ3()){
+   if(['tied','draw','third'].includes(sample))events.push({side:'white',type:'do'});
+   if(sample==='third')events.push({side:'red',type:'kote'});
+   if(sample==='penalty')events.push({side:'white',type:'hansoku'});
+  }
   const divisionId=$('mode').selectedOptions[0].dataset.divisionId;
   const division=DraftScoring.divisions.find(d=>d.id===divisionId);
   fixtures.set(key,{division,previous,events});
@@ -155,27 +129,31 @@ function draw(){
  if(team&&$('assignment').value==='B')$('assignment').value='A';
  const dest=$('assignment').value;
  $('tools').hidden=hidden;$('restore').hidden=!hidden;
+ const drawOption=$('sample').querySelector('option[value="draw"]');
+ drawOption.disabled=!team;
+ if(!team&&$('sample').value==='draw')$('sample').value='tied';
  const currentFixture=fixture();
  const fresh=startsQ3();
  $('sample').parentElement.hidden=fresh;
- const events=currentFixture.events, kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
+ const events=currentFixture.events, kana=$('notation').value==='kana', line=DraftScoring.scoreline(events,DraftCircleRule.value());
  const fighters=team?teamFighters:isFinal()?[individualFighters[0],{side:'white',name:'Ueda',full:'Kai Ueda'}]:fresh?[
   {side:'red',name:'Kim',full:'Clara Kim'}, {side:'white',name:'Ono',full:'Haru Ono'}
  ]:individualFighters;
- const card=f=>{
-  let score=0, marks='';
-  function add(type,first){
-   const label=type==='hansoku'?'Hansoku':type==='penalty'?'Penalty point':type[0].toUpperCase()+type.slice(1);
-   marks+='<span class="'+(first?'first':'')+'" aria-label="'+(first?'First point · ':'')+label+'">'+DraftScoring.symbol(type,kana)+'</span> ';
-  }
-  events.forEach((event,i)=>{
-   if(event.voided)return;
-   const mark=annotations[i];
-   if(event.side===f.side){add(event.type,mark.first);if(event.type!=='hansoku')score++}
-   if(mark.awardSide===f.side){score++;add('penalty',mark.awardFirst)}
-  });
-  return '<article class="fighter '+f.side+'"><span class="tag">'+f.side+' tasuki</span><div><div class="name">'+f.name+'</div><div class="person">'+DraftLadder.displayName(f.full)+(team?' · '+f.teamName:'')+'</div></div><div class="scorecell"><span class="number">'+score+'</span><span class="unit">ippon</span></div><div class="marks">'+marks+'</div></article>';
+ const left=$('left').value;
+ const orderedFighters=fighters.slice().sort((a,b)=>Number(b.side===left)-Number(a.side===left));
+ const card=(f,index)=>{
+  const positions=index===0?[0,1,2]:[2,1,0];
+  const marks=positions.map(position=>{
+   const point=line.points[position];
+   if(!point||point.side!==f.side)return '<span class="point" aria-hidden="true"></span>';
+   return '<span class="point'+(point.first?' first':'')+'" aria-label="Point '+(position+1)+' · '+point.type+'">'+DraftScoring.symbol(point.type,kana)+'</span>';
+  }).join('');
+  const penalty=line.hansoku[f.side]?'<span role="img" aria-label="Outstanding hansoku" title="Hansoku">△</span>':'';
+  const affiliation=DraftLadder.displayName(f.full)+(team?'<span class="team-name">'+f.teamName+'</span>':'');
+  return '<article class="fighter '+f.side+(index?' right':'')+'"><div class="identity"><span class="tag">'+f.side+' tasuki</span><div class="name">'+f.name+'</div><div class="person">'+affiliation+'</div></div><div class="record"><div class="points">'+marks+'</div><span class="penalties">'+penalty+'</span></div></article>';
  };
+ const drawn=team&&$('sample').value==='draw';
+ const board=orderedFighters.map(card).join('<span class="draw-mark"'+(drawn?' aria-label="Confirmed hikiwake"':'')+'>'+(drawn?'×':'')+'</span>');
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':isFinal()?'Final':fresh?'Quarterfinal 3':'Quarterfinal 1';
  $('order-label').hidden=team;
@@ -204,20 +182,21 @@ function draw(){
   return name+(code?' <small class="dojo-code">('+code+')</small>':'');
  }
  function queueRow(bout,label,style){
-  const cells=bout.names.map(name=>'<td>'+(name?fighterName(name):'Awaiting pairing')+'</td>').join('');
+  const names=left==='red'?bout.names:bout.names.slice().reverse();
+  const cells=names.map(name=>'<td>'+(name?fighterName(name):'Awaiting pairing')+'</td>').join('');
   return '<tr class="'+style+'"><th scope="row">'+label+'</th>'+cells+'</tr>';
  }
  let deck='<section class="deck"><div class="decktitle"><h2>No further matches scheduled</h2></div>';
  if(nextPair){
   const waiting=dest==='waiting'||!nextPair.names.every(Boolean);
-  const headers=['Red','White'].map((side,i)=>'<th scope="col"><span class="side-badge '+(i?'shiro':'aka')+'">'+side+' tasuki</span>'+(team?' · '+(i?'Cedar Hill':'West Bay'):'')+'</th>').join('');
+  const headers=orderedFighters.map(f=>'<th scope="col"><span class="side-badge '+(f.side==='white'?'shiro':'aka')+'">'+f.side[0].toUpperCase()+f.side.slice(1)+' tasuki</span>'+(team?' · '+f.teamName:'')+'</th>').join('');
   const next=waiting?'<tr class="next-pair"><th scope="row">'+nextPair.label+'</th><td colspan="2">Awaiting confirmed pairing</td></tr>':queueRow(nextPair,nextPair.label+(nextPair.court!==currentCourt?' · Court '+nextPair.court:''),'next-pair');
   const tail=laterPairs.map(bout=>queueRow(bout,bout.label+(bout.court!==currentCourt?' · Court '+bout.court:''),'')).join('');
   const redirect=moved?queueRow(moved,'Moved to Court B · '+moved.label,'redirected'):'';
   deck='<section class="deck"><div class="decktitle"><h2>On deck</h2></div><table class="reporting" aria-label="Upcoming pairings"><colgroup><col class="match-column"><col><col></colgroup><thead><tr><td></td>'+headers+'</tr></thead><tbody>'+next+tail+redirect+'</tbody></table>';
  }
  const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court '+currentCourt+'</div><div class="meta" id="current-division"></div><div class="wall"><time id="local-time" aria-label="Local time"></time></div></header>';
- const active='<section class="active"><div class="matchline"><div><h1>On court · '+title+'</h1>'+aggregate+'</div></div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
+ const active='<section class="active"><div class="matchline"><h1>On court · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+board+'</div></section>';
  $('stage').className='stage '+(call?'call':'score');
  $('stage').innerHTML='<div class="screen">'+mast+active+deck+'</section><footer class="later"><span>Previous · '+fixture().previous+'</span></footer></div>';
  updateWallTime();
@@ -229,5 +208,6 @@ function toggle(){hidden=!hidden;save();if(!hidden)$('hide').focus()}
 $('hide').onclick=toggle;$('restore').onclick=toggle;
 document.addEventListener('keydown',e=>{if(!document.querySelector('dialog[open]') && !['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName) && e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){e.preventDefault();toggle()}});
 setInterval(updateWallTime,1000);
+DraftCircleRule.attach($('notation'),draw);
 window.addEventListener('resize',draw);window.addEventListener('popstate',load);load();
 </script></body></html>

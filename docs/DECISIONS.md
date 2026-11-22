@@ -138,3 +138,7 @@ For divisions using this format, schedule consolation after opening-round bouts 
 **D38. Keep bout timing at the court desk** (Nov 22)
 
 A court may use a separate physical timer. Displaying the remaining time to spectators can also prompt sideline coaching as the clock runs down. The public TV shows the time of day. The timekeeper sees the bout countdown and its pause and expiry signals at the desk.
+
+**D39. Give each bout one row on the court scoresheet** (Nov 22)
+
+Volunteers often reconcile several bouts against the official paper sheet. Keep the names, dojo codes and marks for adjacent bouts visible together. Give the selected bout one set of entry and correction controls. Preserve the order of awarded points and reserve the centre × for a confirmed draw so a live 1–1 reads correctly. Court TVs use the same marks and ordering. The presenter can reverse both sides to match the hall, and the event chooses its first-point circling convention.
