@@ -117,3 +117,6 @@ New bout entries capture the pairing and effective rules that the court saw. A s
 
 **D32. Recover with public trust and a fresh writer** (Nov 21)
 Commit each local command and its signed retry reference atomically. Backups preserve public verification data and drop permission to resume a writer sequence. Signed changes of main-table or court authority allow a fresh writer to continue. This avoids divergent histories when the backup predates a surviving peer's copy.
+
+**D33. Record the organizer’s decisions at bracket and team boundaries** (Nov 21)
+A late placement names the proposed slot or pool so replay can verify it is still available. A first-loss feed stays open for a possible correction or clearance until the organizer explicitly closes it as a bye against a specific result. A projected team forfeit can change with medical clearance. The court can confirm terminal forfeits, preserving the awarded result and allowing a later paper correction. A final kachinuki draw that exhausts both lineups requests a representative decision.

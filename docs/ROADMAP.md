@@ -20,14 +20,14 @@ Goal: the domain model and log, with no UI, proven by tests.
 - [x] Club record linking members across sessions (Club record, D16)
 - [x] Divisions, stages, match rules, tie policy with per-stage/round overrides (Divisions, D10)
 - [x] Round robin standings with configurable tiebreak order (Stages, D9)
-- [ ] Single elimination with byes, feed rules (Stages, Feed rules)
-- [ ] Reproducible draws from a recorded seed (Draw rules)
-- [ ] Team matches: point match and kachinuki, any team size, daihyosen, someone fighting twice (Team matches, D15)
+- [x] Single elimination with byes, feed rules (Stages, Feed rules)
+- [x] Reproducible draws from a recorded seed (Draw rules)
+- [x] Team matches: point match and kachinuki, any team size, daihyosen, someone fighting twice (Team matches, D15)
 - [x] Special outcomes: fusen, kiken with cause, hantei, hikiwake, out-of-rules results flagged not rejected (Special outcomes, D8, D9)
-- [ ] Late-arrival placement logic (Late arrivals, D12)
+- [x] Late-arrival placement logic (Late arrivals, D12)
 - [x] SQLite store (`modernc.org/sqlite`, WAL), atomic writes, manual `Backup`
 - [x] Golden-file test: pool of 5
-- [ ] Golden-file tests: 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams
+- [x] Golden-file tests: 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams
 - [x] Property tests: accepted event ordering and log convergence under shuffle, duplication, and partition (Invariants to test)
 - [x] Property tests: individual tournament and pool standings converge after partition and replay from SQLite
 - [ ] Property tests: full tournament replay including draws, brackets and team progression (Phase 1d)

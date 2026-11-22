@@ -253,6 +253,7 @@ A division is a graph of stages connected by feed rules, which covers pools, eli
 A feed rule says where a competitor goes: "winner of match M → slot S of bracket B" or "loser of match M → slot S" or "pool P rank 2 → slot S". Brackets are generated from rules and derived from results, so corrections propagate correctly.
 
 - **Consolation:** losers of each competitor's first match actually fought feed the consolation bracket. Eligibility is the organizer's decision per division, made at setup with built-in guidance explaining the trade-offs (fairness to bye recipients vs. predictable bracket size and an earlier consolation draw). Default: a bye does not count as a first match, so a competitor who had a bye and then lost their first fought match qualifies. A fusen win is treated like a bye (same setting). A loss by kiken or fusen does not qualify by default; court authority or the main table can reinstate a kiken loser cleared by a doctor.
+- When a completed result supplies no eligible first-match loser, the organizer may close its open consolation slot as a bye. The signed decision references the reviewed result. A correction to a fought downstream pairing keeps the actual participants visible for reconciliation.
 - Consolation draws can be generated once all first matches finish (cleaner) or progressively (faster); configurable.
 
 ### Special outcomes
@@ -313,6 +314,7 @@ Events often start before everyone has arrived. Late arrivals are always include
 - Team format is chosen per division:
   - **Point match (default):** each position fights its counterpart once; team result by individual wins, then total ippon; still tied → daihyosen (representative bout).
   - **Kachinuki (winner stays on):** the winner of each bout stays on to face the opponent's next member; a draw eliminates both; the team that runs out of members loses. Required: used in Japan (e.g. Gyokuryūki) and locally (e.g. UBC Taikai). Needs its own court match flow.
+- After a kachinuki draw exhausts both lineups, the court can use a representative bout. A terminal forfeit stays provisional until the owning court confirms it. Later medical clearance can return the competitor to future bouts while preserving confirmed forfeits.
 - Empty positions forfeit that bout; substitutions from the team roster are allowed per division rules.
 
 ## Court stations

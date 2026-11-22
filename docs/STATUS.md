@@ -19,6 +19,8 @@ Last updated: 2026-11-21.
 - Go module `github.com/kevin-buckham/shinpanda`. `internal/core` implements signed envelopes, authoring, hybrid logical clocks, quarantine, deterministic event ordering, and version vectors. `internal/store` provides the SQLite event store, atomic writes, manual backups, and restart replay.
 - Phase 1a and Phase 1b are complete. Core replay produces club records, tournament rosters, courts, divisions, stages, pools, teams, individual results and pool standings. The five-person pool has a golden fixture. Signed tournament histories converge under partition, duplication and reordering and reproduce their standings after a SQLite restart.
 - Post-1b core supports recorded rule snapshots, scheduled entrants and actual bouts, independent team lineups, editable paper scorecards with attributed history, durable idempotent writes, portable public trust, and temporal main/court roles. See D30–D32. The operator UI, account sign-in and verification of external approval receipts are future work.
+- Phase 1c adds seeded pool and elimination draws, manual seeds and dojo separation. Winner, loser, pool rank and eligible first-loss feeds follow corrections. The 37-person fixture plays six rounds with 27 byes and 36 actual results. A durable SQLite test changes a semifinal before and after a final was fought.
+- Team encounters support point match, kachinuki, daihyosen and repeated lineup positions. A doctor’s clearance is recorded against the injury, even when an opponent’s foul made the injured competitor the winner. Late arrivals can enter an active or new pool, take an open bye, fight a play-in, or join an organizer-selected consolation or friendly activity.
 - Manual backups sync their snapshot before publishing it at the requested path. Automatic backup scheduling remains in Phase 2.
 - Device identities and signing keys are scoped to each log (D29). Enrollment tooling will provision these identities. Club member and tournament UUIDs provide links across logs.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
@@ -37,9 +39,8 @@ Last updated: 2026-11-21.
 
 Phase 1 is split into four plans: **1a event log**, 1b tournament model, 1c brackets and teams, 1d simulator and the Phase 1 gate.
 
-1. **Write and execute plan 1c:** single elimination with byes, feed rules, reproducible draws, team matches (point match and kachinuki, any size, daihyosen, someone fighting twice), late-arrival placement. Use the recorded kiken cause and affected competitor for subsequent bout eligibility, medical clearance and team forfeits. Golden-file tests: 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams.
-2. **Write and execute plan 1d:** tournament simulator and the **Phase 1 gate:** a recorded 300-competitor tournament replays deterministically from the log.
-3. **Then Phase 2:** the single-laptop club session (see DESIGN.md, MVP scope and phases), including results export to Excel, CSV, and PDF (D27). Decide the UI framework (Svelte or React) at the start of Phase 2.
+1. **Write and execute plan 1d.** Build the tournament simulator and run the Phase 1 gate. Record a 300-competitor tournament with pools, elimination, team bouts and paper corrections. Verify equivalent projections after reordered and duplicated delivery and SQLite restart. Measure durable write latency at tournament size.
+2. **Then Phase 2.** Build the single-laptop club session, including results export to Excel, CSV and PDF (D27). Decide the UI framework at the start of Phase 2.
 
 ## Still open
 

@@ -81,6 +81,30 @@ func TestBracket37Golden(t *testing.T) {
 	if got != string(want) {
 		t.Fatalf("bracket differs:\n%s", got)
 	}
+	// Play the same fixture to completion through the court's signed path.
+	// The first seed stays on the red side and wins each bout in this scenario.
+	var final EntityID
+	for round := 1; round <= 6; round++ {
+		for _, mid := range s.StageQueue(stage) {
+			m := s.Schedule[mid]
+			if m.Round != round {
+				continue // A bye may make a later-round bout ready immediately.
+			}
+			p := ResultPayload{MatchID: mid, Score: &BoutScore{RedIppon: 2}, Outcome: RecordedOutcome{Kind: OutcomePoints}}
+			raw, err := s.PrepareMatchPayload(MatchEnded, p, "AB", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			add(MatchEnded, raw)
+			if round == 6 {
+				final = mid
+			}
+		}
+		s = FoldTournament(log, "main")
+	}
+	if len(s.Diagnostics) != 0 || len(s.Matches) != 36 || s.Matches[final].Result == nil || s.Matches[final].Result.Winner != roster[0] || len(s.StageQueue(stage)) != 0 {
+		t.Fatalf("completed 37-person ladder: bouts=%d final=%+v diagnostics=%v", len(s.Matches), s.Matches[final], s.Diagnostics)
+	}
 }
 
 func TestPoolDrawAndRankFeed(t *testing.T) {
