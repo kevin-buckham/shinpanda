@@ -51,13 +51,17 @@ The source of truth is an append-only event log per tournament. Every derived vi
 | `hlc` | Hybrid logical clock: ordering across devices despite clock drift |
 | `wall_time` | Device wall clock, for display and audit only |
 | `device_id` | Enrolled device that authored the event |
-| `operator` | Optional initials of the person at the table |
+| `operator` | Operator initials. A newly authored score or result correction requires initials. |
+| `attribution` | Optional actor and approval references, signed by the device. |
+| `request` | Durable action ID and digest, used to recognize retries across recovery and import. |
 | `type` | Event type (see below) |
 | `payload` | Type-specific body |
 | `supersedes` | Optional event\_id this event corrects |
 | `sig` | Ed25519 signature by the authoring device |
 
 Merge = set union on `event_id`. Re-receiving an event is a no-op, so network sync and USB import share one code path.
+
+Event signing retains the v1 bytes for legacy entries. Entries with a retry receipt or additional attribution use the v2 signature prefix. All devices exchanging these entries need a reader that supports v2 verification.
 
 ### Club record
 
@@ -80,6 +84,10 @@ Each tournament or club log has its own enrolled device identities and signing k
 - Which form displays show is a per-tournament setting with regional defaults: Japan shows names as written (kanji); elsewhere shows romanized names, even for competitors whose nafuda carries kanji. Outside Japan the nafuda shows the romanized family name, a convention seen across Canada, the US, GB, Switzerland, the Netherlands, and France.
 - Court views and call screens show the nafuda name prominently, with full name and dojo secondary, so spectators and shinpan can match screen to competitor at a glance.
 - **Disambiguation:** when two competitors with the same nafuda name appear on the same screen (siblings, common surnames in one pool), the display adds a given-name initial ("TANAKA K." / "TANAKA H."), or the dojo if that still doesn't separate them. Only when needed, so normal displays stay clean.
+
+### People and approvals
+
+The enrolled device signs each entry. An operator can enter initials offline. Optional attribution records the person who entered the change with a local user ID, a display name, or an external account issuer and subject. An entry can also carry approvals from other people, each with an approval method and a reference to its evidence. These fields describe the claims in the signed event. Account verification and approval policies belong to a future authentication layer. That layer must bind its approval receipt to the particular edit before displaying it as verified. Keep biometric samples, passwords and reusable login tokens outside tournament records.
 
 ### Ordering and conflicts
 
@@ -120,7 +128,9 @@ Every match has exactly one owning court at a time. Ownership defaults from the 
 
 The Go payload types specify their JSON field names. Domain references use lowercase hyphenated UUIDs. Club members have a stable member ID across sessions, while each session has its own competitor roster. A stage may contain several independently identified pools. Each pool has its own roster and standings.
 
-The match captures its rules on its first scoring action, start or confirmation. The confirmation carries the court's decision and can include the complete score from paper. A correction refers to the active result through the envelope's `Supersedes` field. Voiding it restores the live tally and removes the result from standings. The original event remains available for audit.
+The durable writer includes the effective bout rules and the court's actual pairing in new start, scoring and final-entry payloads. A late-arriving rule change leaves those signed values intact during replay. Older events lacking a snapshot use the legacy inference rules. The confirmation carries the court's decision and can include the complete score from paper. A correction refers to the active result through the envelope's `Supersedes` field. Voiding it restores the live tally and removes the result from standings. The original event remains available for audit.
+
+Scheduled elimination or team matches can contain direct entrants, byes, winner/loser feeds or one-based team lineup positions. Lineups can repeat a roster member or leave a position vacant. Pending slots follow corrected upstream results. Once the court records the actual bout, a mismatch becomes a diagnostic for the organizer.
 
 The default individual bout lasts three minutes, with a two-ippon target and unlimited encho. Organizers can set division rules and override them per stage or round. Pool ranking uses two points for a win and one for an eligible draw by default. It applies the configured criteria to each group still tied. A completed pool can return joint ranks requiring a play-off. A competitor ID supplies a repeatable display order within a joint rank.
 
@@ -152,6 +162,12 @@ Two transports, one merge: devices exchange events over the LAN when it works an
 - Import: plug in the stick; the app detects packs automatically and shows a one-line summary ("Court 3: 14 new results"). Import is idempotent, so importing twice or out of order is harmless.
 - Main-table-originated packs (draws, player lists, court moves) flow the other way the same way.
 - Signature check fails or tournament ID mismatch: refuse with a plain-language reason.
+
+### Durable entry and recovery
+
+Use `Store.Write` for local operator actions. Supply the same request ID when retrying the same command. The immediate SQLite transaction signs the event with the next sequence and records the event and receipt together. Only acknowledge or display a successful save after commit. Imports retain signed events including their request receipts. Retrying an imported, applied action returns the first applied event. A stale correction still needs an operator decision, including when it refers to a duplicate event from another writer.
+
+The initial main-table device stays the bootstrap identity for replay. `BackupMainDesignated` records a standby, `MainChanged` advances authority, and `CourtDeviceChanged` rebinds a court. Earlier events retain their earlier authority. A published recovery snapshot includes public verification keys, bootstrap identity and retry history, with local writing disabled. Activate a fresh log-scoped writer on the spare. If the original writer is unavailable, the designated standby can authorize a fresh main-table identity using a detached signature bound to the log, role revision and fresh public key. Protect the private recovery key separately. Use the backup API for portable copies. A raw filesystem clone of a live writer also clones its local writer configuration.
 
 ### Device replacement
 
@@ -340,6 +356,8 @@ At most events today the paper scoresheet is the official record: a court volunt
 - Print or export each court's scoresheets with pre-filled match pairings and a QR code per match, so a court that loses its laptop keeps going on paper.
 - **Paper check at the main table:** when a runner's sheet arrives, the main table scans the match QR code and marks it "checked against paper", or records a correction if it differs. Unchecked and mismatched matches are visible on the oversight dashboard.
 - Bulk-enter mode for back-filling paper results quickly, with the original wall time recorded.
+
+The organizer can select paper or electronic as the official record at tournament creation. Paper is the default. A live confirmation can drive displays while the sheet remains authoritative. The owning court or main table may reconcile the confirmed card later with initials. The paper source and an explanatory note are optional. A supervised edit can record both the scorekeeper and the approver. A correction may change a strike target, add a missed point or mark a strike as torikeshi. A waved-off strike remains visible in the history and contributes zero ippon. Replay retains the live card and every before/after revision. Two operators editing the same version must reconcile a stale edit.
 
 ### Input options
 

@@ -108,3 +108,12 @@ UVic tests need results files. Excel via `excelize` (pure Go, BSD-3, no cgo), on
 
 **D28. Project name: Shinpanda** (Nov 21)
 *Shinpan* (referee) + panda, with a mascot: a panda shinpan holding red and white flags. Reason: memorable, spelled correctly when heard aloud, friendly for youth and newcomers, and calm in tone. Rejected: Taikai (generic word for tournament, unsearchable), Shinpanic ("panic" is the wrong message), Tie-K-Eye (heard aloud it gets typed as "taikai"; awkward as a repo or binary name), Seme-phore (*seme* is misread in English, collides with the Semaphore CI product, and has a fandom slang meaning), Ippon/Zanshin (crowded with existing martial-arts brands). Conflict check: no kendo or software product named Shinpanda found; shinpanda.com, .org, and .ca were unregistered on Nov 21; the GitHub username `shinpanda` is taken by an unrelated personal account, so the repository is `github.com/kevin-buckham/shinpanda`. A formal trademark search has not been done. Tagline candidates: "Keep an eye on every court", "Once ippon a time" (practice mode).
+
+**D30. Keep human attribution separate from device authority** (Nov 21)
+New scoring corrections require operator initials. Optional actor identifiers and approval evidence references travel with the signed entry. An organizer can use paper as the official record and reconcile the display after a bout, preserving the observed and corrected marks. This supports supervised junior scorekeepers and future account-based approvals while keeping today's club operation offline.
+
+**D31. Bind history to the court's recorded context** (Nov 21)
+New bout entries capture the pairing and effective rules that the court saw. A scheduled bracket slot or team lineup position may change after a correction. A recorded bout retains its participants and the organizer sees a flag if the feed now differs.
+
+**D32. Recover with public trust and a fresh writer** (Nov 21)
+Commit each local command and its signed retry reference atomically. Backups preserve public verification data and drop permission to resume a writer sequence. Signed changes of main-table or court authority allow a fresh writer to continue. This avoids divergent histories when the backup predates a surviving peer's copy.

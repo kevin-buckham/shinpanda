@@ -13,6 +13,9 @@ Goal: the domain model and log, with no UI, proven by tests.
 - [x] Hybrid logical clock (Ordering and conflicts)
 - [x] Append-only log, merge as set union, idempotent import
 - [x] Fold to derived tournament state (Phase 1b)
+- [x] Signed bout rules and actual pairings, schedule slots and independent team lineups
+- [x] Live and paper scorecard corrections with initials, optional human attribution and an audit trail
+- [x] Durable operator writes, replayable authority changes and recovery snapshots with public trust
 - [x] Entities with stable IDs; competitor with the international name model and scheme-tagged external IDs (Identity, D14)
 - [x] Club record linking members across sessions (Club record, D16)
 - [x] Divisions, stages, match rules, tie policy with per-stage/round overrides (Divisions, D10)

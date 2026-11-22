@@ -18,6 +18,7 @@ Last updated: 2026-11-21.
 - Design complete enough to start Phases 1 and 2. All original open questions are resolved except those listed below.
 - Go module `github.com/kevin-buckham/shinpanda`. `internal/core` implements signed envelopes, authoring, hybrid logical clocks, quarantine, deterministic event ordering, and version vectors. `internal/store` provides the SQLite event store, atomic writes, manual backups, and restart replay.
 - Phase 1a and Phase 1b are complete. Core replay produces club records, tournament rosters, courts, divisions, stages, pools, teams, individual results and pool standings. The five-person pool has a golden fixture. Signed tournament histories converge under partition, duplication and reordering and reproduce their standings after a SQLite restart.
+- Post-1b core supports recorded rule snapshots, scheduled entrants and actual bouts, independent team lineups, editable paper scorecards with attributed history, durable idempotent writes, portable public trust, and temporal main/court roles. See D30–D32. The operator UI, account sign-in and verification of external approval receipts are future work.
 - Manual backups sync their snapshot before publishing it at the requested path. Automatic backup scheduling remains in Phase 2.
 - Device identities and signing keys are scoped to each log (D29). Enrollment tooling will provision these identities. Club member and tournament UUIDs provide links across logs.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
@@ -42,10 +43,7 @@ Phase 1 is split into four plans: **1a event log**, 1b tournament model, 1c brac
 
 ## Still open
 
-- Phase 1c design review: distinguish scheduled bracket slots, team lineups and actual bouts. Cover an unresolved semifinal feed, a bye reassigned to a late arrival and one competitor fighting twice. Record the rules revision known to the court at start or final entry. A temporary replay test showed that a rule edit arriving later with an earlier HLC changed a confirmed fusen award from two ippon to one.
-- Before the Phase 2 scoring UI, define how live actions such as a mis-entered hansoku are undone and make the durable save the boundary for acknowledging an operator's action.
-- Before multi-device recovery, model authority changes over time and define which public trust data accompanies a backup. Temporary tests showed that changing the main device on replay loses the original tournament, and two writers resumed from the same sequence can produce different signed histories for which version-vector sync reports no missing events.
-
+- Benchmark durable writes at the 300-person simulator gate. The correctness-first path replays signed history inside the write transaction. Partitioned retries referring to a discarded duplicate score event can require human review.
 - Phase 5 arbitration must let the main table adopt a flagged non-owner report when a match has no accepted result. Phase 1b supports main-table corrections to an existing confirmed result.
 - Japan: required results paperwork (unconfirmed; export templates are the plan).
 - Backup link outside Wi-Fi bands: prototype powerline, Wi-Fi HaLow, and SX1262 at a real venue (Phase 3+).
