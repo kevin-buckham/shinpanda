@@ -14,6 +14,7 @@
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;margin-top:.6rem}.actions button{margin:0;padding:.55rem .2rem}.actions button:last-child{grid-column:span 2}.stamps{display:flex;flex-wrap:wrap;gap:.22rem;min-height:1.7rem}.stamp{font:700 1.1rem/1.45 system-ui;display:inline-grid;place-items:center;min-width:1.6em;height:1.6em}.first{border:2px solid currentColor;border-radius:50%}.on-deck{background:#eaf0da;border-radius:8px;padding:.85rem}.on-deck strong{font:600 1.35rem/1.25 Georgia,serif}.choice input[type=radio]{margin:0}.choices{display:flex;flex-wrap:wrap;gap:.4rem}.choices label{margin:0;cursor:pointer}.choices label:has(:checked),button[data-kana][aria-pressed=true]{background:var(--forest);color:white}.clock{font:700 1.2rem ui-monospace,monospace}.side{min-width:0}
 @media(max-width:760px){.layout>.left,.layout>aside{display:contents}#queue{grid-row:2}#paper{grid-row:3}#next{grid-row:4}}
 .call-side{display:inline-flex;align-items:center;gap:.35em}.call-side::before{content:"";display:inline-block;width:.46em;height:1.1em;transform:skew(-10deg);flex:none;background:#a52738;border:1px solid #7d2330}.call-side.white::before{background:white;border-color:#59655d}.call-pair{display:flex;gap:.4rem 1.1rem;flex-wrap:wrap}
+.call-side.dl-unresolved::before{border-color:#89918d}.call-side.red.dl-unresolved::before{background:#bc9599}
 </style>
 </head>
 <body>
@@ -77,6 +78,7 @@ function updateFeeds(){
  for(const b of bouts.filter(b=>b.feeds)){
   if(b.status==='done' || b.status==='live')continue;
   const feeders=b.feeds.map(id=>bouts.find(x=>x.id===id));
+  b.unresolved=feeders.map(x=>!x.winner);
   [b.red,b.white]=feeders.map(x=>x.winner || 'Winner of '+x.id);
   b.status=feeders.every(x=>x.status==='done' && x.winner)?'ready':'waiting';
  }
@@ -104,7 +106,7 @@ const el=id=>document.getElementById(id);
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
 const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready');
 const pair=b=>b.red+' / '+b.white;
-const callPair=b=>'<span class="call-pair">'+['red','white'].map(side=>'<span class="call-side '+side+'">'+(side==='red'?'Red':'White')+' · '+b[side]+'</span>').join('')+'</span>';
+const callPair=b=>'<span class="call-pair">'+['red','white'].map((side,i)=>'<span class="call-side '+side+(b.unresolved?.[i]?' dl-unresolved':'')+'">'+(side==='red'?'Red':'White')+' · '+b[side]+'</span>').join('')+'</span>';
 function say(message){el('notice').textContent=message}
 function modal(title,body,button,action){dialogAction=action;el('dialogBody').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+body;el('confirm').textContent=button;el('dialog').showModal()}
 el('cancel').onclick=()=>el('dialog').close();
@@ -126,7 +128,7 @@ function render(){
  }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">Start '+up.id+'</button></div>'}
  else{
   const later=bouts.find(x=>x.court===court && x.status==='waiting');
-  card+='<h2>'+(later?'Awaiting '+later.feeds.join(' and '):'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
+  card+='<h2>'+(later?'Awaiting pairing':'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
  }
  el('score').innerHTML=card+'<div class="controls rule"><span>Scorecard marks</span>'+[false,true].map(k=>'<button class="small" data-kana="'+k+'" aria-pressed="'+(kana===k)+'">'+(k?'メ コ ド ツ':'M K D T')+'</button>').join('')+'</div>';
  const q=(bout,rank)=>'<div class="queueitem '+(rank==='On deck' || (!b && rank==='Up now')?'on-deck':'')+'"><p class="eyebrow">'+rank+' · Report to Court '+bout.court+'</p><strong><span class="num">'+bout.id+'</span> '+callPair(bout)+'</strong></div>';
@@ -140,7 +142,7 @@ function render(){
  el('queue').innerHTML=queue+'<p class="rule"><a href="#division-draw">All 15 matches · reporting courts and ladder</a></p>';
  const following=up && bouts.find(x=>x.feeds?.includes(up.id));
  el('next').hidden=!following;
- if(following)el('next').innerHTML='<p class="eyebrow">Winner of '+up.id+' / Report to Court '+following.court+'</p><h2>'+round(following)+'</h2><p>'+callPair(following)+'</p>';
+ if(following)el('next').innerHTML='<p class="eyebrow">'+(following.status==='waiting'?'Awaiting pairing':'Next round')+' · Court '+following.court+'</p><h2>'+round(following)+'</h2><p>'+callPair(following)+'</p>';
  const history=completed.filter(x=>x.court===court).slice().reverse();
  el('paper').innerHTML='<p class="eyebrow">Completed / Court '+court+'</p><h2>Previous bouts</h2>';
  if(!history.length)el('paper').insertAdjacentHTML('beforeend','<p class="caption">No completed bouts on this court yet.</p>');
