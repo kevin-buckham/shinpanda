@@ -30,6 +30,7 @@
 </main>
 <dialog id="handoff"><h2>Move pending bouts</h2><form id="move-form"><p id="summary"></p><label>Destination court<select id="destination"></select></label><label>Volunteer initials<input id="mover" type="text" required maxlength="12" pattern=".*[^ ].*" autocomplete="off"></label><p class="meta">This practice floor simulates the source court’s acknowledgement.</p><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Confirm move</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="timer-settings.js"></script>
 <script src="ladder.js"></script>
 <script>
 'use strict';
@@ -48,7 +49,12 @@ let current=bouts[0];
 let kana=false;
 let operator='';
 let paperIndex=0;
+const division=DraftScoring.divisions.find(item=>item.id==='open');
 const clocks=new Map();
+function boutClock(b){
+ if(!clocks.has(b.id))clocks.set(b.id,division.createClock());
+ return clocks.get(b.id);
+}
 function node(tag,text,className){
  const el=document.createElement(tag);
  if(text!==undefined) el.textContent=text;
@@ -230,37 +236,46 @@ function scoreCard(b){
  return scores;
 }
 function clockPanel(b){
- if(!clocks.has(b.id))clocks.set(b.id,DraftScoring.clock());
- const clock=clocks.get(b.id);
+ const clock=boutClock(b);
  const controls=node('div',undefined,'actions');
  const display=node('output',DraftScoring.formatTime(clock.remaining()),'clock');
  display.id='clock';display.setAttribute('aria-live','off');
- const button=action('',()=>{if(clock.running())clock.stop();else clock.start();refreshClock();});
+ const button=action('',()=>{if(clock.running())clock.stop();else clock.start();renderDetail();refreshClock();byId('clock-toggle').focus();});
  button.id='clock-toggle';
  const state=node('span');state.id='clock-state';
  const flag=node('span',undefined,'time-flag');flag.id='clock-flag';flag.setAttribute('aria-hidden','true');
  const reset=action('Reset clock',()=>{
   if(clock.running() || !clock.used())return;
   if(window.confirm('Reset the '+b.id+' clock to '+DraftScoring.formatTime(clock.initialSeconds)+' and leave it stopped?')){
-   clock.reset();refreshClock();
+   clock.reset();renderDetail();refreshClock();byId('clock-toggle').focus();
   }
  });
  reset.id='clock-reset';
- controls.append(node('span','Bout timer'),display,button,flag,state,reset);
+ const period=clock.period==='encho'?'Encho '+clock.enchoNumber:'Regulation';
+ controls.append(node('span',period+' timer'),display,button,flag,state,reset);
  return controls;
+}
+function attachTimerSettings(host,b){
+ const clock=boutClock(b);
+ DraftTimerSettings.attach(host,{
+  clock,onChange:()=>{renderDetail();refreshClock();},markCount:()=>b.points.length,
+  canEncho:()=>{const [red,white]=totalsOf(b);return b.state==='In progress' && red===white && !clock.atPointLimit(eventsOf(b.points));}
+ });
 }
 function refreshClock(){
  const display=byId('clock');
  if(!display)return;
- const clock=clocks.get(current.id);
+ const clock=boutClock(current);
  const remaining=clock.remaining();
  display.textContent=DraftScoring.formatTime(remaining);
  const button=byId('clock-toggle');
  const status=DraftScoring.clockStatus(clock);
+ DraftScoring.paintClock(byId('clock-panel'),clock);
  byId('clock-reset').disabled=clock.running() || !clock.used();
  byId('clock-state').textContent=status==='Time expired'?status+' · Raise the flag and call '+DraftScoring.expiryCall(kana):status;
  byId('clock-flag').hidden=status!=='Clock stopped' && status!=='Time expired';
  button.textContent=status==='Running'?'Stop':status==='Ready'?'Start':'Resume';
+ if(remaining===0 && !button.disabled)attachTimerSettings(byId('timer-settings'),current);
  button.disabled=remaining===0;
  if(button.disabled)button.textContent='Expired';
 }
@@ -342,7 +357,8 @@ function renderDetail(){
   const scoring=section('Court '+b.court+' scorecard');
   const live=b.state==='In progress';
   if(live){
-   const limit=DraftScoring.atPointLimit(eventsOf(b.points));
+   const clock=boutClock(b);
+   const limit=clock.atPointLimit(eventsOf(b.points));
    const form=node('form');
    const initials=initialsField(form);
    initials.value=operator;initials.oninput=()=>{operator=initials.value;};
@@ -352,21 +368,24 @@ function renderDetail(){
    controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+displayName(name));
     controls.append(node('strong',(i?'White · ':'Red · ')+displayName(name)),strikeButtons(type=>{
      if(!form.reportValidity())return;
-     if(limit && !window.confirm('Record '+nameOf(type)+' for '+displayName(name)+' after the two-point limit as called by the referee?'))return;
-     b.points.push({side:i,target:type,off:false,by:initials.value.trim(),exception:limit});
+     if(limit && !window.confirm('Record '+nameOf(type)+' for '+displayName(name)+(clock.period==='encho'?' after the encho point':' after the two-point limit')+' as called by the referee?'))return;
+     b.points.push({side:i,target:type,off:false,by:initials.value.trim(),exception:limit,encho:clock.enchoNumber});
      changed(displayName(name)+' · '+nameOf(type)+' recorded.');
     }));
     form.append(controls);
    });
-   scoring.append(clockPanel(b));
+   const settings=node('div');settings.id='timer-settings';
+   const timerPanel=node('div',undefined,'bout-clock-panel');timerPanel.id='clock-panel';
+   timerPanel.append(clockPanel(b),settings);scoring.append(timerPanel);
+   attachTimerSettings(settings,b);
    if(limit){
-    scoring.append(node('p','Two points reached. Await the referee’s decision, then confirm the result.'));
+    scoring.append(node('p',(clock.period==='encho'?'Encho point recorded.':'Two points reached.')+' Await the referee’s decision, then confirm the result.'));
     const exception=node('details');
     exception.append(node('summary','Record an additional referee call'),form);
     scoring.append(exception);
    }else scoring.append(form);
   }
-  const describe=(p,i)=>'Mark '+(i+1)+' · '+displayName(b.names[p.side])+' · '+p.target;
+  const describe=(p,i)=>'Mark '+(i+1)+' · '+displayName(b.names[p.side])+' · '+p.target+(p.encho?' · Encho '+p.encho:'');
   if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.exception?' · rule exception':'')+(p.off?' · waved off by '+p.offBy:''))));
   else scoring.append(node('p','No marks recorded.'));
   if(live){
@@ -387,7 +406,7 @@ function renderDetail(){
    const initials=initialsField(finish);
    finish.append(node('button','Confirm result'));
    finish.onsubmit=e=>{
-    e.preventDefault();clocks.get(b.id)?.stop();b.state='Completed';b.finished=++finishOrder;b.decision=decision.value;b.confirmedBy=initials.value.trim();
+    e.preventDefault();boutClock(b).stop();b.state='Completed';b.finished=++finishOrder;b.decision=decision.value;b.confirmedBy=initials.value.trim();
     changed('Result confirmed for '+b.id+'.');
    };
    scoring.append(finish);

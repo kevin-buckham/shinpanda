@@ -28,6 +28,7 @@
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle"><form id="form"><div id="dialogBody"></div><div class="controls"><button class="main" id="confirm">Confirm</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="timer-settings.js"></script>
 <script src="ladder.js"></script>
 <script>
 'use strict';
@@ -40,7 +41,12 @@ const bouts=[
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',status:'waiting',marks:[]}))
 ];
 const targets={men:'Men',kote:'Kote',do:'Do',tsuki:'Tsuki',hansoku:'Hansoku'};
-const clocks=new Map(bouts.map(b=>[b.id,DraftScoring.clock()]));
+const division=DraftScoring.divisions.find(item=>item.id==='open');
+const clocks=new Map();
+function boutClock(b){
+ if(!clocks.has(b.id))clocks.set(b.id,division.createClock());
+ return clocks.get(b.id);
+}
 let kana=false;
 function stamp(type,first=false){
  return '<span class="stamp'+(first?' first':'')+'" aria-label="'+(first?'First point · ':'')+(targets[type]||'Penalty point')+'">'+DraftScoring.symbol(type,kana)+'</span>';
@@ -59,7 +65,7 @@ function scorecard(b){
 function ledger(b,rows,editable){
  if(!b.marks.length)return '<p class="caption">No entries yet.</p>';
  return '<ol class="record">'+b.marks.map((m,i)=>{
-  const row=rows[i], entry=stamp(m.type,row.first)+' '+displayName(b[m.side])+' · '+targets[m.type]+(m.exceptional?' · Recorded beyond the ordinary point limit':'');
+  const row=rows[i], entry=stamp(m.type,row.first)+' '+displayName(b[m.side])+' · '+targets[m.type]+(m.encho?' · Encho '+m.encho:'')+(m.exceptional?' · Recorded beyond the ordinary point limit':'');
   const award=row.awardSide?' · '+stamp('penalty',row.awardFirst)+' Point to '+displayName(b[row.awardSide]):'';
   return '<li><span class="mark '+m.side+'">'+(m.voided?'<del>'+entry+'</del> · Waved off':entry+award)+'</span>'+(!m.voided && editable?'<button class="small" data-wave="'+i+'" aria-label="Wave off entry '+(i+1)+' for '+displayName(b[m.side])+'">Wave off</button>':'')+'</li>';
  }).join('')+'</ol>';
@@ -71,8 +77,16 @@ function timerStatus(clock){
  return status;
 }
 function clockControls(b){
- const clock=clocks.get(b.id),remaining=clock.remaining();
- return '<div class="controls rule"><strong>Bout timer</strong><span class="clock" id="time">'+DraftScoring.formatTime(remaining)+'</span><button id="timer" data-act="timer" '+(remaining?'':'disabled')+'>'+(!remaining?'Time elapsed':clock.running()?'Stop timer':clock.used()?'Resume timer':'Start timer')+'</button><button id="resetTimer" data-act="reset-timer" '+(clock.running()||!clock.used()?'disabled':'')+'>Reset timer</button><span id="timerStatus" role="status">'+timerStatus(clock)+'</span></div>';
+ const clock=boutClock(b),remaining=clock.remaining();
+ const period=clock.period==='encho'?'Encho '+clock.enchoNumber:'Regulation';
+ return '<div class="bout-clock-panel rule" id="clock-panel"><div class="controls"><strong>'+period+' timer</strong><span class="clock" id="time">'+DraftScoring.formatTime(remaining)+'</span><button id="timer" data-act="timer" '+(remaining?'':'disabled')+'>'+(!remaining?'Time elapsed':clock.running()?'Stop timer':clock.used()?'Resume timer':'Start timer')+'</button><button id="resetTimer" data-act="reset-timer" '+(clock.running()||!clock.used()?'disabled':'')+'>Reset timer</button><span id="timerStatus" role="status">'+timerStatus(clock)+'</span></div><div id="timer-settings"></div></div>';
+}
+function attachTimerSettings(b){
+ const clock=boutClock(b);
+ DraftTimerSettings.attach(el('timer-settings'),{
+  clock,onChange:render,markCount:()=>b.marks.length,
+  canEncho:()=>{const {red,white}=scorecard(b).totals;return b.status==='live' && red===white && !clock.atPointLimit(b.marks);}
+ });
 }
 const moves=[];
 function updateFeeds(){
@@ -121,17 +135,21 @@ function render(){
  const b=active(),waiting=ready(court),up=b||waiting[0];
  let card='<div class="row spread"><p class="eyebrow">Court '+court+' / Up now</p><span class="badge '+(b?'live':'')+'">'+(b?'Scoring':up?'Ready':'Court free')+'</span></div>';
  if(b){
- const sheet=scorecard(b),atLimit=DraftScoring.atPointLimit(b.marks);
+ const sheet=scorecard(b),atLimit=boutClock(b).atPointLimit(b.marks);
  card+='<h2>'+round(b)+'</h2><div class="board">'+['red','white'].map(side=>{
   const buttons=atLimit?'':Object.entries(targets).map(([type,label])=>'<button data-side="'+side+'" data-type="'+type+'" aria-label="'+side+' '+label+'">'+label+'</button>').join('');
   return '<div class="side '+side+'"><span class="eyebrow call-side '+side+'">'+side+' side</span><strong class="name">'+displayName(b[side])+'</strong><span class="score">'+sheet.totals[side]+'</span><div class="stamps">'+sheet.stamps[side]+'</div><div class="actions">'+buttons+'</div></div>';
- }).join('')+'</div>'+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>Two points reached. Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
+ }).join('')+'</div>'+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>'+(boutClock(b).period==='encho'?'Encho point recorded.':'Two points reached.')+' Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
  }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">Start '+up.id+'</button></div>'}
  else{
   const later=bouts.find(x=>x.court===court && x.status==='waiting');
   card+='<h2>'+(later?'Awaiting pairing':'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
  }
  el('score').innerHTML=card+'<div class="controls rule"><span>Scorecard marks</span>'+[false,true].map(k=>'<button class="small" data-kana="'+k+'" aria-pressed="'+(kana===k)+'">'+(k?'メ コ ド ツ':'M K D T')+'</button>').join('')+'</div>';
+ if(b){
+  DraftScoring.paintClock(el('clock-panel'),boutClock(b));
+  attachTimerSettings(b);
+ }
  const q=(bout,rank)=>'<div class="queueitem '+(rank==='On deck' || (!b && rank==='Up now')?'on-deck':'')+'"><p class="eyebrow">'+rank+' · Report to Court '+bout.court+'</p><strong><span class="num">'+bout.id+'</span> '+callPair(bout)+'</strong></div>';
  let queue='<h2>Reporting order</h2><p class="caption">Court '+court+'</p>';
  if(b && !waiting.length)queue+='<p class="caption">No other pair is waiting on Court '+court+'.</p>';
@@ -164,27 +182,27 @@ document.addEventListener('click',e=>{
  const b=active(),d=btn.dataset;
  if(d.court){court=d.court;say('');renderWithFocus('[data-court="'+court+'"]');return}
  if(d.kana!==undefined){kana=d.kana==='true';renderWithFocus('[data-kana="'+kana+'"]');return}
- if(d.type && b && !DraftScoring.atPointLimit(b.marks)){b.marks.push({side:d.side,type:d.type,voided:false});say(targets[d.type]+' recorded for '+displayName(b[d.side])+'.');renderWithFocus(DraftScoring.atPointLimit(b.marks)?'[data-act="finish"]':'[data-side="'+d.side+'"][data-type="'+d.type+'"]');return}
- if(d.act==='timer' && b){const clock=clocks.get(b.id);if(clock.running())clock.stop();else clock.start();renderWithFocus('#timer');return}
+ if(d.type && b && !boutClock(b).atPointLimit(b.marks)){b.marks.push({side:d.side,type:d.type,voided:false,encho:boutClock(b).enchoNumber});say(targets[d.type]+' recorded for '+displayName(b[d.side])+'.');renderWithFocus(boutClock(b).atPointLimit(b.marks)?'[data-act="finish"]':'[data-side="'+d.side+'"][data-type="'+d.type+'"]');return}
+ if(d.act==='timer' && b){const clock=boutClock(b);if(clock.running())clock.stop();else clock.start();renderWithFocus('#timer');return}
  if(d.act==='reset-timer' && b){
-  const clock=clocks.get(b.id);
+  const clock=boutClock(b);
   if(clock.running() || !clock.used())return;
   modal('Reset the timer for '+b.id+'?','<p>Return the clock to '+DraftScoring.formatTime(clock.initialSeconds)+' and leave it stopped. The scorecard stays as recorded.</p>','Reset timer',()=>{if(clock.reset())say('Timer reset for '+b.id+'.')});
   el('cancel').focus();return;
  }
- if(d.act==='exception' && b && DraftScoring.atPointLimit(b.marks)){
+ if(d.act==='exception' && b && boutClock(b).atPointLimit(b.marks)){
   const choices=(name,items)=>'<div class="choices">'+items.map(([key,label])=>'<label class="choice"><input name="'+name+'" type="radio" value="'+key+'" required> '+label+'</label>').join('')+'</div>';
-  modal('Record beyond the two-point limit?', '<p>Choose the entry called by the shushin. The scorecard will identify it as exceptional.</p><fieldset><legend>Side</legend>'+choices('exceptionSide',[['red','Red · '+displayName(b.red)],['white','White · '+displayName(b.white)]])+'</fieldset><fieldset><legend>Entry</legend>'+choices('exceptionType',Object.entries(targets))+'</fieldset>','Confirm exceptional entry',()=>{
+  modal(boutClock(b).period==='encho'?'Record after the encho point?':'Record beyond the two-point limit?', '<p>Choose the entry called by the shushin. The scorecard will identify it as exceptional.</p><fieldset><legend>Side</legend>'+choices('exceptionSide',[['red','Red · '+displayName(b.red)],['white','White · '+displayName(b.white)]])+'</fieldset><fieldset><legend>Entry</legend>'+choices('exceptionType',Object.entries(targets))+'</fieldset>','Confirm exceptional entry',()=>{
    const side=el('form').querySelector('[name="exceptionSide"]:checked').value;
    const type=el('form').querySelector('[name="exceptionType"]:checked').value;
-   b.marks.push({side,type,voided:false,exceptional:true});say(targets[type]+' recorded beyond the point limit for '+displayName(b[side])+'.');
+   b.marks.push({side,type,voided:false,exceptional:true,encho:boutClock(b).enchoNumber});say(targets[type]+' recorded beyond the point limit for '+displayName(b[side])+'.');
   });
   el('cancel').focus();return;
  }
  if(d.wave!==undefined && b){const m=b.marks[Number(d.wave)];modal('Wave off this entry?','<p>'+displayName(b[m.side])+' · '+targets[m.type]+'</p><p class="caption">The entry stays in the history. Points and penalty awards are recalculated.</p>','Wave off entry',()=>{m.voided=true;say(targets[m.type]+' waved off for '+displayName(b[m.side])+'.')});return}
  if(d.act==='start'){const next=ready(court)[0];next.status='live';say(next.id+' started on Court '+court+'.');renderWithFocus('[data-side="red"]')}
  if(d.act==='finish' && b){const tally=scorecard(b).totals;
- modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select>','Confirm result',()=>{clocks.get(b.id).stop();b.status='done';completed.push(b);b.winner=b[el('winner').value] || null;say(b.id+' confirmed. '+(b.winner?displayName(b.winner)+' won':'Draw')+' on Court '+court+'.')})}
+ modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select>','Confirm result',()=>{boutClock(b).stop();b.status='done';completed.push(b);b.winner=b[el('winner').value] || null;say(b.id+' confirmed. '+(b.winner?displayName(b.winner)+' won':'Draw')+' on Court '+court+'.')})}
  if(d.act==='paper'){
  const paper=bouts.find(x=>x.id==='Q2');
  modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
@@ -204,9 +222,10 @@ el('dialog').addEventListener('close',()=>{el('form').onchange=null;if(!document
 setInterval(()=>{
  const b=active(),time=el('time');
  if(!b || !time)return;
- const clock=clocks.get(b.id),remaining=clock.remaining(),formatted=DraftScoring.formatTime(remaining);
+ const clock=boutClock(b),remaining=clock.remaining(),formatted=DraftScoring.formatTime(remaining);
+ DraftScoring.paintClock(el('clock-panel'),clock);
  if(time.textContent!==formatted)time.textContent=formatted;
- if(!remaining && !el('timer').disabled){el('timer').disabled=true;el('timer').textContent='Time elapsed';el('resetTimer').disabled=false;el('timerStatus').innerHTML=timerStatus(clock)}
+ if(!remaining && !el('timer').disabled){el('timer').disabled=true;el('timer').textContent='Time elapsed';el('resetTimer').disabled=false;el('timerStatus').innerHTML=timerStatus(clock);attachTimerSettings(b)}
 },250);
 render();
 if(initialDrawView==='ladder')el('division-draw').scrollIntoView();
