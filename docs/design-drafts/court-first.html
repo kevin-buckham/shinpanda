@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Court desk · Shinpanda design draft</title>
+<style>
+:root{color-scheme:light;--ink:#172922;--muted:#52645a;--forest:#174a39;--paper:#f6f5ee;--line:#cbd0c3;--red:#952e32;--lime:#dcf2aa;font:16px/1.45 "Avenir Next",Avenir,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink)}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button,select,input{border:1px solid #87998c;border-radius:7px;background:white;padding:.62rem .88rem}button{font-weight:650}button:disabled{opacity:.55;cursor:default}button:hover:enabled{box-shadow:inset 0 0 0 1px currentColor}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #0067b5;outline-offset:3px}a{color:inherit}.top{background:#132d23;color:white;padding:.9rem max(calc((100vw - 1152px)/2),4vw);display:flex;align-items:center;gap:1rem}.brand{font-size:1.25rem;font-weight:800;letter-spacing:-.06em}.crest{width:25px;height:25px;background:repeating-linear-gradient(135deg,#dcefaa 0 5px,transparent 5px 8px);border-radius:50%;display:inline-block;vertical-align:-5px;margin-right:8px}.top a{margin-left:auto;font-size:.85rem}.top small{color:#dbebdc;border-left:1px solid #6a8072;padding-left:1rem}.wrap{max-width:1200px;margin:auto;padding:2.4rem 24px 4rem}h1,h2,h3,p{margin:0}h1{font-size:clamp(2.4rem,5vw,4.1rem);line-height:1;letter-spacing:-.06em}h2{font-family:Georgia,serif;font-size:1.8rem;font-weight:500;letter-spacing:-.035em}h3{font-size:1.05rem}.eyebrow{font:700 .75rem/1.3 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}header .eyebrow{margin-bottom:.6rem}.courts{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:1.5rem 0}.court{text-align:left;background:#fffef7;border:1px solid var(--line);padding:.85rem 1rem}.court[aria-pressed=true]{background:var(--forest);color:white;border-color:var(--forest)}.court strong{font-size:1.15rem}.court span{display:block;font-size:.85rem;font-weight:500}.court[aria-pressed=true] span{color:#ddeddb}.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:1.2rem;align-items:start}.panel{background:#fffef8;border:1px solid var(--line);border-radius:13px;padding:1.35rem;margin-bottom:1rem}.scorepanel{border-top:5px solid var(--forest)}.row{display:flex;align-items:center;gap:12px}.spread{justify-content:space-between}.stack>*+*{margin-top:.65rem}.badge{border-radius:30px;background:#e8ebdf;color:#415246;font-size:.75rem;font-weight:700;padding:.22rem .65rem;white-space:nowrap}.live{background:var(--lime);color:#284623}.caption{font-size:.91rem;color:var(--muted)}.board{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:1.15rem 0 .9rem}.side{display:flex;flex-direction:column;align-items:flex-start;padding:1rem;border:1px solid #a6aea2;border-radius:9px;background:#f4f4ed}.side.red{background:var(--red);color:white;border-color:var(--red)}.side .eyebrow{color:inherit}.name{font:500 clamp(1.2rem,2.6vw,1.85rem)/1.12 Georgia,serif;margin:.4rem 0}.score{font:600 clamp(3.4rem,6vw,5rem)/1.1 ui-monospace,monospace;letter-spacing:-.09em}.side button{margin-top:.7rem;width:100%;font-size:.91rem}.red button{background:#fff8ee;color:#752028;border-color:#ffebe0}.main{background:var(--forest);color:white;border-color:var(--forest)}.soft{background:transparent}.controls{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}.controls select{max-width:100%}.rule{border-top:1px solid var(--line);padding-top:.9rem;margin-top:1rem}.record{list-style:none;padding:0;margin:.4rem 0}.record li,.queueitem{padding:.75rem 0;border-bottom:1px solid #dde0d4}.record li:last-child,.queueitem:last-child{border-bottom:0}.record li{display:flex;align-items:center;justify-content:space-between;gap:8px}.small{font-size:.82rem;padding:.45rem .65rem}.queueitem .caption{margin-top:.15rem}.queueitem strong{font-size:1rem}.queueitem .eyebrow{margin-bottom:.28rem}.callout{padding:1rem;background:#eaf0da;border-radius:9px;margin-top:.7rem}.callout button{margin-top:.65rem}.history{padding-left:1.35rem}.history li{padding:.32rem 0}.history small{display:block;color:var(--muted)}dialog{background:#fffef7;color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(460px,93vw);max-height:88vh;padding:1.5rem}dialog::backdrop{background:#11271eb0}dialog h2{margin-bottom:.65rem}dialog label{display:block;margin:1rem 0 .5rem}dialog input[type=text],dialog select{width:100%}dialog .controls{margin-top:1.2rem}.choice{padding:.65rem;border:1px solid var(--line);border-radius:6px}.choice input{accent-color:var(--forest)}.notice{color:var(--forest);font-weight:600;font-size:.9rem}.notice:empty{display:none}.notice:not(:empty){margin-bottom:.9rem}.num{font-family:ui-monospace,monospace;font-weight:700}del{color:#5d655e}.mark{border-left:4px solid var(--red);padding-left:.55rem}.mark.white{border-color:#536b60}button,a,input,select{touch-action:manipulation}
+@media(max-width:760px){.layout{grid-template-columns:1fr;gap:0}.wrap{padding:1.35rem .85rem 2.5rem}.top{padding:.75rem 1rem}.panel{padding:1rem}.courts{gap:5px;margin:1rem 0}.court{padding:.65rem .5rem}.court span{font-size:.75rem}.side{padding:.75rem}.top small{font-size:.7rem}.board{gap:7px}.controls select{flex:1}.top{gap:.55rem}}
+</style>
+</head>
+<body>
+<div class="top"><span class="brand"><i class="crest" aria-hidden="true"></i>Shinpanda</span><small>Design draft</small><a href="index.html">All drafts</a></div>
+<main class="wrap"><header><p class="eyebrow">Club tournament / Quarterfinals</p><h1>Court desk</h1></header>
+<nav class="courts" aria-label="Choose a court" id="courts"></nav><p id="notice" class="notice" role="status"></p>
+<div class="layout"><div><section class="panel scorepanel" id="score" aria-label="Current bout"></section><section class="panel" id="paper" aria-label="Paper check"></section></div>
+<aside><section class="panel" id="queue" aria-label="Court queue"></section><section class="panel" id="next" aria-label="Later round"></section></aside></div>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><form id="form"><div id="dialogBody"></div><div class="controls"><button class="main" id="confirm">Confirm</button><button type="button" id="cancel">Cancel</button></div></form></dialog>
+<script>
+'use strict';
+const bouts=[
+ {id:'Q1',red:'Nao Sato',white:'Emi Kato',court:'A',status:'live',marks:[]},
+ {id:'Q2',red:'Aki Mori',white:'Ren Ito',court:'A',status:'done'},
+ {id:'Q3',red:'Yui Noda',white:'Haru Ono',court:'A',status:'ready',marks:[]},
+ {id:'Q4',red:'Sora Abe',white:'Kai Ueda',court:'A',status:'ready',marks:[]}
+];
+const targets={men:'Men · head',kote:'Kote · wrist',do:'Do · torso',tsuki:'Tsuki · throat'};
+const revisions=[{strike:'kote',initials:''}];
+let court='A',strike='men',dialogAction=null;
+const el=id=>document.getElementById(id);
+const active=()=>bouts.find(b=>b.court===court && b.status==='live');
+const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready');
+const options=value=>Object.entries(targets).map(([key,label])=>'<option value="'+key+'" '+(key===value?'selected':'')+'>'+label+'</option>').join('');
+const pair=b=>b.red+' / '+b.white;
+function say(message){el('notice').textContent=message}
+function modal(title,body,button,action){dialogAction=action;el('dialogBody').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+body;el('confirm').textContent=button;el('dialog').showModal()}
+el('cancel').onclick=()=>el('dialog').close();
+el('form').onsubmit=e=>{e.preventDefault();if(dialogAction()!==false){el('dialog').close();render()}};
+function render(){
+ el('courts').innerHTML=['A','B','C'].map(c=>{const live=bouts.some(b=>b.court===c && b.status==='live'),n=ready(c).length;
+ let status=c==='C'?'Semifinal later':live?(n>1?'Behind · '+n+' waiting':'Bout in progress'):n?n+' ready':'Free now';
+ return '<button class="court" aria-pressed="'+(court===c)+'" data-court="'+c+'"><strong>Court '+c+'</strong><span>'+status+'</span></button>'}).join('');
+ const b=active(),waiting=ready(court),up=b||waiting[0];
+ let card='<div class="row spread"><p class="eyebrow">Court '+court+' / Up now</p><span class="badge '+(b?'live':'')+'">'+(b?'Scoring':up?'Ready':'Court free')+'</span></div>';
+ if(b){
+ card+='<h2>Quarterfinal '+b.id.slice(1)+'</h2><div class="board">'+['red','white'].map(side=>'<div class="side '+side+'"><span class="eyebrow">'+side+' side</span><strong class="name">'+b[side]+'</strong><span class="score">'+b.marks.filter(m=>m.side===side&&!m.off).length+'</span><button data-point="'+side+'">+ '+(side==='red'?'Red':'White')+' point</button></div>').join('')+'</div><div class="controls"><label for="strike">Strike target</label><select id="strike">'+options(strike)+'</select></div><div class="rule"><h3>Live scorecard</h3>';
+ card+=b.marks.length?'<ol class="record">'+b.marks.map((m,i)=>'<li><span class="mark '+m.side+'">'+(m.off?'<del>':'')+b[m.side]+' · '+targets[m.strike]+(m.off?'</del> · Waved off':'')+'</span>'+(!m.off?'<button class="small" data-wave="'+i+'" aria-label="Wave off point '+(i+1)+' for '+b[m.side]+'">Wave off</button>':'')+'</li>').join('')+'</ol>':'<p class="caption">No points recorded yet.</p>';
+ card+='<div class="rule"><button data-act="finish">Finish bout</button></div></div>';
+ }else if(up){card+='<h2>'+up.id+' · '+pair(up)+'</h2><div class="rule"><button class="main" data-act="start">Start '+up.id+'</button></div>'}
+ else{card+='<h2>'+(court==='C'?'Waiting for quarterfinals':'No bout in progress')+'</h2><p class="caption">'+(court==='C'?'Q3 and Q4 send their winners here.':'This court is available.')+'</p>'}
+ el('score').innerHTML=card;
+ const q=(bout,rank)=>'<div class="queueitem"><p class="eyebrow">'+rank+' · Court '+court+'</p><strong><span class="num">'+bout.id+'</span> &nbsp;'+pair(bout)+'</strong></div>';
+ let queue='<h2>Reporting order</h2>';
+ if(up)queue+=q(up,'Up now');
+ waiting.filter(x=>x!==up).forEach((x,i)=>{queue+=q(x,i?'Then':'On deck')});
+ if(!up)queue+='<p class="caption">No competitors to call.</p>';
+ if(ready('A').some(x=>['Q3','Q4'].includes(x.id)) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting quarterfinals from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
+ el('queue').innerHTML=queue;
+ const feeds=bouts.filter(x=>['Q3','Q4'].includes(x.id));
+ const winner=bout=>{if(bout.status!=='done')return 'Winner of '+bout.id;return bout.winner||'Decision pending'};
+ el('next').innerHTML='<p class="eyebrow">Later / Court C</p><h2>Semifinal</h2><p>'+feeds.map(winner).join(' / ')+'</p><p class="caption">'+feeds.map(x=>x.id+' · Court '+x.court).join(' &nbsp; · &nbsp; ')+'</p>';
+ const last=revisions.at(-1);
+ el('paper').innerHTML='<div class="row spread"><p class="eyebrow">Completed / Court A</p><span class="badge">Paper record</span></div><h2>Q2 · Aki Mori / Ren Ito</h2><p>Aki Mori won 1–0 · '+targets[last.strike]+'</p><div class="rule"><h3>Scorecard history</h3><ol class="history">'+revisions.map((r,i)=>'<li>'+targets[r.strike]+'<small>'+(i?'Paper correction · '+r.initials:'Original live entry · Court A')+'</small></li>').join('')+'</ol><button data-act="paper">Edit from paper sheet</button></div>';
+}
+function renderWithFocus(selector){render();document.querySelector(selector)?.focus()}
+document.addEventListener('change',e=>{if(e.target.id==='strike')strike=e.target.value});
+document.addEventListener('click',e=>{
+ const btn=e.target.closest('button');if(!btn)return;
+ const b=active(),d=btn.dataset;
+ if(d.court){court=d.court;say('');renderWithFocus('[data-court="'+court+'"]');return}
+ if(d.point && b){b.marks.push({side:d.point,strike,off:false});say('Point recorded for '+b[d.point]+'.');renderWithFocus('[data-point="'+d.point+'"]');return}
+ if(d.wave!==undefined && b){const m=b.marks[Number(d.wave)];modal('Wave off this point?','<p>'+b[m.side]+' · '+targets[m.strike]+'</p><p class="caption">The strike stays on the card and counts for zero points.</p>','Wave off point',()=>{m.off=true;say('Point waved off for '+b[m.side]+'.')});return}
+ if(d.act==='start'){const next=ready(court)[0];next.status='live';strike='men';say(next.id+' started on Court '+court+'.');renderWithFocus('[data-point="red"]')}
+ if(d.act==='finish' && b){const tally=side=>b.marks.filter(m=>m.side===side&&!m.off).length;
+ modal('Confirm '+b.id+' result','<p>'+b.red+' '+tally('red')+' – '+tally('white')+' '+b.white+'</p><label for="winner">Who won?</label><select required id="winner"><option value="">Choose the winner</option><option value="red">'+b.red+'</option><option value="white">'+b.white+'</option></select>','Confirm result',()=>{b.status='done';b.winner=b[el('winner').value];say(b.id+' confirmed. '+b.winner+' won on Court '+court+'.')})}
+ if(d.act==='paper'){
+ modal('Correct Q2 from paper','<p>Aki Mori / Ren Ito · Court A</p><p class="caption">The paper sheet shows Aki scored men (head).</p><label for="corrected">Confirmed strike for Aki Mori</label><select id="corrected">'+options(revisions.at(-1).strike)+'</select><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
+ const corrected=el('corrected');if(corrected.value===revisions.at(-1).strike){corrected.setCustomValidity('Choose the corrected strike.');corrected.reportValidity();corrected.onchange=()=>corrected.setCustomValidity('');return false}
+ revisions.push({strike:corrected.value,initials:el('initials').value.toUpperCase()});say('Q2 corrected from paper. The original live card is in its history.')})
+ }
+ if(d.act==='move'){
+ const entries=ready('A').filter(x=>['Q3','Q4'].includes(x.id));
+ modal('Move bouts to Court B','<p>Choose waiting bouts on Court A. Competitors in those bouts will report to Court B.</p>'+entries.map(x=>'<label class="choice"><input type="checkbox" name="move" value="'+x.id+'"> <strong>'+x.id+'</strong> · '+pair(x)+'</label>').join('')+'<p class="caption">The semifinal stays on Court C.</p>','Confirm move',()=>{
+ const selected=[...el('form').querySelectorAll('input[name=move]:checked')].map(input=>input.value);
+ if(!selected.length){const first=el('form').querySelector('input[name=move]');first.setCustomValidity('Select at least one bout.');first.reportValidity();el('form').onchange=()=>{first.setCustomValidity('');el('form').onchange=null};return false}
+ entries.filter(x=>selected.includes(x.id)).forEach(x=>{x.court='B'});court='B';say(selected.join(' and ')+' moved from Court A to Court B.')})
+ }
+});
+el('dialog').addEventListener('close',()=>{el('form').onchange=null;if(!document.activeElement || document.activeElement===document.body)document.querySelector('[data-court="'+court+'"]')?.focus()});
+render();
+</script>
+</body>
+</html>
