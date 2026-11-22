@@ -190,7 +190,7 @@ function render(){
  }
  if(up && needsPairingReview(up))card+='<p class="callout">Review pairing with the main table. An earlier result changed after this bout started.</p>';
  el('score').innerHTML=card;
- DraftTimerSettings.attach(el('timer-setup'),{clock:b ? boutClock(b) : null,onChange:render},'settings');
+ DraftTimerSettings.attach(el('timer-setup'),{clock:b ? boutClock(b) : null,defaultDivision:division,onChange:render},'settings');
  if(b){
   DraftScoring.paintClock(el('clock-panel'),boutClock(b));
   attachTimerSettings(b);

@@ -254,7 +254,8 @@ A feed rule says where a competitor goes: "winner of match M → slot S of brack
 
 - **Consolation:** losers of each competitor's first match actually fought feed the consolation bracket. Eligibility is the organizer's decision per division, made at setup with built-in guidance explaining the trade-offs (fairness to bye recipients vs. predictable bracket size and an earlier consolation draw). Default: a bye does not count as a first match, so a competitor who had a bye and then lost their first fought match qualifies. A fusen win is treated like a bye (same setting). A loss by kiken or fusen does not qualify by default; court authority or the main table can reinstate a kiken loser cleared by a doctor.
 - When a completed result supplies no eligible first-match loser, the organizer may close its open consolation slot as a bye. The signed decision references the reviewed result. A correction to a fought downstream pairing keeps the actual participants visible for reconciliation.
-- Consolation draws can be generated once all first matches finish (cleaner) or progressively (faster); configurable.
+- The organizer can draw consolation once all first bouts are complete or define the pairings progressively. When the division runs consolation between rounds, its reporting order is **main round 1 → consolation → main round 2**. Reserve the consolation rows in that position. Each confirmed result supplies the eligible loser to their assigned red or white slot, even when courts finish out of order. A partial pairing shows the known competitor and the outstanding source. Court calls use the scheduled court and wait for both competitors and the round transition.
+- A skipped opening bout still belongs to round 1. A bye recipient whose first actual bout is in round 2 can qualify under the division’s first-loss policy. If that result is needed, the court can run the main feeder and return to the outstanding consolation bout once the pairing is known. A paper correction updates a pending pairing. For a bout already underway, retain its actual competitors and flag a discrepancy for the table.
 
 ### Special outcomes
 
@@ -404,6 +405,12 @@ Because it needs no sync or draws, Paper mode ships in the first release (the si
 
 The main table sets up divisions, draws and initial court assignments, and resolves flags. Volunteers at any table can initiate routine court moves. Each court records results for the matches it owns.
 
+### Awards
+
+The head table opens Awards from the Floor Board to see first, second and third across the tournament. Show each division once, even when several courts share it. List the team as the recipient in team divisions. In an elimination division with shared third, each confirmed semifinal can supply one bronze recipient while the final is still pending. If the organizer schedules a bronze playoff, use its confirmed result. Pool medals follow confirmed standings and the division’s tiebreak rules. A paper correction that changes a feeder for an already contested final flags the affected division for review before presentation.
+
+A future Spirit award (kantosho) can appear beside the placings. A court shunin often selects the competitor. Record the selection and who made it independently of match results. Organizers can choose to give one per division or omit it.
+
 ### Registration
 
 Every source feeds a **registration inbox** of proposed entries. Nothing becomes a competitor until the organizer confirms it in one review step: likely duplicates flagged (same name and dojo, near-identical spellings), rank and age checked against divisions, nafuda names confirmed. Confirmed entries become `CompetitorRegistered` events.
@@ -445,6 +452,8 @@ Every source feeds a **registration inbox** of proposed entries. Nothing becomes
 
 ### Moving work between courts
 
+The head table sees every configured court together. A court card names the division of the current bout and the division of the on-deck pair, including when the next bout belongs to a different division. Several courts can show the same division. Use the organizer’s division name as entered, such as 1–2 dan, Women’s open or Non-bogu. An idle court shows its next assignment when known.
+
 Each court has a current bout and a queue. Each bout has a stable identity, a place in its division or bracket, and a scorecard that follows it through a court move. The organizer can assign a whole round in advance or move selected pending bouts when another court becomes free. For example, quarterfinals can finish on A and C while their semifinal is already scheduled on B and the final on the featured court.
 
 The bracket, court queues and competitor lookup use the same bout assignment and feeder results. Before both quarterfinals finish, B can show “Semifinal 1 — waiting for the winner of quarterfinal 2.” Once the pairing is known and the competitors are available, B can call it by name. The main table can see which bouts are ready to move, where each competitor should report, and which court recorded a completed result.
@@ -475,7 +484,7 @@ Displays are read-only browser pages fed live from any enrolled device; HDMI fro
 
 ### Layouts
 
-- **Court view:** court name and number, division, current match with red and white sides (nafuda name large, then full name and dojo, ippon marks M/K/D/T, hansoku triangles), match state (called, in progress, encho, hantei), and the next 3–5 matches with names. Label the current bout **On court** and the next pair **On deck**. Keep both on-deck names and an explicit reporting court continuously visible at hall distance, including during a team encounter. Show the next individual competitors and their teams. The call should remain visible through score changes and PA announcements. Further queue entries fit only where the current bout and the on-deck call remain legible. After a move use the acknowledged destination. Show a waiting state when a feeder has yet to determine the pair.
+- **Court view:** court name and number, division, current match with red and white sides (nafuda name large, then full name and dojo, ippon marks M/K/D/T, hansoku triangles), match state (called, in progress, encho, hantei), and the next three scheduled matches in that court’s reporting order, when available. Label the current bout **On court** and the next pair **On deck**. Keep both on-deck names and an explicit reporting court continuously visible at hall distance, including during a team encounter. Show the next individual competitors and their teams. The call should remain visible through score changes and PA announcements. Give the second and third upcoming matches smaller rows with clear red and white sides. After a move use the acknowledged destination. Show a waiting state when a feeder has yet to determine the pair.
 - **Hall overview:** all courts in a grid, current match and next-up per court, rotating pages if courts exceed screen space. Suited to the lobby.
 - **Bracket view:** live bracket or pool table for one division, auto-cycling divisions.
 - **Results view:** finished divisions with placings, for the medal area.
@@ -550,7 +559,7 @@ Beyond the requirements listed so far, these are the gaps most likely to matter 
 | Phone results page | Coaches and parents scan a QR code to see their division on the venue LAN; read-only, rate-limited | Medium |
 | Printable outputs | Court sheets, pool sheets, bracket posters, placings for medals, certificates | Medium |
 | Shinai inspection log | Record pass/fail per competitor at the check station | Medium |
-| Fighting spirit award (kantosho) | Shinpan nominations recorded per division | Low |
+| Spirit award (kantosho) | Optional competitor recognition per division, with the selector recorded for the head table | Low |
 | Results export | Spreadsheet, PDF, and a static HTML results page; configurable export templates (column mapping, like import) so any federation or region can match its own reporting format | Medium |
 | Internationalized UI | Translation-ready from day one; English and French first for Canadian events, Japanese a likely next; kendo terms kept as-is | Medium |
 | Statistics | Ippon by technique, match durations; useful for planning next year's schedule | Low |

@@ -267,7 +267,7 @@ function renderSheet(message=""){
   el("tab-Q2").setAttribute("aria-pressed",String(paper));
   el("tab-Q1").setAttribute("aria-pressed",String(!paper));
   el("tab-Q1").innerHTML='<span class="tabcode">'+live+'</span> '+(sheets[live].result?"Completed":atLimit(sheets[live])?"Awaiting decision":"On court");
-  el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
+  el("sheet-state").textContent=division.label+" · "+active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
   el("result-actions").hidden=completed;
   el("undo-last").disabled=completed||!sheet.marks.some(mark=>!mark.off);
   el("exception").hidden=!limited||completed;

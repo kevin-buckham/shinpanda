@@ -134,9 +134,13 @@ globalThis.DraftScoring = (() => {
   }
 
   const divisions = [
-    divisionTiming('open', 'Open individuals', 180, 180),
-    divisionTiming('junior', 'Junior individuals', 120, 60),
+    divisionTiming('open', '1–2 dan', 180, 180),
+    divisionTiming('junior', 'Junior kyu', 120, 60),
     divisionTiming('teams', 'Open teams', 180, 120),
+    divisionTiming('dan3', '3 dan', 180, 180),
+    divisionTiming('dan4plus', '4 dan+', 180, 180),
+    divisionTiming('womens', 'Women’s open', 180, 180),
+    divisionTiming('nonbogu', 'Non-bogu', 120, 60),
   ];
 
   function paintClock(panel, timer) {

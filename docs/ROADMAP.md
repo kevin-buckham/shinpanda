@@ -116,6 +116,7 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 - [ ] Corrections and last-minute changes (Last-minute changes)
 - [ ] Flags inbox and oversight dashboard with estimated finish times (Oversight dashboard)
 - [ ] Paper check with QR codes on printed sheets (Paper record, D6)
+- [ ] Head-table awards overview with confirmed and pending placings for individual and team divisions
 - [ ] Spreadsheet export templates (D17)
 
 **Gate:** shadow run at a multi-court club tournament; results match the official paper record.
@@ -123,9 +124,10 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 ## Phase 6: Full feature set
 
 - [ ] Formal team divisions: team registration, order modes, substitutions (Team matches)
-- [ ] Consolation ladders and feed-rules UI (Feed rules, D9)
+- [ ] Consolation ladders and feed-rules UI, including live reporting order between main rounds (Feed rules, D9, D37)
 - [ ] Dojo separation and seeding in draws (Draw rules)
-- [ ] Shinpan assignment and rotation; youth name privacy; day-of check-in desk; phone results page; shinai inspection log; kantosho (Additional features)
+- [ ] Shinpan assignment and rotation; youth name privacy; day-of check-in desk; phone results page; shinai inspection log (Additional features)
+- [ ] Optional Spirit award (kantosho) selection by division, including who selected the competitor (Awards)
 - [ ] Printing: court sheets, pool sheets, bracket posters, placings, certificates
 - [ ] Fire TV / Google TV kiosk app; Raspberry Pi image (Streaming devices)
 - [ ] Internationalized UI: French, then Japanese (D14)

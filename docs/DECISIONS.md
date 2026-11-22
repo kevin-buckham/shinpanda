@@ -130,3 +130,7 @@ A volunteer at any table can act on a verbal instruction from the court shunin, 
 **D36. Rehearse a local score at startup** (Nov 21)
 
 The first check runs automatically on a volunteer's laptop. Measuring small durable saves and reopening a fictional corrected bout in the tournament data folder tests the same storage path the court will use. A background run with a two-second budget keeps the status page available on slow machines. Volunteers can turn the check off for future launches from the page or through a per-user config file. Its readings describe this launch and guide a practice score or a check of available space.
+
+**D37. Put first-loss consolation into the division’s reporting order** (Nov 21)
+
+For divisions using this format, schedule consolation after opening-round bouts and before the second main round. The draw determines each feeder slot. Confirming or correcting an opening result fills that slot in place, so two courts reporting at different times produce the same pairings. Where eligibility depends on a later first bout after a bye, run the necessary feeder before calling that consolation pairing.
