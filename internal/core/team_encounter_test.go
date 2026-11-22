@@ -208,3 +208,31 @@ func TestTeamPointTotalsExceedIndividualCounter(t *testing.T) {
 		t.Fatal("wrapped team score", got)
 	}
 }
+
+func TestRepresentativeResultSurvivesConcurrentRegulationCorrection(t *testing.T) {
+	f := encounterSetup(t, PointMatch, []int{1}, []int{3})
+	first := f.encounter().Bouts[0]
+	original := f.result(first, 0, 0)
+	selection := TeamRepresentativeSelection{EncounterID: encounterID(94), BoutParticipants: BoutParticipants{encounterID(1), encounterID(3)}}
+	// The organizer observed a draw. The owning court's corrected score reaches
+	// the combined history before the selection and representative result.
+	correction, err := f.state().PrepareMatchPayload(ResultCorrected, ResultPayload{MatchID: first.ID, Score: &BoutScore{WhiteIppon: 1}, Outcome: RecordedOutcome{Kind: OutcomePoints}}, "AB", &original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.add(f.court, ResultCorrected, correction, &original)
+	f.add(f.main, TeamRepresentativesSelected, selection, nil)
+	rep := teamBoutID(selection.EncounterID, true, 0)
+	raw, err := f.state().PrepareMatchPayload(MatchEnded, struct {
+		ResultPayload
+		BoutParticipants
+	}{ResultPayload{MatchID: rep, Score: &BoutScore{RedIppon: 2}, Outcome: RecordedOutcome{Kind: OutcomePoints}}, selection.BoutParticipants}, "AB", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.add(f.court, MatchEnded, raw, nil)
+	got := f.encounter()
+	if got.Winner != encounterID(71) || !slices.Equal(got.Orphaned, []EntityID{rep}) || f.state().Matches[rep].Result == nil {
+		t.Fatalf("lost actual representative bout: %+v", got)
+	}
+}

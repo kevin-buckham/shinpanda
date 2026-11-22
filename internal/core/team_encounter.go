@@ -74,17 +74,21 @@ func (s *TournamentState) teamEncounterEvent(e Event) error {
 			return err
 		}
 		d := s.Encounters[p.EncounterID]
-		if !current.NeedsRepresentatives || p.RedID == p.WhiteID || !slices.Contains(s.Teams[s.Lineups[d.RedLineup].TeamID].CompetitorIDs, p.RedID) || !slices.Contains(s.Teams[s.Lineups[d.WhiteLineup].TeamID].CompetitorIDs, p.WhiteID) {
-			return fmt.Errorf("representative bout requires a tied encounter and one member of each team")
+		if p.RedID == p.WhiteID || !slices.Contains(s.Teams[s.Lineups[d.RedLineup].TeamID].CompetitorIDs, p.RedID) || !slices.Contains(s.Teams[s.Lineups[d.WhiteLineup].TeamID].CompetitorIDs, p.WhiteID) {
+			return fmt.Errorf("representative bout requires one member of each team")
 		}
 		id := teamBoutID(d.ID, true, len(s.Representatives[d.ID]))
 		if s.matchIDUsed(id) {
 			return fmt.Errorf("representative bout ID already reserved")
 		}
-		for _, b := range current.Bouts {
-			if b.Forfeit {
-				s.TeamForfeits[b.ID] = b
+		if current.NeedsRepresentatives {
+			for _, b := range current.Bouts {
+				if b.Forfeit {
+					s.TeamForfeits[b.ID] = b
+				}
 			}
+		} else {
+			s.Diagnostics = append(s.Diagnostics, Diagnostic{e.ID, fmt.Sprintf("Representatives were selected for encounter %s outside its current progression.", d.ID)})
 		}
 		s.TeamBouts[id] = d.ID
 		s.Representatives[d.ID] = append(s.Representatives[d.ID], p.BoutParticipants)
