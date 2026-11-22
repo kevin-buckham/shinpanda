@@ -151,3 +151,18 @@ test('pulse is issued once per expiry, and a fresh start rearms it', () => {
   assert.equal(other.dataset.expiryPulse, 'true');
   assert.equal(other.dataset.clockState, 'Time expired');
 });
+
+test('correcting regulation leaves a later golden point in encho until that point is undone', () => {
+  const timer = clock();
+  const calls = [{side:'red', type:'men'}, {side:'white', type:'kote'}];
+  timer.prepareEncho(calls.length);
+  calls.push({side:'white', type:'do'});
+  calls[1].voided = true;
+  assert.equal(timer.atPointLimit(calls), true);
+  assert.equal(marks(calls)[2].first, true);
+  calls[2].voided = true;
+  assert.equal(timer.atPointLimit(calls), false);
+  assert.equal(timer.enchoNumber, 1);
+  calls.push({side:'red', type:'kote'});
+  assert.equal(timer.atPointLimit(calls), true);
+});

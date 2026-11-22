@@ -338,6 +338,8 @@ The court can use a separate timekeeper or start, stop and resume the app clock 
 
 ### Court-side edits
 
+During a live bout, keep **Undo last entry** beside the scoring controls, including while a deciding point awaits confirmation. Let the scorer select an earlier mark by side, competitor and strike or penalty. The correction records the operator’s initials and why the score changed. A mistaken click removes the entry from the effective card. A referee’s wave-off (torikeshi) preserves the awarded strike as cancelled. Withdrawing a hansoku recalculates the opponent’s penalty point from the remaining penalties. Keep the original call and correction in history in every case. An undo that removes a deciding point makes ordinary scoring available again within the same period. After confirmation, use the attributed result-correction workflow.
+
 - Fix a competitor's name, dojo, or spelling (timestamped CompetitorEdited event).
 - Swap red/white if they lined up on the wrong side.
 - Record a substitution or wrong-competitor correction with a required note.
