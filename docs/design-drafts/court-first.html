@@ -31,6 +31,7 @@
 <script src="ladder.js"></script>
 <script>
 'use strict';
+const displayName=DraftLadder.displayName;
 const bouts=[
  {id:'Q1',red:'Nao Sato',white:'Emi Kato',court:'A',status:'live',marks:[]},
  {id:'Q2',red:'Aki Mori',white:'Ren Ito',court:'A',status:'done',winner:'Aki Mori'},
@@ -58,9 +59,9 @@ function scorecard(b){
 function ledger(b,rows,editable){
  if(!b.marks.length)return '<p class="caption">No entries yet.</p>';
  return '<ol class="record">'+b.marks.map((m,i)=>{
-  const row=rows[i], entry=stamp(m.type,row.first)+' '+b[m.side]+' · '+targets[m.type]+(m.exceptional?' · Recorded beyond the ordinary point limit':'');
-  const award=row.awardSide?' · '+stamp('penalty',row.awardFirst)+' Point to '+b[row.awardSide]:'';
-  return '<li><span class="mark '+m.side+'">'+(m.voided?'<del>'+entry+'</del> · Waved off':entry+award)+'</span>'+(!m.voided && editable?'<button class="small" data-wave="'+i+'" aria-label="Wave off entry '+(i+1)+' for '+b[m.side]+'">Wave off</button>':'')+'</li>';
+  const row=rows[i], entry=stamp(m.type,row.first)+' '+displayName(b[m.side])+' · '+targets[m.type]+(m.exceptional?' · Recorded beyond the ordinary point limit':'');
+  const award=row.awardSide?' · '+stamp('penalty',row.awardFirst)+' Point to '+displayName(b[row.awardSide]):'';
+  return '<li><span class="mark '+m.side+'">'+(m.voided?'<del>'+entry+'</del> · Waved off':entry+award)+'</span>'+(!m.voided && editable?'<button class="small" data-wave="'+i+'" aria-label="Wave off entry '+(i+1)+' for '+displayName(b[m.side])+'">Wave off</button>':'')+'</li>';
  }).join('')+'</ol>';
 }
 function timerStatus(clock){
@@ -105,8 +106,8 @@ let court='A',dialogAction=null;
 const el=id=>document.getElementById(id);
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
 const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready');
-const pair=b=>b.red+' / '+b.white;
-const callPair=b=>'<span class="call-pair">'+['red','white'].map((side,i)=>'<span class="call-side '+side+(b.unresolved?.[i]?' dl-unresolved':'')+'">'+(side==='red'?'Red':'White')+' · '+b[side]+'</span>').join('')+'</span>';
+const pair=b=>displayName(b.red)+' / '+displayName(b.white);
+const callPair=b=>'<span class="call-pair">'+['red','white'].map((side,i)=>'<span class="call-side '+side+(b.unresolved?.[i]?' dl-unresolved':'')+'">'+(side==='red'?'Red':'White')+' · '+displayName(b[side])+'</span>').join('')+'</span>';
 function say(message){el('notice').textContent=message}
 function modal(title,body,button,action){dialogAction=action;el('dialogBody').innerHTML='<h2 id="dialogTitle">'+title+'</h2>'+body;el('confirm').textContent=button;el('dialog').showModal()}
 el('cancel').onclick=()=>el('dialog').close();
@@ -123,7 +124,7 @@ function render(){
  const sheet=scorecard(b),atLimit=DraftScoring.atPointLimit(b.marks);
  card+='<h2>'+round(b)+'</h2><div class="board">'+['red','white'].map(side=>{
   const buttons=atLimit?'':Object.entries(targets).map(([type,label])=>'<button data-side="'+side+'" data-type="'+type+'" aria-label="'+side+' '+label+'">'+label+'</button>').join('');
-  return '<div class="side '+side+'"><span class="eyebrow call-side '+side+'">'+side+' side</span><strong class="name">'+b[side]+'</strong><span class="score">'+sheet.totals[side]+'</span><div class="stamps">'+sheet.stamps[side]+'</div><div class="actions">'+buttons+'</div></div>';
+  return '<div class="side '+side+'"><span class="eyebrow call-side '+side+'">'+side+' side</span><strong class="name">'+displayName(b[side])+'</strong><span class="score">'+sheet.totals[side]+'</span><div class="stamps">'+sheet.stamps[side]+'</div><div class="actions">'+buttons+'</div></div>';
  }).join('')+'</div>'+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>Two points reached. Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
  }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">Start '+up.id+'</button></div>'}
  else{
@@ -149,10 +150,10 @@ function render(){
  for(const done of history){
   if(done.id==='Q2'){
    const last=revisions.at(-1);
-   el('paper').insertAdjacentHTML('beforeend','<h3>Q2 · Aki Mori / Ren Ito</h3><p>Aki Mori won 1–0 · '+stamp(last.strike,true)+' '+targets[last.strike]+'</p><div class="rule"><h3>Scorecard history</h3><ol class="history">'+revisions.map((r,i)=>'<li>'+stamp(r.strike,true)+' '+targets[r.strike]+'<small>'+(i?'Paper correction · '+r.initials:'Original live entry · Court A')+'</small></li>').join('')+'</ol><button data-act="paper">Edit from paper sheet</button></div>');
+   el('paper').insertAdjacentHTML('beforeend','<h3>Q2 · '+pair(done)+'</h3><p>'+displayName(done.winner)+' won 1–0 · '+stamp(last.strike,true)+' '+targets[last.strike]+'</p><div class="rule"><h3>Scorecard history</h3><ol class="history">'+revisions.map((r,i)=>'<li>'+stamp(r.strike,true)+' '+targets[r.strike]+'<small>'+(i?'Paper correction · '+r.initials:'Original live entry · Court A')+'</small></li>').join('')+'</ol><button data-act="paper">Edit from paper sheet</button></div>');
   }else{
    const sheet=scorecard(done);
-   el('paper').insertAdjacentHTML('beforeend','<div class="rule"><h3>'+done.id+' · '+pair(done)+'</h3><p>Confirmed · '+(done.winner?done.winner+' won':'Draw')+' · '+sheet.totals.red+'–'+sheet.totals.white+' (red–white)</p>'+ledger(done,sheet.rows,false)+'</div>');
+   el('paper').insertAdjacentHTML('beforeend','<div class="rule"><h3>'+done.id+' · '+pair(done)+'</h3><p>Confirmed · '+(done.winner?displayName(done.winner)+' won':'Draw')+' · '+sheet.totals.red+'–'+sheet.totals.white+' (red–white)</p>'+ledger(done,sheet.rows,false)+'</div>');
   }
  }
 
@@ -163,7 +164,7 @@ document.addEventListener('click',e=>{
  const b=active(),d=btn.dataset;
  if(d.court){court=d.court;say('');renderWithFocus('[data-court="'+court+'"]');return}
  if(d.kana!==undefined){kana=d.kana==='true';renderWithFocus('[data-kana="'+kana+'"]');return}
- if(d.type && b && !DraftScoring.atPointLimit(b.marks)){b.marks.push({side:d.side,type:d.type,voided:false});say(targets[d.type]+' recorded for '+b[d.side]+'.');renderWithFocus(DraftScoring.atPointLimit(b.marks)?'[data-act="finish"]':'[data-side="'+d.side+'"][data-type="'+d.type+'"]');return}
+ if(d.type && b && !DraftScoring.atPointLimit(b.marks)){b.marks.push({side:d.side,type:d.type,voided:false});say(targets[d.type]+' recorded for '+displayName(b[d.side])+'.');renderWithFocus(DraftScoring.atPointLimit(b.marks)?'[data-act="finish"]':'[data-side="'+d.side+'"][data-type="'+d.type+'"]');return}
  if(d.act==='timer' && b){const clock=clocks.get(b.id);if(clock.running())clock.stop();else clock.start();renderWithFocus('#timer');return}
  if(d.act==='reset-timer' && b){
   const clock=clocks.get(b.id);
@@ -173,19 +174,20 @@ document.addEventListener('click',e=>{
  }
  if(d.act==='exception' && b && DraftScoring.atPointLimit(b.marks)){
   const choices=(name,items)=>'<div class="choices">'+items.map(([key,label])=>'<label class="choice"><input name="'+name+'" type="radio" value="'+key+'" required> '+label+'</label>').join('')+'</div>';
-  modal('Record beyond the two-point limit?', '<p>Choose the entry called by the shushin. The scorecard will identify it as exceptional.</p><fieldset><legend>Side</legend>'+choices('exceptionSide',[['red','Red · '+b.red],['white','White · '+b.white]])+'</fieldset><fieldset><legend>Entry</legend>'+choices('exceptionType',Object.entries(targets))+'</fieldset>','Confirm exceptional entry',()=>{
+  modal('Record beyond the two-point limit?', '<p>Choose the entry called by the shushin. The scorecard will identify it as exceptional.</p><fieldset><legend>Side</legend>'+choices('exceptionSide',[['red','Red · '+displayName(b.red)],['white','White · '+displayName(b.white)]])+'</fieldset><fieldset><legend>Entry</legend>'+choices('exceptionType',Object.entries(targets))+'</fieldset>','Confirm exceptional entry',()=>{
    const side=el('form').querySelector('[name="exceptionSide"]:checked').value;
    const type=el('form').querySelector('[name="exceptionType"]:checked').value;
-   b.marks.push({side,type,voided:false,exceptional:true});say(targets[type]+' recorded beyond the point limit for '+b[side]+'.');
+   b.marks.push({side,type,voided:false,exceptional:true});say(targets[type]+' recorded beyond the point limit for '+displayName(b[side])+'.');
   });
   el('cancel').focus();return;
  }
- if(d.wave!==undefined && b){const m=b.marks[Number(d.wave)];modal('Wave off this entry?','<p>'+b[m.side]+' · '+targets[m.type]+'</p><p class="caption">The entry stays in the history. Points and penalty awards are recalculated.</p>','Wave off entry',()=>{m.voided=true;say(targets[m.type]+' waved off for '+b[m.side]+'.')});return}
+ if(d.wave!==undefined && b){const m=b.marks[Number(d.wave)];modal('Wave off this entry?','<p>'+displayName(b[m.side])+' · '+targets[m.type]+'</p><p class="caption">The entry stays in the history. Points and penalty awards are recalculated.</p>','Wave off entry',()=>{m.voided=true;say(targets[m.type]+' waved off for '+displayName(b[m.side])+'.')});return}
  if(d.act==='start'){const next=ready(court)[0];next.status='live';say(next.id+' started on Court '+court+'.');renderWithFocus('[data-side="red"]')}
  if(d.act==='finish' && b){const tally=scorecard(b).totals;
- modal('Confirm '+b.id+' result','<p>'+b.red+' '+tally.red+' – '+tally.white+' '+b.white+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+b.red+'</option><option value="white">'+b.white+'</option><option value="draw">Draw</option></select>','Confirm result',()=>{clocks.get(b.id).stop();b.status='done';completed.push(b);b.winner=b[el('winner').value] || null;say(b.id+' confirmed. '+(b.winner?b.winner+' won':'Draw')+' on Court '+court+'.')})}
+ modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select>','Confirm result',()=>{clocks.get(b.id).stop();b.status='done';completed.push(b);b.winner=b[el('winner').value] || null;say(b.id+' confirmed. '+(b.winner?displayName(b.winner)+' won':'Draw')+' on Court '+court+'.')})}
  if(d.act==='paper'){
- modal('Correct Q2 from paper','<p>Aki Mori / Ren Ito · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for Aki Mori</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
+ const paper=bouts.find(x=>x.id==='Q2');
+ modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
  const corrected=el('form').querySelector('[name="corrected"]:checked');
  revisions.push({strike:corrected.value,initials:el('initials').value.toUpperCase()});say('Q2 corrected from paper. The original live card is in its history.')})
  }

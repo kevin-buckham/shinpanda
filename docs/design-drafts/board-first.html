@@ -33,6 +33,7 @@
 <script src="ladder.js"></script>
 <script>
 'use strict';
+const displayName=DraftLadder.displayName;
 const byId = id => document.getElementById(id);
 const bouts = [
  {id:'Q1',court:'A',names:['Nao Sato','Emi Kato'],state:'In progress',points:[],moves:[]},
@@ -56,7 +57,7 @@ function node(tag,text,className){
 }
 function callPair(b){
  const pair=node('strong',undefined,'call-pair');
- b.names.forEach((name,i)=>pair.append(node('span',(i?'White':'Red')+' · '+name,'call-side '+(i?'white':'red')+(b.unresolved?.[i]?' dl-unresolved':''))));
+ b.names.forEach((name,i)=>pair.append(node('span',(i?'White':'Red')+' · '+displayName(name),'call-side '+(i?'white':'red')+(b.unresolved?.[i]?' dl-unresolved':''))));
  return pair;
 }
 function action(text,run,className){
@@ -143,8 +144,8 @@ function renderBoard(){
   if(previous){
    const summary=node('div',undefined,'on-deck');
    const winner=winnerOf(previous);
-   const result=winner?winner+' won':previous.decision==='Draw'?'Draw':'Winner unconfirmed';
-   summary.append(node('span','Previous · Court '+court+' · '+previous.id),node('strong',previous.names.join(' vs ')),node('span',result+' · '+totalsOf(previous).join('–')));
+   const result=winner?displayName(winner)+' won':previous.decision==='Draw'?'Draw':'Winner unconfirmed';
+   summary.append(node('span','Previous · Court '+court+' · '+previous.id),node('strong',previous.names.map(displayName).join(' vs ')),node('span',result+' · '+totalsOf(previous).join('–')));
    card.append(summary);
   }
   const next=group.find(b=>b.state==='Pending');
@@ -172,7 +173,7 @@ function renderBoard(){
    const open=action('',()=>{
     current=b;render();byId('detail-title').focus();
    },'open');
-   open.setAttribute('aria-label','Open '+b.id+', '+b.names.join(' versus ')+', '+b.state);
+   open.setAttribute('aria-label','Open '+b.id+', '+b.names.map(displayName).join(' versus ')+', '+b.state);
    if(current===b)open.setAttribute('aria-current','true');
    const pair=node('span');pair.append(callPair(b));pair.append(node('small',b.state+(b.feedConflict?' · Check corrected feeder result':'')));
    open.append(node('b',b.id),pair);row.append(open);card.append(row);
@@ -223,7 +224,7 @@ function scoreCard(b){
    symbols.append(mark);
   }
   const unresolved=b.unresolved?.[i]?' dl-unresolved':'';
-  side.append(node('small',i?'White':'Red','call-side '+color+unresolved),node('b',b.state==='Awaiting pairing'?'—':total),node('strong',name,unresolved.trim()),symbols);
+  side.append(node('small',i?'White':'Red','call-side '+color+unresolved),node('b',b.state==='Awaiting pairing'?'—':total),node('strong',displayName(name),unresolved.trim()),symbols);
   scores.append(side);
  }
  return scores;
@@ -284,12 +285,12 @@ function renderDetail(){
  }
  if(b.id==='Q2'){
   const history=section('Score history');
-  history.append(list(['Live card · Aki Mori · Kote',...b.revisions]));
+  history.append(list(['Live card · '+displayName(b.names[0])+' · Kote',...b.revisions]));
   panel.append(history);
   const edit=section('Check against paper');
   const form=node('form');
   form.onsubmit=e=>e.preventDefault();
-  form.append(node('p','Official Q2 sheet · Aki Mori scored Men and won 1–0.'));
+  form.append(node('p','Official Q2 sheet · '+displayName(b.names[0])+' scored Men and won 1–0.'));
   const initials=initialsField(form);
   initials.value=operator;initials.oninput=()=>{operator=initials.value;};
   const choices=node('div',undefined,'actions');
@@ -298,7 +299,7 @@ function renderDetail(){
    const button=action(label,()=>choose(index));
    button.setAttribute('aria-pressed',String(paperIndex===index));choices.append(button);
   }
-  const label=p=>b.names[p.side]+' · '+nameOf(p.target);
+  const label=p=>displayName(b.names[p.side])+' · '+nameOf(p.target);
   b.points.forEach((p,i)=>{if(!p.off)choice('Edit '+(i+1)+' · '+label(p),i);});
   choice('Add mark',null);
   form.append(choices,node('p',paperIndex===null?'Adding a mark':'Editing mark '+(paperIndex+1),'meta'));
@@ -308,8 +309,8 @@ function renderDetail(){
   }
   b.names.forEach((name,i)=>{
    const controls=node('div',undefined,'side '+(i?'white':'red'));
-   controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+name);
-   controls.append(node('strong',(i?'White · ':'Red · ')+name),strikeButtons(type=>{
+   controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+displayName(name));
+   controls.append(node('strong',(i?'White · ':'Red · ')+displayName(name)),strikeButtons(type=>{
     if(!form.reportValidity())return;
     const next={side:i,target:type,off:false,by:initials.value.trim()};
     const index=paperIndex ?? b.points.length;
@@ -348,12 +349,12 @@ function renderDetail(){
    form.onsubmit=e=>e.preventDefault();
    b.names.forEach((name,i)=>{
     const controls=node('div',undefined,'side '+(i?'white':'red'));
-   controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+name);
-    controls.append(node('strong',(i?'White · ':'Red · ')+name),strikeButtons(type=>{
+   controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+displayName(name));
+    controls.append(node('strong',(i?'White · ':'Red · ')+displayName(name)),strikeButtons(type=>{
      if(!form.reportValidity())return;
-     if(limit && !window.confirm('Record '+nameOf(type)+' for '+name+' after the two-point limit as called by the referee?'))return;
+     if(limit && !window.confirm('Record '+nameOf(type)+' for '+displayName(name)+' after the two-point limit as called by the referee?'))return;
      b.points.push({side:i,target:type,off:false,by:initials.value.trim(),exception:limit});
-     changed(name+' · '+nameOf(type)+' recorded.');
+     changed(displayName(name)+' · '+nameOf(type)+' recorded.');
     }));
     form.append(controls);
    });
@@ -365,7 +366,7 @@ function renderDetail(){
     scoring.append(exception);
    }else scoring.append(form);
   }
-  const describe=(p,i)=>'Mark '+(i+1)+' · '+b.names[p.side]+' · '+p.target;
+  const describe=(p,i)=>'Mark '+(i+1)+' · '+displayName(b.names[p.side])+' · '+p.target;
   if(b.points.length)scoring.append(list(b.points.map((p,i)=>describe(p,i)+' · '+p.by+(p.exception?' · rule exception':'')+(p.off?' · waved off by '+p.offBy:''))));
   else scoring.append(node('p','No marks recorded.'));
   if(live){
@@ -382,7 +383,7 @@ function renderDetail(){
     scoring.append(wave);
    }
    const finish=node('form');
-   const decision=selectField(finish,'Referee’s decision',[['','Choose the outcome'],...b.names.map(n=>[n,n+' won']),['Draw','Draw']]);decision.required=true;
+   const decision=selectField(finish,'Referee’s decision',[['','Choose the outcome'],...b.names.map(n=>[n,displayName(n)+' won']),['Draw','Draw']]);decision.required=true;
    const initials=initialsField(finish);
    finish.append(node('button','Confirm result'));
    finish.onsubmit=e=>{
@@ -390,7 +391,7 @@ function renderDetail(){
     changed('Result confirmed for '+b.id+'.');
    };
    scoring.append(finish);
-  }else scoring.append(node('p','Confirmed result · '+b.decision+' · '+b.confirmedBy));
+  }else scoring.append(node('p','Confirmed result · '+displayName(b.decision)+' · '+b.confirmedBy));
   panel.append(scoring);
  }
  if(b.moves.length){
