@@ -52,3 +52,61 @@ test('a late correction changes pending pairings while started bouts keep actual
   overrides.S1.winner = 'Aki Mori';
   assert.equal(byId(overrides).F.names[0], 'Aki Mori');
 });
+
+test('orientation, progress styling and scroll position survive draw updates', () => {
+  const fs = require('node:fs');
+  const vm = require('node:vm');
+  const source = fs.readFileSync(require.resolve('./ladder.js'), 'utf8');
+  function element(tag) {
+    const el = {
+      tag, children: [], style: {}, attrs: {}, className: '', scrollWidth: 800,
+      append(...children) { for (const child of children) {this.children.push(child); child.parentNode = this} },
+      replaceChildren(...children) {this.children = []; this.append(...children)},
+      setAttribute(key, value) {this.attrs[key] = value},
+      all() {return [this, ...this.children.flatMap(child => child.all())]},
+      querySelector(selector) {return this.all().find(child => child.className.split(' ').includes(selector.slice(1)))},
+    };
+    el.classList = {add: name => {el.className += ' ' + name}};
+    return el;
+  }
+  function open(storage) {
+    const context = vm.createContext({document:{createElement:element},localStorage:storage});
+    vm.runInContext(source, context);
+    return context.DraftLadder;
+  }
+  let saved;
+  const storage = {getItem:()=>saved, setItem:(_key,value)=>{saved=value}};
+  const view = open(storage), host = element('section');
+  view.render(host);
+  const [bar, panel] = host.children;
+  const [report, bracket, direction] = bar.children;
+  const [select] = direction.children;
+  assert.equal(direction.hidden, true);
+  assert.equal(panel.all().filter(e => e.className.includes('dl-unresolved')).length, 5);
+  bracket.onclick();
+  assert.equal(direction.hidden, false);
+  let scroll = panel.querySelector('.dl-scroll');
+  assert.match(scroll.attrs['aria-label'], /final on the right/);
+  assert.equal(scroll.scrollLeft, 0);
+  assert.equal(panel.querySelector('.dl-heading').style.gridColumn, 1);
+  assert.equal(panel.all().filter(e => e.className.includes('dl-incomplete')).length, 3);
+  select.value = 'left'; select.onchange();
+  scroll = panel.querySelector('.dl-scroll');
+  assert.match(scroll.attrs['aria-label'], /final on the left/);
+  assert.equal(scroll.scrollLeft, scroll.scrollWidth);
+  assert.equal(panel.querySelector('.dl-heading').style.gridColumn, 4);
+  scroll.scrollLeft = 110;
+  report.onclick(); bracket.onclick();
+  view.render(host, {Q1:{state:'done',winner:'Emi Kato'}});
+  assert.equal(panel.querySelector('.dl-scroll').scrollLeft, 110);
+  assert.equal(panel.all().filter(e => e.className.includes('dl-incomplete')).length, 2);
+  assert.equal(saved, 'left');
+  const reopened = element('section');
+  open(storage).render(reopened, {}, {view:'ladder'});
+  assert.match(reopened.querySelector('.dl-scroll').attrs['aria-label'], /final on the left/);
+  const restricted = element('section');
+  open({getItem(){throw Error()},setItem(){throw Error()}}).render(restricted, {}, {view:'ladder'});
+  const localSelect = restricted.querySelector('.dl-direction').children[0];
+  localSelect.value = 'left'; localSelect.onchange();
+  assert.ok(restricted.querySelector('.dl-final-left'));
+});

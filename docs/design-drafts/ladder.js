@@ -9,6 +9,11 @@ globalThis.DraftLadder = (() => {
   ];
   const firstWinners = [0, 1, 1, 0, 0, 1, 0, 1];
   const views = new WeakMap();
+  const directionKey = 'shinpanda.ladder.finalSide';
+  let preferredSide = 'right';
+  try {
+    if (globalThis.localStorage.getItem(directionKey) === 'left') preferredSide = 'left';
+  } catch { /* Local files can have storage disabled. */ }
 
   function matches(overrides = {}) {
     const result = [];
@@ -72,7 +77,7 @@ globalThis.DraftLadder = (() => {
   }
 
   function fighterRow(bout, side) {
-    const row = node('span', 'dl-name');
+    const row = node('span', bout.names[side] ? 'dl-name' : 'dl-name dl-unresolved');
     const color = side === 0 ? 'Red' : 'White';
     row.append(node('small', 'dl-side dl-' + color.toLowerCase(), color),
       node('span', '', participant(bout, side)));
@@ -108,14 +113,16 @@ globalThis.DraftLadder = (() => {
     return list;
   }
 
-  function ladder(bouts) {
+  function ladder(bouts, finalSide) {
     const scroll = node('div', 'dl-scroll');
     scroll.tabIndex = 0;
     scroll.setAttribute('role', 'region');
-    scroll.setAttribute('aria-label', 'Elimination ladder. Round of 16 on the right, final on the left. Scroll horizontally to see all rounds.');
-    const grid = node('div', 'dl-grid');
+    const firstSide = finalSide === 'right' ? 'left' : 'right';
+    scroll.setAttribute('aria-label', 'Elimination ladder. Round of 16 on the ' + firstSide + ', final on the ' + finalSide + '. Scroll horizontally to see all rounds.');
+    const grid = node('div', 'dl-grid dl-final-' + finalSide);
     bouts.forEach(bout => {
-      const column = 4 - bout.round, span = 2 ** (bout.round + 1);
+      const column = finalSide === 'right' ? 1 + bout.round : 4 - bout.round;
+      const span = 2 ** (bout.round + 1);
       if (bout.index === 0) {
         const title = node('h4', 'dl-heading', rounds[bout.round]);
         title.style.gridColumn = column;
@@ -126,7 +133,7 @@ globalThis.DraftLadder = (() => {
       slot.style.gridColumn = column;
       slot.style.gridRow = (2 + bout.index * span) + ' / span ' + span;
       if (bout.round !== 3) slot.classList.add(bout.index % 2 ? 'dl-lower' : 'dl-upper');
-      const card = node('article', 'dl-card');
+      const card = node('article', bout.names.every(Boolean) ? 'dl-card' : 'dl-card dl-incomplete');
       if (bout.round > 0) card.classList.add('dl-fed');
       card.setAttribute('aria-label', rounds[bout.round] + ' · ' + bout.id);
       card.append(node('b', 'dl-card-meta', bout.id + ' · Court ' + bout.court + ' · ' + status(bout)));
@@ -149,7 +156,7 @@ globalThis.DraftLadder = (() => {
       const bar = node('div', 'dl-controls'), panel = node('div', 'dl-panel');
       const buttons = {};
       ui = { bar, panel, buttons, view: ui?.view || (options.view === 'ladder' ? 'ladder' : 'reporting'),
-        signature: null, scrollLeft: ui?.scrollLeft ?? null };
+        signature: null, scrollLeft: ui?.scrollLeft ?? null, finalSide: ui?.finalSide ?? preferredSide };
       views.set(container, ui);
       for (const [key, text] of Object.entries({reporting:'Reporting order', ladder:'Elimination ladder'})) {
         const button = node('button', '', text);
@@ -160,6 +167,22 @@ globalThis.DraftLadder = (() => {
         buttons[key] = button;
         bar.append(button);
       }
+      const direction = node('label', 'dl-direction', 'Final position ');
+      const select = node('select');
+      for (const [value, text] of [['right', 'Right'], ['left', 'Left']]) {
+        const option = node('option', '', text);
+        option.value = value;
+        select.append(option);
+      }
+      select.value = ui.finalSide;
+      select.onchange = () => {
+        preferredSide = ui.finalSide = select.value;
+        try { globalThis.localStorage.setItem(directionKey, preferredSide); } catch { /* Keep the choice for this page. */ }
+        draw(ui, true);
+      };
+      direction.append(select);
+      bar.append(direction);
+      ui.direction = direction;
       container.replaceChildren(bar, panel);
     }
     const bouts = matches(overrides);
@@ -170,18 +193,20 @@ globalThis.DraftLadder = (() => {
     draw(ui);
   }
 
-  function draw(ui) {
+  function draw(ui, directionChanged = false) {
     const oldScroll = ui.panel.querySelector('.dl-scroll');
     const hadFocus = oldScroll && document.activeElement === oldScroll;
-    if (oldScroll) ui.scrollLeft = oldScroll.scrollLeft;
+    if (directionChanged) ui.scrollLeft = null;
+    else if (oldScroll) ui.scrollLeft = oldScroll.scrollLeft;
+    ui.direction.hidden = ui.view !== 'ladder';
     for (const [key, button] of Object.entries(ui.buttons)) button.setAttribute('aria-pressed', String(key === ui.view));
     if (ui.view === 'reporting') {
       ui.panel.replaceChildren(reporting(ui.bouts));
     } else {
-      const scroll = ladder(ui.bouts);
+      const scroll = ladder(ui.bouts, ui.finalSide);
       ui.panel.replaceChildren(scroll);
       // Begin at the entrants on narrow screens. Reuse the reader’s position on updates.
-      scroll.scrollLeft = ui.scrollLeft ?? scroll.scrollWidth;
+      scroll.scrollLeft = ui.scrollLeft ?? (ui.finalSide === 'right' ? 0 : scroll.scrollWidth);
       if (hadFocus) scroll.focus({preventScroll:true});
     }
   }
