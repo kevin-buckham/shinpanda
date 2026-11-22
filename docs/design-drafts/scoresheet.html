@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light">
 <title>Shinpanda · Court A scoresheet</title>
 <link rel="stylesheet" href="scoring.css">
+<link rel="stylesheet" href="ladder.css">
 <style>
 :root{--paper:#fffdf5;--ground:#eae6dc;--ink:#262728;--line:#a7a395;--blue:#234d85;--red:#8e3036;--muted:#55564f;--rule:#d5d0c2;font:17px/1.45 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--ground)}
 *{box-sizing:border-box}
@@ -90,6 +91,7 @@ dialog .choices{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:1rem
 @media(max-width:800px){.columns{grid-template-columns:1fr}.rail{margin-top:0}.sheet,.rail{padding:1rem}}
 @media(max-width:520px){:root{font-size:16px}.top nav{gap:.6rem}.top,main{padding-left:.75rem;padding-right:.75rem}.sheet{padding:.8rem}.columns{margin-top:1rem}th,td{padding:.35rem .23rem}.tabs button{font-size:.85rem;padding:.35rem .55rem}}
 [hidden]{display:none!important}.neighbors{font-size:.84rem;color:var(--muted);margin:.6rem 0}.neighbors b{display:inline-block;width:4.6rem}
+.reporting-pair{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.35rem .7rem}.reporting-pair>span{display:inline-flex;gap:.24rem;align-items:center}.ribbon{display:inline-block;width:.56rem;height:.95rem;background:#9b2534;border:1px solid #8e2732;clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%)}.ribbon.white{background:#4c4c47;position:relative}.ribbon.white:after{content:"";position:absolute;inset:1px 1px 2px;background:#fff;clip-path:inherit}
 .settings{border-block:1px solid var(--rule);padding:.4rem 0;margin:.7rem 0}.settings label{cursor:pointer}#time{font:600 1.4rem ui-monospace,monospace}
 #entry-actions{display:grid;gap:.65rem}.strike-buttons{display:flex;flex-wrap:wrap;gap:.3rem}.strike-buttons button{display:inline-flex;align-items:center;gap:.3rem;padding:.35rem .55rem}
 fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--line)}legend{font-weight:650;font-size:.88rem}
@@ -121,12 +123,14 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <aside class="rail" aria-labelledby="queue-title"><p class="meta">Assignments</p><h2 id="queue-title">Court slips</h2>
 <p class="subtle" id="availability"></p><div id="pending"></div>
 <button id="move" class="primary" disabled>Move selected</button><p role="status" id="assignment-note" class="subtle"></p><details id="moves" hidden><summary>Move history</summary><ol id="move-history" class="history"></ol></details>
-<footer><p class="meta">Semifinal · Court C</p><p>Winner of Q3 vs winner of Q4</p></footer>
+<footer><p class="meta">Semifinal · Court C</p><p>Winner of Q3 vs winner of Q4</p><a href="#full-draw" id="show-draw">Full reporting order and ladder</a></footer>
 </aside>
 </div>
+<details id="full-draw" class="rule-title"><summary>Full reporting order and tournament ladder</summary><div id="draw"></div></details>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><p id="dialog-context" class="meta"></p><h2 id="dialog-title"></h2><div id="dialog-body"></div><div class="actions"><button type="submit" id="confirm" class="primary"></button><button type="button" id="cancel">Cancel</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="ladder.js"></script>
 <script>
 "use strict";
 const el=id=>document.getElementById(id);
@@ -165,14 +169,32 @@ function renderClock(){
   el("clock-toggle").hidden=remaining===0;
   el("clock-reset").hidden=!timer.used()||timer.running();
 }
+function reportingPair(id){
+  return '<span class="reporting-pair">'+names[id].map((name,side)=>'<span><i class="ribbon '+(side?"white":"red")+'" aria-hidden="true"></i>'+sideName(side)+' · '+name+'</span>').join("")+'</span>';
+}
 function renderNeighbors(){
-  const previous=active==="Q1"?["Q2"]:[],next=active==="Q1"?Object.keys(courts).filter(id=>courts[id]==="A"):["Q1"];
-  function line(title,id){return '<p><b>'+title+'</b> '+(id?id+' · Court A · '+names[id].join(" / "):'No '+title.toLowerCase()+' bout on Court A')+'</p>'}
-  el("neighbors").innerHTML=line("Previous",previous[0])+line("Next",next[0]);
+  const waiting=Object.keys(courts).filter(id=>courts[id]==="A");
+  const previous=active==="Q1"?"Q2":null;
+  const next=active==="Q2"&&!sheets.Q1.result?"Q1":waiting[0];
+  function line(title,id){return '<p><b>'+title+'</b> '+(id?id+' · Court A · '+reportingPair(id):'No '+title.toLowerCase()+' bout in the Court A quarterfinals')+'</p>'}
+  el("neighbors").innerHTML=line("Previous",previous)+line("Next",next);
+}
+function renderDraw(){
+  if(!el("full-draw").open)return;
+  const decision=sheets.Q1.result;
+  const winner=names.Q1.find(name=>decision===name+" won")||null;
+  const q1Score=totals(sheets.Q1.marks).join("–");
+  const status=decision==="Draw"?" · Draw":!decision&&atLimit(sheets.Q1)?" · Awaiting referee’s decision":"";
+  const overrides={
+    Q1:{court:"A",state:decision?"done":"live",winner,score:q1Score+status},
+    Q2:{court:"A",state:"done",winner:names.Q2[0],score:totals(sheets.Q2.marks).join("–")},
+  };
+  for(const [id,court] of Object.entries(courts))overrides[id]={court,state:"pending",winner:null};
+  DraftLadder.render(el("draw"),overrides,{view:"reporting"});
 }
 function renderSheet(message=""){
   const sheet=sheets[active],paper=active==="Q2",completed=paper||Boolean(sheet.result),limited=atLimit(sheet),score=totals(sheet.marks),derived=analyze(sheet.marks);
-  el("timer").hidden=completed;renderClock();renderNeighbors();
+  el("timer").hidden=completed;renderClock();renderNeighbors();renderDraw();
   for(const id of ["Q1","Q2"])el("tab-"+id).setAttribute("aria-pressed",String(id===active));
   el("tab-Q1").innerHTML='<span class="tabcode">Q1</span> '+(sheets.Q1.result?"Completed":atLimit(sheets.Q1)?"Awaiting decision":"Scoring now");
   el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+sheet.result:limited?"Two points · Awaiting referee’s decision":"Live · Enter the referee’s calls");
@@ -199,12 +221,12 @@ function renderSheet(message=""){
   el("notice").textContent=message;
 }
 function renderQueue(){
-  renderNeighbors();
+  renderNeighbors();renderDraw();
   el("moves").hidden=moves.length===0;
   el("move-history").innerHTML=moves.map(([event,detail])=>'<li>'+esc(event)+'<small>'+esc(detail)+'</small></li>').join("");
   const count=Object.values(courts).filter(c=>c==="B").length;
   el("availability").textContent=count?"Court B · "+count+" waiting":"Court B is free.";
-  el("pending").innerHTML=Object.keys(courts).map(id=>'<label class="check"><input type="checkbox" value="'+id+'" '+(selected.has(id)?"checked":"")+'><span><b>'+id+'</b> · Court '+courts[id]+'<small>'+names[id].join(" / ")+'</small></span></label>').join("");
+  el("pending").innerHTML=Object.keys(courts).map(id=>'<label class="check"><input type="checkbox" value="'+id+'" '+(selected.has(id)?"checked":"")+'><span><b>'+id+'</b> · Court '+courts[id]+'<small>'+reportingPair(id)+'</small></span></label>').join("");
   el("move").disabled=!selected.size;
   el("move").textContent=selected.size?"Move selected ("+selected.size+")":"Move selected";
 }
@@ -306,6 +328,8 @@ el("clock-reset").onclick=()=>{
   });
   el("cancel").focus();
 };
+el("show-draw").onclick=()=>{el("full-draw").open=true};
+el("full-draw").ontoggle=renderDraw;
 el("kana").onchange=()=>renderSheet();
 el("clock-toggle").onclick=()=>{if(timer.running())timer.stop();else timer.start();renderClock()};
 setInterval(renderClock,250);
