@@ -18,6 +18,9 @@ type TeamLineup struct {
 type ScheduleSlot struct {
 	CompetitorID EntityID `json:"competitor_id,omitempty"`
 	Bye          bool     `json:"bye,omitempty"`
+	PoolID       EntityID `json:"pool_id,omitempty"`
+	Rank         int      `json:"rank,omitempty"`
+	FirstLossOf  EntityID `json:"first_loss_of,omitempty"`
 	WinnerOf     EntityID `json:"winner_of,omitempty"`
 	LoserOf      EntityID `json:"loser_of,omitempty"`
 	LineupID     EntityID `json:"lineup_id,omitempty"`
@@ -63,6 +66,10 @@ func (s *TournamentState) validSlot(p ScheduleSlot) bool {
 		return p == (ScheduleSlot{Bye: true})
 	case p.LineupID != "":
 		return p == (ScheduleSlot{LineupID: p.LineupID, Position: p.Position}) && p.Position > 0 && p.Position <= len(s.Lineups[p.LineupID].Positions)
+	case p.PoolID != "":
+		return p == (ScheduleSlot{PoolID: p.PoolID, Rank: p.Rank}) && p.Rank > 0 && p.Rank <= len(s.Pools[p.PoolID].CompetitorIDs)
+	case p.FirstLossOf != "":
+		return p == (ScheduleSlot{FirstLossOf: p.FirstLossOf}) && (s.Schedule[p.FirstLossOf].ID != "" || s.Matches[p.FirstLossOf].ID != "")
 	case p.WinnerOf != "":
 		return p == (ScheduleSlot{WinnerOf: p.WinnerOf}) && (s.Schedule[p.WinnerOf].ID != "" || s.Matches[p.WinnerOf].ID != "")
 	case p.LoserOf != "":
@@ -103,7 +110,7 @@ func (s *TournamentState) scheduleEvent(e Event) error {
 		if p.CourtID == "" {
 			p.CourtID = s.Divisions[stage.DivisionID].CourtID
 		}
-		if s.Courts[p.CourtID].ID == "" || p.Round < 0 || !s.validSlot(p.Red) || !s.validSlot(p.White) || s.Matches[p.ID].ID != "" {
+		if s.Courts[p.CourtID].ID == "" || p.Round < 0 || !s.validSlot(p.Red) || !s.validSlot(p.White) || s.matchIDUsed(p.ID) {
 			return fmt.Errorf("invalid scheduled match court, round, slots or ID")
 		}
 		if err := setNew(s.Schedule, p.ID, ScheduledMatch{ScheduledMatchDefinition: p}); err != nil {
@@ -115,7 +122,7 @@ func (s *TournamentState) scheduleEvent(e Event) error {
 			return err
 		}
 		m, ok := s.Schedule[p.MatchID]
-		if !ok || s.Matches[p.MatchID].ID != "" || p.Slot.CompetitorID == "" || !s.validSlot(p.Slot) {
+		if !ok || m.Called || !s.lateBranchOpen(p.MatchID) || s.Matches[p.MatchID].ID != "" || p.Slot.CompetitorID == "" || !s.validSlot(p.Slot) {
 			return fmt.Errorf("bye replacement requires an unfought pairing and registered entrant")
 		}
 		switch p.Side {
@@ -143,6 +150,9 @@ func (s *TournamentState) scheduleEvent(e Event) error {
 func (s *TournamentState) scheduledBout(id EntityID, e Event) (Match, error) {
 	p, ok := s.Schedule[id]
 	if !ok {
+		p, ok = s.teamScheduledBout(id)
+	}
+	if !ok {
 		return Match{}, fmt.Errorf("unknown match %q", id)
 	}
 	pair := p.BoutParticipants
@@ -159,12 +169,17 @@ func (s *TournamentState) scheduledBout(id EntityID, e Event) (Match, error) {
 	return Match{ID: id, StageID: p.StageID, CourtID: p.CourtID, Round: p.Round, RedID: pair.RedID, WhiteID: pair.WhiteID, Called: p.Called}, nil
 }
 
-// Feed sources must already exist when a match is defined. A later bye replacement
-// can only introduce a competitor, so the schedule remains acyclic.
+// Feed definitions reject cycles before refreshing dependent pairings.
 func (s *TournamentState) refreshSchedule(event EventID) {
 	visited := make(map[EntityID]bool, len(s.Schedule))
 	var resolveMatch func(EntityID)
 	resolveSlot := func(slot ScheduleSlot) EntityID {
+		if slot.PoolID != "" {
+			return s.poolRank(slot)
+		}
+		if slot.FirstLossOf != "" {
+			return s.firstLossLoser(slot.FirstLossOf)
+		}
 		if slot.LineupID != "" {
 			return s.Lineups[slot.LineupID].Positions[slot.Position-1]
 		}

@@ -74,21 +74,26 @@ func addPoolTotal(total *int, delta int) bool {
 // PoolStandings derives a fresh table from the roster and confirmed results.
 // Win and eligible draw weights default to two and one respectively.
 func (s TournamentState) PoolStandings(poolID EntityID) ([]Standing, error) {
+	rows, _, err := s.poolStandings(poolID)
+	return rows, err
+}
+
+func (s TournamentState) poolStandings(poolID EntityID) ([]Standing, bool, error) {
 	pool, ok := s.Pools[poolID]
 	if !ok {
-		return nil, fmt.Errorf("pool %q unavailable", poolID)
+		return nil, false, fmt.Errorf("pool %q unavailable", poolID)
 	}
 	stage, ok := s.Stages[pool.StageID]
 	if !ok || stage.Kind != RoundRobin {
-		return nil, fmt.Errorf("round-robin stage %q unavailable", pool.StageID)
+		return nil, false, fmt.Errorf("round-robin stage %q unavailable", pool.StageID)
 	}
 	div, ok := s.Divisions[stage.DivisionID]
 	if !ok {
-		return nil, fmt.Errorf("pool %q missing division %q", poolID, stage.DivisionID)
+		return nil, false, fmt.Errorf("pool %q missing division %q", poolID, stage.DivisionID)
 	}
 	rules := div.PoolRules
 	if err := rules.Validate(); err != nil {
-		return nil, fmt.Errorf("pool %q: %w", poolID, err)
+		return nil, false, fmt.Errorf("pool %q: %w", poolID, err)
 	}
 	win, draw := 2, 1
 	if rules.WinPoints != nil {
@@ -100,7 +105,7 @@ func (s TournamentState) PoolStandings(poolID EntityID) ([]Standing, error) {
 	entries := make(map[EntityID]*Standing, len(pool.CompetitorIDs))
 	for _, id := range pool.CompetitorIDs {
 		if _, ok := entries[id]; ok {
-			return nil, fmt.Errorf("duplicate competitor %q in pool %q", id, poolID)
+			return nil, false, fmt.Errorf("duplicate competitor %q in pool %q", id, poolID)
 		}
 		entries[id] = &Standing{CompetitorID: id}
 	}
@@ -116,18 +121,18 @@ func (s TournamentState) PoolStandings(poolID EntityID) ([]Standing, error) {
 		}
 		red, white := entries[m.RedID], entries[m.WhiteID]
 		if red == nil || white == nil || red == white {
-			return nil, fmt.Errorf("pool %q has a result with invalid participants", poolID)
+			return nil, false, fmt.Errorf("pool %q has a result with invalid participants", poolID)
 		}
 		played[poolPair{min(m.RedID, m.WhiteID), max(m.RedID, m.WhiteID)}] = true
 		if !addPoolTotal(&red.IpponFor, result.RedIppon) || !addPoolTotal(&red.IpponAgainst, result.WhiteIppon) ||
 			!addPoolTotal(&white.IpponFor, result.WhiteIppon) || !addPoolTotal(&white.IpponAgainst, result.RedIppon) {
-			return nil, fmt.Errorf("pool %q standings totals out of range", poolID)
+			return nil, false, fmt.Errorf("pool %q standings totals out of range", poolID)
 		}
 		if result.Kind == OutcomeHikiwake {
 			red.Draws++
 			white.Draws++
 			if m.Rules != nil && m.Rules.Tie.AllowHikiwake && (!addPoolTotal(&red.Points, draw) || !addPoolTotal(&white.Points, draw)) {
-				return nil, fmt.Errorf("pool %q standings totals out of range", poolID)
+				return nil, false, fmt.Errorf("pool %q standings totals out of range", poolID)
 			}
 			continue
 		}
@@ -137,11 +142,11 @@ func (s TournamentState) PoolStandings(poolID EntityID) ([]Standing, error) {
 		case m.WhiteID:
 			winner, loser = white, red
 		default:
-			return nil, fmt.Errorf("pool %q has a winner outside the bout", poolID)
+			return nil, false, fmt.Errorf("pool %q has a winner outside the bout", poolID)
 		}
 		winner.Wins++
 		if !addPoolTotal(&winner.Points, win) {
-			return nil, fmt.Errorf("pool %q standings totals out of range", poolID)
+			return nil, false, fmt.Errorf("pool %q standings totals out of range", poolID)
 		}
 		loser.Losses++
 		duels[poolPair{winner.CompetitorID, loser.CompetitorID}]++
@@ -158,7 +163,7 @@ func (s TournamentState) PoolStandings(poolID EntityID) ([]Standing, error) {
 	n := int64(len(rows))
 	complete := int64(len(played)) == n*(n-1)/2
 	rankPoolGroup(rows, 1, order, duels, complete)
-	return rows, nil
+	return rows, complete, nil
 }
 
 func rankPoolGroup(group []Standing, rank int, order []Tiebreak, duels map[poolPair]int, complete bool) {
