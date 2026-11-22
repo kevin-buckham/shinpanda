@@ -48,7 +48,7 @@ func TestPaperScorecard(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := s.Matches[id]
-	if m.Result.Winner != "white" || m.Score != (BoutScore{WhiteIppon: 1}) || !m.OfficialScorecard[0].Torikeshi {
+	if m.ResultSource != "paper" || m.Result.Winner != "white" || m.Score != (BoutScore{WhiteIppon: 1}) || !m.OfficialScorecard[0].Torikeshi {
 		t.Fatalf("official score = %+v, result = %+v", m.OfficialScorecard, m.Result)
 	}
 	if m.LiveScore != (BoutScore{RedIppon: 1}) || m.Scorecard[0].Target != "kote" || len(m.Corrections) != 1 {
@@ -57,6 +57,16 @@ func TestPaperScorecard(t *testing.T) {
 	edit := m.Corrections[0]
 	if edit.Attribution == nil || edit.Attribution.Actor.UserID != "test-user" || edit.Source != "paper" || edit.Note == "" || edit.Initials != "AB" || edit.Before.Marks[0].Target != "kote" || edit.After.Marks[0].Target != "men" {
 		t.Fatalf("audit entry = %+v", edit)
+	}
+	amend := ResultPayload{MatchID: id, Outcome: RecordedOutcome{Kind: OutcomeHantei, Winner: "white"}, Score: &m.Score}
+	if err := apply("main", ResultCorrected, amend, "EF", &m.ResultEvent); err != nil {
+		t.Fatal(err)
+	}
+	if s.Matches[id].ResultSource != "paper" {
+		t.Fatal("outcome edit lost source of official score")
+	}
+	if card := s.Matches[id].OfficialScorecard; len(card) != 2 || !card[0].Torikeshi {
+		t.Fatalf("decision edit lost paper marks: %+v", card)
 	}
 	if err := apply("owner", ResultCorrected, fix, "CD", &before.ResultEvent); err == nil {
 		t.Fatal("accepted stale paper")
@@ -137,5 +147,83 @@ func TestRecordedRulesAfterLegacyStart(t *testing.T) {
 	}
 	if got := s.Matches["bout"].Result.RedIppon; got != 2 {
 		t.Fatalf("signed rules after legacy start gave %d", got)
+	}
+}
+
+func TestAmendExactLiveMark(t *testing.T) {
+	s := scorecardFixture()
+	apply := func(n uint64, typ EventType, p any, prev *EventID) error {
+		b, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		return s.matchEvent(Event{ID: EventID{"owner", n}, Operator: "AB", Type: typ, Payload: b, Supersedes: prev}, "main")
+	}
+	for i, typ := range []EventType{PointAwarded, PointAwarded, HansokuGiven, HansokuGiven} {
+		if err := apply(uint64(i+1), typ, ScoreAction{MatchID: "bout", CompetitorID: "red"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit := func(n uint64, target EventID, replacement *ScoreMark) {
+		t.Helper()
+		payload, prev, err := s.Matches["bout"].EditLiveMark(target, replacement)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := apply(n, ScorecardCorrected, payload, prev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	edit(5, EventID{"owner", 2}, &ScoreMark{Kind: PointAwarded, CompetitorID: "red", Torikeshi: true})
+	edit(6, EventID{"owner", 4}, nil)
+	edit(7, EventID{}, &ScoreMark{Kind: PointAwarded, CompetitorID: "white", Target: "men"})
+	m := s.Matches["bout"]
+	if m.Scorecard[0].Torikeshi || !m.Scorecard[1].Torikeshi || m.Scorecard[1].Origin != (EventID{"owner", 2}) || m.Scorecard[2].Origin != (EventID{"owner", 3}) || m.Scorecard[3].Origin != (EventID{"owner", 7}) {
+		t.Fatalf("amended marks: %+v", m.Scorecard)
+	}
+	if m.LiveScore != (BoutScore{RedIppon: 1, RedHansoku: 1, WhiteIppon: 1}) || m.Corrections[1].Before.Score.RedHansoku/2 != 1 || m.Corrections[1].After.Score.RedHansoku/2 != 0 || m.Corrections[1].Target != (EventID{"owner", 4}) {
+		t.Fatalf("audit: %+v", m.Corrections)
+	}
+}
+
+func TestEditTranscribedMarkByPosition(t *testing.T) {
+	s := scorecardFixture()
+	m := s.Matches["bout"]
+	m.Scorecard = []ScoreMark{{Kind: PointAwarded, CompetitorID: "red", Target: "men"}, {Kind: PointAwarded, CompetitorID: "red", Target: "men"}}
+	m.ScorecardEvent = EventID{"owner", 1}
+	revised := ScoreMark{Kind: PointAwarded, CompetitorID: "red", Target: "kote"}
+	live, prev, err := m.EditLiveMarkAt(1, &revised)
+	if err != nil || *prev != m.ScorecardEvent || (*live.Marks)[0].Target != "men" || (*live.Marks)[1].Target != "kote" {
+		t.Fatalf("live edit = %+v %v", live, err)
+	}
+	m.Result = &MatchResult{}
+	m.Outcome = &RecordedOutcome{Kind: OutcomePoints}
+	m.OfficialScorecard = m.Scorecard
+	m.ResultEvent = EventID{"owner", 2}
+	paper, prev, err := m.EditOfficialMarkAt(1, &revised)
+	if err != nil || *prev != m.ResultEvent || (*paper.Scorecard)[0].Target != "men" || (*paper.Scorecard)[1].Target != "kote" || m.OfficialScorecard[1].Target != "men" {
+		t.Fatalf("paper edit = %+v %v", paper, err)
+	}
+}
+
+func TestInitialPaperResultSource(t *testing.T) {
+	s := scorecardFixture()
+	p := ResultPayload{MatchID: "bout", Source: "paper", Outcome: RecordedOutcome{Kind: OutcomePoints}, Score: &BoutScore{RedIppon: 1}}
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := EventID{"owner", 1}
+	if err := s.matchEvent(Event{ID: id, Type: MatchEnded, Payload: b}, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Matches["bout"].ResultSource != "paper" {
+		t.Fatal("missing paper score source")
+	}
+	if err := s.matchEvent(Event{ID: EventID{"main", 2}, Type: ResultVoided, Payload: b, Operator: "AB", Supersedes: &id}, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Matches["bout"].ResultSource != "" {
+		t.Fatal("void preserved result source")
 	}
 }

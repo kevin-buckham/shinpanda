@@ -53,6 +53,10 @@ func TestTournamentReplayAcrossPartitionsAndRestart(t *testing.T) {
 	scored := func(r, w int) core.ResultPayload {
 		return core.ResultPayload{MatchID: match, Outcome: core.RecordedOutcome{Kind: core.OutcomePoints}, Score: &core.BoutScore{RedIppon: r, WhiteIppon: w}}
 	}
+	foul := core.ScoreAction{MatchID: match, CompetitorID: red}
+	first := record(owner, core.HansokuGiven, foul, nil)
+	second := record(owner, core.HansokuGiven, foul, nil)
+	record(owner, core.ScorecardCorrected, core.ScorecardEdit{MatchID: match, Amendment: &core.MarkAmendment{Target: second}}, &second)
 	wrongCourt := record(other, core.MatchEnded, scored(1, 0), nil)
 	original := record(owner, core.MatchEnded, scored(1, 0), nil)
 	record(owner, core.ResultVoided, core.MatchRef{MatchID: match}, &original)
@@ -86,6 +90,14 @@ func TestTournamentReplayAcrossPartitionsAndRestart(t *testing.T) {
 	check := func(log *core.Log) {
 		t.Helper()
 		got := core.FoldTournament(log, "main")
+		bout := got.Matches[match]
+		if len(bout.Scorecard) != 1 || bout.Scorecard[0].Origin != first || len(bout.Corrections) != 2 {
+			t.Fatalf("replayed live card: %+v", bout)
+		}
+		undo := bout.Corrections[0]
+		if undo.Target != second || undo.Before.Score.RedHansoku/2 != 1 || undo.After.Score.RedHansoku/2 != 0 {
+			t.Fatalf("penalty ippon before/after undo: %+v", undo)
+		}
 		standings, err := got.PoolStandings(pool)
 		if err != nil || !reflect.DeepEqual(got, expected) || !reflect.DeepEqual(standings, table) {
 			t.Fatalf("replay differed, standings = %+v, diagnostics = %+v, error = %v", standings, got.Diagnostics, err)

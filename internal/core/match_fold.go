@@ -53,6 +53,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	if (e.Type == ResultCorrected || e.Type == ScorecardCorrected || ctx.Rules != nil && resultEdit) && strings.TrimSpace(e.Operator) == "" {
 		return fmt.Errorf("correction requires operator initials")
 	}
+	var editTarget EventID
 	var before ScoreRevision
 	if resultEdit || liveEdit {
 		before = m.revision()
@@ -92,21 +93,29 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		if err != nil {
 			return err
 		}
-		if p.Marks == nil {
-			return fmt.Errorf("live edit requires a complete scorecard")
-		}
-		score, err := tallyCard(m, *p.Marks)
+		marks, err := p.editedMarks(m, e.ID)
 		if err != nil {
 			return err
 		}
-		m.Scorecard = slices.Clone(*p.Marks)
+		var newOrigin EventID
+		if p.Amendment != nil {
+			editTarget = p.Amendment.Target
+			if editTarget == (EventID{}) {
+				newOrigin = e.ID
+			}
+		}
+		score, err := tallyCard(m, marks, newOrigin)
+		if err != nil {
+			return err
+		}
+		m.Scorecard = marks
 		m.Score = score
 	case PointAwarded, HansokuGiven, EnchoStarted:
 		p, err := decode[ScoreAction](e)
 		if err != nil {
 			return err
 		}
-		mark := ScoreMark{Kind: e.Type, CompetitorID: p.CompetitorID, Target: p.Target}
+		mark := ScoreMark{Origin: e.ID, Kind: e.Type, CompetitorID: p.CompetitorID, Target: p.Target}
 		if err := m.Score.addMark(m, mark); err != nil {
 			return err
 		}
@@ -129,7 +138,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			m.OfficialScorecard = before.Marks
 		}
 		if p.Scorecard != nil {
-			score, err := tallyCard(m, *p.Scorecard)
+			score, err := tallyCard(m, *p.Scorecard, EventID{})
 			if err != nil {
 				return err
 			}
@@ -139,7 +148,9 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			m.Score = score
 			m.OfficialScorecard = slices.Clone(*p.Scorecard)
 		} else if p.Score != nil {
-			if *p.Score != m.LiveScore || e.Type == ResultCorrected {
+			if e.Type == ResultCorrected && *p.Score == before.Score {
+				m.OfficialScorecard = before.Marks
+			} else if *p.Score != m.LiveScore || e.Type == ResultCorrected {
 				m.OfficialScorecard = nil
 			}
 			m.Score = *p.Score
@@ -148,6 +159,9 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			return err
 		}
 		result := DeriveResult(m.RedID, m.WhiteID, m.Score, p.Outcome, *m.Rules)
+		if !resultEdit || p.Source != "" || m.Score != before.Score || !slices.Equal(m.OfficialScorecard, before.Marks) {
+			m.ResultSource = p.Source
+		}
 		m.Result = &result
 		m.Outcome = &p.Outcome
 		m.ResultEvent = e.ID
@@ -160,6 +174,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		}
 		m.Score = m.LiveScore
 		m.OfficialScorecard = nil
+		m.ResultSource = ""
 		m.Result = nil
 		m.Outcome = nil
 		m.ResultEvent = EventID{}
@@ -171,7 +186,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		m.LiveScore = m.Score
 	}
 	if resultEdit || liveEdit {
-		m.Corrections = append(m.Corrections, ScoreCorrection{Source: ctx.Source, Note: ctx.Note, Event: e.ID, Initials: strings.TrimSpace(e.Operator), Attribution: e.Attribution.clone(), Before: before, After: m.revision()})
+		m.Corrections = append(m.Corrections, ScoreCorrection{Target: editTarget, Source: ctx.Source, Note: ctx.Note, Event: e.ID, Initials: strings.TrimSpace(e.Operator), Attribution: e.Attribution.clone(), Before: before, After: m.revision()})
 	}
 	s.Matches[m.ID] = m
 	if !ok || isResultEvent(e.Type) {

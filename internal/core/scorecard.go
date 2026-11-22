@@ -11,6 +11,7 @@ import (
 // ScoreMark is one entry in the bout's scoring order. Torikeshi preserves
 // the original strike on the card while excluding it from the total.
 type ScoreMark struct {
+	Origin       EventID   `json:"origin,omitzero"` // Signed event that first recorded this mark.
 	Kind         EventType `json:"kind"`
 	CompetitorID EntityID  `json:"competitor_id,omitempty"`
 	Target       string    `json:"target,omitempty"`
@@ -19,10 +20,119 @@ type ScoreMark struct {
 
 // ScorecardEdit replaces the live card. Supersedes identifies its last revision.
 type ScorecardEdit struct {
-	Source  string       `json:"source,omitempty"`
-	Note    string       `json:"note,omitempty"`
-	MatchID EntityID     `json:"match_id"`
-	Marks   *[]ScoreMark `json:"marks"`
+	Amendment *MarkAmendment `json:"amendment,omitempty"`
+	Source    string         `json:"source,omitempty"`
+	Note      string         `json:"note,omitempty"`
+	MatchID   EntityID       `json:"match_id"`
+	Marks     *[]ScoreMark   `json:"marks"`
+}
+
+// MarkAmendment replaces or removes one identified mark. An empty Target adds
+// a missed mark, which takes its origin from the correction's signed event.
+type MarkAmendment struct {
+	Target EventID    `json:"target,omitzero"`
+	Mark   *ScoreMark `json:"mark,omitempty"`
+}
+
+// EditLiveMark prepares a targeted correction and the card revision it supersedes.
+// Pass a nil replacement to undo a mark or a zero target to add a missed mark.
+func (m Match) EditLiveMark(target EventID, replacement *ScoreMark) (ScorecardEdit, *EventID, error) {
+	if m.Result != nil {
+		return ScorecardEdit{}, nil, errors.New("confirmed score requires a result correction")
+	}
+	edit := ScorecardEdit{MatchID: m.ID, Amendment: &MarkAmendment{Target: target, Mark: replacement}}
+	if _, err := edit.editedMarks(m, EventID{}); err != nil {
+		return ScorecardEdit{}, nil, err
+	}
+	if !m.ScorecardEvent.Valid() {
+		return edit, nil, nil
+	}
+	return edit, &m.ScorecardEvent, nil
+}
+
+// EditLiveMarkAt selects a zero-based position on the displayed live revision.
+// This also handles transcribed marks without a signed origin.
+func (m Match) EditLiveMarkAt(index int, replacement *ScoreMark) (ScorecardEdit, *EventID, error) {
+	if m.Result != nil || !m.ScorecardEvent.Valid() {
+		return ScorecardEdit{}, nil, errors.New("a live scorecard revision is required")
+	}
+	if index >= 0 && index < len(m.Scorecard) && m.Scorecard[index].Origin.Valid() {
+		return m.EditLiveMark(m.Scorecard[index].Origin, replacement)
+	}
+	marks, err := reviseCardAt(m.Scorecard, index, replacement)
+	if err != nil {
+		return ScorecardEdit{}, nil, err
+	}
+	return ScorecardEdit{MatchID: m.ID, Marks: &marks}, &m.ScorecardEvent, nil
+}
+
+// EditOfficialMarkAt prepares a ResultCorrected payload for a zero-based
+// position on the displayed paper card. The caller may also amend its Outcome.
+func (m Match) EditOfficialMarkAt(index int, replacement *ScoreMark) (ResultPayload, *EventID, error) {
+	if m.Result == nil || m.Outcome == nil {
+		return ResultPayload{}, nil, errors.New("a confirmed result is required")
+	}
+	marks, err := reviseCardAt(m.OfficialScorecard, index, replacement)
+	if err != nil {
+		return ResultPayload{}, nil, err
+	}
+	return ResultPayload{MatchID: m.ID, Scorecard: &marks, Outcome: *m.Outcome}, &m.ResultEvent, nil
+}
+
+func reviseCardAt(card []ScoreMark, index int, replacement *ScoreMark) ([]ScoreMark, error) {
+	if index < 0 || index >= len(card) {
+		return nil, errors.New("mark position is outside the displayed card")
+	}
+	marks := slices.Clone(card)
+	if replacement == nil {
+		return slices.Delete(marks, index, index+1), nil
+	}
+	mark := *replacement
+	if mark.Origin != (EventID{}) && mark.Origin != marks[index].Origin {
+		return nil, errors.New("amendment cannot change a mark's origin")
+	}
+	mark.Origin = marks[index].Origin
+	marks[index] = mark
+	return marks, nil
+}
+
+func (p ScorecardEdit) editedMarks(m Match, event EventID) ([]ScoreMark, error) {
+	a := p.Amendment
+	if a == nil {
+		if p.Marks == nil {
+			return nil, errors.New("live edit needs a scorecard or mark amendment")
+		}
+		return slices.Clone(*p.Marks), nil
+	}
+	if p.Marks != nil {
+		return nil, errors.New("use a scorecard or a mark amendment")
+	}
+	var mark ScoreMark
+	if a.Mark != nil {
+		mark = *a.Mark
+		if mark.Origin != (EventID{}) && mark.Origin != a.Target {
+			return nil, errors.New("amendment cannot change a mark's origin")
+		}
+		mark.Origin = a.Target
+	}
+	marks := slices.Clone(m.Scorecard)
+	if a.Target == (EventID{}) {
+		if a.Mark == nil {
+			return nil, errors.New("a missed mark requires an entry")
+		}
+		mark.Origin = event
+		return append(marks, mark), nil
+	}
+	for i, recorded := range marks {
+		if recorded.Origin == a.Target {
+			if a.Mark == nil {
+				return slices.Delete(marks, i, i+1), nil
+			}
+			marks[i] = mark
+			return marks, nil
+		}
+	}
+	return nil, fmt.Errorf("live card has no mark from %s", a.Target)
 }
 
 // ScoreRevision records the marks, totals and decision at one point in the audit.
@@ -34,6 +144,7 @@ type ScoreRevision struct {
 
 // ScoreCorrection shows the signed author and both sides of an accepted edit.
 type ScoreCorrection struct {
+	Target        EventID // Original mark selected by a targeted live edit.
 	Source        string
 	Note          string
 	Event         EventID
@@ -50,9 +161,22 @@ func (m Match) revision() ScoreRevision {
 	return ScoreRevision{slices.Clone(marks), m.Score, m.Outcome}
 }
 
-func tallyCard(m Match, marks []ScoreMark) (BoutScore, error) {
+func tallyCard(m Match, marks []ScoreMark, newOrigin EventID) (BoutScore, error) {
+	seen := make(map[EventID]bool)
+	known := map[EventID]bool{newOrigin: true}
+	for _, card := range [][]ScoreMark{m.Scorecard, m.OfficialScorecard} {
+		for _, mark := range card {
+			known[mark.Origin] = true
+		}
+	}
 	var score BoutScore
 	for _, mark := range marks {
+		if mark.Origin != (EventID{}) {
+			if seen[mark.Origin] || !known[mark.Origin] {
+				return BoutScore{}, errors.New("duplicate or unknown mark origin")
+			}
+			seen[mark.Origin] = true
+		}
 		if err := score.addMark(m, mark); err != nil {
 			return BoutScore{}, err
 		}
