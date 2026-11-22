@@ -63,14 +63,24 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 	var previous []byte
 	var id core.EventID
 	err = tx.QueryRow("SELECT digest,device,seq FROM requests WHERE request_id=?", requestID).Scan(&previous, &id.Device, &id.Seq)
-	switch {
-	case err == nil:
+	cached := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return core.Event{}, fmt.Errorf("read request receipt: %w", err)
+	}
+	// The index includes incoming and quarantined envelopes. Only replay can
+	// determine which of those receipts actually contributed to the log.
+	var imported bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM events WHERE request_id=? AND NOT(device=? AND seq=?))", requestID, id.Device, id.Seq).Scan(&imported); err != nil {
+		return core.Event{}, fmt.Errorf("find signed receipts: %w", err)
+	}
+	getCached := func() (core.Event, error) {
 		if !bytes.Equal(previous, digest[:]) {
 			return core.Event{}, ErrRequestConflict
 		}
 		return scanEvent(tx.QueryRow("SELECT "+eventColumns+" FROM events WHERE device=? AND seq=?", id.Device, id.Seq))
-	case !errors.Is(err, sql.ErrNoRows):
-		return core.Event{}, fmt.Errorf("read request receipt: %w", err)
+	}
+	if cached && !imported {
+		return getCached()
 	}
 
 	events, err := eventsFrom(tx)
@@ -78,6 +88,23 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 		return core.Event{}, err
 	}
 	log, _ := rebuildLog(events, keys)
+	if imported {
+		if first, ok := core.AppliedRequest(log, bootstrap, requestID); ok {
+			if first.Request.Digest != digest || (cached && !bytes.Equal(previous, digest[:])) {
+				return core.Event{}, ErrRequestConflict
+			}
+			return first, nil
+		}
+	}
+	if cached {
+		// Version-two local receipts predate signed request references. They
+		// still acknowledge their original action after migration.
+		event, err := getCached()
+		if err == nil && event.Request != nil {
+			return core.Event{}, ErrRequestConflict
+		}
+		return event, err
+	}
 	payload, err := core.PrepareTournamentEvent(log, bootstrap, draft.Type, draft.Payload, draft.Operator, draft.Supersedes)
 	if err != nil {
 		return core.Event{}, fmt.Errorf("prepare event: %w", err)
@@ -91,6 +118,8 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 	if err != nil {
 		return core.Event{}, fmt.Errorf("author event: %w", err)
 	}
+	event.Request = &core.RequestReceipt{ID: requestID, Digest: digest}
+	event = core.Sign(event, key)
 	if err := core.AdmitTournamentEvent(log, bootstrap, event); err != nil {
 		return core.Event{}, fmt.Errorf("admit event: %w", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -233,4 +234,79 @@ func TestRecoveryPromotesFreshWriterFromPublicSnapshot(t *testing.T) {
 
 func tournamentDraft() EventDraft {
 	return EventDraft{Type: core.TournamentCreated, Payload: core.Tournament{ID: "00000000-0000-4000-8000-000000000001", Name: "Practice"}, Operator: "AB"}
+}
+
+func TestReconcilePostBackupReceipt(t *testing.T) {
+	live := openTestStore(t)
+	pub, key := keyFor(21)
+	if err := live.Bootstrap("main", pub); err != nil {
+		t.Fatal(err)
+	}
+	if err := live.ActivateWriter("main", pub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := live.Write("main", key, "create", tournamentDraft(), 1); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "spare.db")
+	if err := live.Backup(path); err != nil {
+		t.Fatal(err)
+	}
+	draft := EventDraft{Type: core.Note, Payload: "post-snapshot action", Operator: "AB"}
+	original, err := live.Write("main", key, "later", draft, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spare := openStoreAt(t, path)
+	freshPub, freshKey := keyFor(22)
+	if err := spare.ActivateWriter("fresh", freshPub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := spare.Append(original); err != nil {
+		t.Fatal(err)
+	}
+	got, err := spare.Write("fresh", freshKey, "later", draft, 3)
+	if err != nil || !got.SameContent(original) {
+		t.Fatalf("reconciled retry got %v, want %v, err=%v", got.ID, original.ID, err)
+	}
+	draft.Operator = "CD"
+	if _, err := spare.Write("fresh", freshKey, "later", draft, 4); !errors.Is(err, ErrRequestConflict) {
+		t.Fatalf("conflicting imported intent: %v", err)
+	}
+	events, err := spare.Events()
+	if err != nil || len(events) != 2 {
+		t.Fatalf("stored %d events, want 2, err=%v", len(events), err)
+	}
+}
+
+func TestUnappliedImportedReceiptCannotClaimAnAction(t *testing.T) {
+	s := openTestStore(t)
+	pub, mainKey := keyFor(31)
+	if err := s.Bootstrap("main", pub); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ActivateWriter("main", pub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Write("main", mainKey, "create", tournamentDraft(), 1); err != nil {
+		t.Fatal(err)
+	}
+	remotePub, remoteKey := keyFor(32)
+	if err := s.Enroll("remote", remotePub); err != nil {
+		t.Fatal(err)
+	}
+	for i, fixture := range []struct {
+		device core.DeviceID
+		kind   core.EventType
+	}{{"unknown", core.Note}, {"main", core.Note}, {"remote", core.CourtDefined}} {
+		e := core.Event{ID: core.EventID{Device: fixture.device, Seq: 10}, HLC: core.HLC{Wall: 3}, WallTime: 3, Type: fixture.kind, Payload: []byte(`{"id":"00000000-0000-4000-8000-000000000003","name":"Court A","device_id":"remote"}`), Request: &core.RequestReceipt{ID: fmt.Sprintf("claim-%d", i)}}
+		e = core.Sign(e, remoteKey)
+		if _, err := s.Append(e); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Write("main", mainKey, e.Request.ID, EventDraft{Type: core.Note, Payload: "operator note"}, 8)
+		if err != nil || got.ID == e.ID || got.Type != core.Note {
+			t.Fatalf("%s claimed an unapplied request: %v %v", fixture.device, got.ID, err)
+		}
+	}
 }

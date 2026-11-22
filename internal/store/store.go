@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite" // Registers the SQLite driver.
 )
 
-const eventColumns = "device, seq, hlc_wall, hlc_logical, wall_time, operator, type, payload, supersedes, sig, attribution"
+const eventColumns = "device, seq, hlc_wall, hlc_logical, wall_time, operator, type, payload, supersedes, sig, attribution, request_id, request_digest"
 
 // Store persists the events for one log in a SQLite database.
 type Store struct {
@@ -133,8 +133,14 @@ func appendEvent(tx *sql.Tx, e core.Event) (bool, error) {
 		}
 		attribution = encoded
 	}
-	result, err := tx.Exec("INSERT INTO events ("+eventColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device, seq) DO NOTHING",
-		e.ID.Device, e.ID.Seq, e.HLC.Wall, e.HLC.Logical, e.WallTime, e.Operator, e.Type, payload, supersedes, signature, attribution)
+	var requestID sql.NullString
+	var digest []byte
+	if e.Request != nil {
+		requestID = sql.NullString{String: e.Request.ID, Valid: true}
+		digest = e.Request.Digest[:]
+	}
+	result, err := tx.Exec("INSERT INTO events ("+eventColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device, seq) DO NOTHING",
+		e.ID.Device, e.ID.Seq, e.HLC.Wall, e.HLC.Logical, e.WallTime, e.Operator, e.Type, payload, supersedes, signature, attribution, requestID, digest)
 	if err != nil {
 		return false, err
 	}
@@ -190,12 +196,20 @@ type scanner interface {
 
 func scanEvent(row scanner) (core.Event, error) {
 	var e core.Event
-	var payload, attribution []byte
+	var payload, attribution, digest []byte
+	var requestID sql.NullString
 	var supersedes sql.NullString
 	err := row.Scan(&e.ID.Device, &e.ID.Seq, &e.HLC.Wall, &e.HLC.Logical,
-		&e.WallTime, &e.Operator, &e.Type, &payload, &supersedes, &e.Sig, &attribution)
+		&e.WallTime, &e.Operator, &e.Type, &payload, &supersedes, &e.Sig, &attribution, &requestID, &digest)
 	if err != nil {
 		return core.Event{}, fmt.Errorf("scan event: %w", err)
+	}
+	if requestID.Valid {
+		e.Request = &core.RequestReceipt{ID: requestID.String}
+		if len(digest) != len(e.Request.Digest) {
+			return core.Event{}, fmt.Errorf("invalid stored request digest length %d", len(digest))
+		}
+		copy(e.Request.Digest[:], digest)
 	}
 	if attribution != nil {
 		if err := json.Unmarshal(attribution, &e.Attribution); err != nil {

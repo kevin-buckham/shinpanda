@@ -32,6 +32,13 @@ CREATE TABLE requests (request_id TEXT PRIMARY KEY, digest BLOB NOT NULL, device
 PRAGMA user_version = 2;
 `
 
+const schemaV3 = `
+ALTER TABLE events ADD COLUMN request_id TEXT;
+ALTER TABLE events ADD COLUMN request_digest BLOB;
+CREATE INDEX event_requests ON events(request_id) WHERE request_id IS NOT NULL;
+PRAGMA user_version = 3;
+`
+
 func initializeSchema(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -59,7 +66,12 @@ func initializeSchema(db *sql.DB) error {
 				return fmt.Errorf("mark legacy writer high-water unknown: %w", err)
 			}
 		}
+		fallthrough
 	case 2:
+		if _, err := tx.Exec(schemaV3); err != nil {
+			return fmt.Errorf("create signed receipt columns: %w", err)
+		}
+	case 3:
 	default:
 		return fmt.Errorf("unsupported schema version %d", version)
 	}
