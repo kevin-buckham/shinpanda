@@ -39,3 +39,16 @@ test('moves, draws and corrections flow through both sides of the final', () => 
   assert.deepEqual(byId(overrides).S2.names, ['Haru Ono','Kai Ueda']);
   assert.equal(byId(overrides).F.names[1], null);
 });
+
+test('a late correction changes pending pairings while started bouts keep actual contestants', () => {
+  const overrides = {
+    Q1:{state:'done',winner:'Emi Kato'}, Q2:{state:'done',winner:'Ren Ito'},
+    S1:{state:'pending',names:['Emi Kato','Aki Mori']},
+  };
+  assert.deepEqual(byId(overrides).S1.names, ['Emi Kato','Ren Ito']);
+  overrides.S1.state = 'live';
+  assert.deepEqual(byId(overrides).S1.names, ['Emi Kato','Aki Mori']);
+  overrides.S1.state = 'done';
+  overrides.S1.winner = 'Aki Mori';
+  assert.equal(byId(overrides).F.names[0], 'Aki Mori');
+});

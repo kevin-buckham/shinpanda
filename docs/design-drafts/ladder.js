@@ -18,7 +18,7 @@ globalThis.DraftLadder = (() => {
       for (let index = 0; index < 8 / 2 ** round; index++) {
         const id = round === 3 ? 'F' : prefix + (index + 1);
         const feeds = previous.slice(index * 2, index * 2 + 2);
-        const names = round === 0 ? entrants[index].slice() : feeds.map(bout => bout.winner);
+        let names = round === 0 ? entrants[index].slice() : feeds.map(bout => bout.winner);
         const data = overrides[id] || {};
         const court = data.court ?? (round < 2 ? 'A' : 'C');
         let state = 'pending', winner = null, score = '';
@@ -34,6 +34,10 @@ globalThis.DraftLadder = (() => {
           score = '1–0';
         }
         state = data.state ?? state;
+        if ((state === 'live' || state === 'done') && Array.isArray(data.names) &&
+            data.names.length === 2 && data.names.every(name => typeof name === 'string' && name.trim())) {
+          names = data.names.slice();
+        }
         if (Object.hasOwn(data, 'winner')) {
           if (data.winner !== winner) score = '';
           winner = data.winner;
