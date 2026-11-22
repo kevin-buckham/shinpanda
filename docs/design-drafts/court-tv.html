@@ -66,6 +66,26 @@
  .reporting th,.reporting td{padding:.35rem .25rem}.reporting thead th,.reporting tbody th{font-size:.85rem}
  .reporting tbody td{font-size:1rem}.reporting .next-pair td,.call .reporting .next-pair td{font-size:1.25rem}
 }
+/* Keep the queue hierarchy consistent as the available display height changes. */
+.decktitle h2,.call .decktitle h2{font-size:5.2cqh;font-weight:750;letter-spacing:-.02em}
+.reporting{--queue-size:min(3.25cqw,5.3cqh)}
+.reporting tbody td{font-size:var(--queue-size);font-weight:600}
+.reporting .next-pair td,.call .reporting .next-pair td{font-size:calc(1.3 * var(--queue-size));letter-spacing:-.018em;font-weight:650;padding-bottom:.65cqh}
+.name{font-weight:650;letter-spacing:-.025em}
+@media(min-width:701px),(orientation:landscape){
+ .score .screen{grid-template-rows:auto minmax(min-content,1fr) auto auto}
+ .score .fighter,.call .fighter{grid-template-columns:auto auto;grid-template-rows:auto auto auto;justify-content:start;column-gap:2cqw;align-content:center}
+ .fighter>.tag,.score .fighter>.tag{grid-column:1;grid-row:1}
+ .fighter>div:nth-child(2),.call .fighter>div:nth-child(2){grid-column:1;grid-row:2 / 4}
+ .fighter .scorecell{grid-column:2;grid-row:1 / 3;text-align:center}
+ .fighter .marks,.score .fighter .marks{grid-column:2;grid-row:3;justify-content:center;margin-top:.35cqh}
+ .fighter .number{font-size:min(7.4cqw,12cqh)}
+ .unit{font-size:2cqh}
+}
+@media(max-width:700px) and (orientation:portrait){
+ .decktitle h2,.call .decktitle h2{font-size:1.65rem}
+ .reporting{--queue-size:1.1rem}
+}
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
@@ -191,10 +211,10 @@ function draw(){
  if(nextPair){
   const waiting=dest==='waiting'||!nextPair.names.every(Boolean);
   const headers=['Red','White'].map((side,i)=>'<th scope="col"><span class="side-badge '+(i?'shiro':'aka')+'">'+side+' tasuki</span>'+(team?' · '+(i?'Cedar Hill':'West Bay'):'')+'</th>').join('');
-  const next=waiting?'<tr class="next-pair"><th scope="row">Next</th><td colspan="2">Awaiting confirmed pairing</td></tr>':queueRow(nextPair,'Next','next-pair');
-  const tail=laterPairs.map((bout,i)=>queueRow(bout,(i?'3rd':'2nd')+' · '+bout.label+(bout.court!==currentCourt?' · Court '+bout.court:''),'')).join('');
+  const next=waiting?'<tr class="next-pair"><th scope="row">'+nextPair.label+'</th><td colspan="2">Awaiting confirmed pairing</td></tr>':queueRow(nextPair,nextPair.label+(nextPair.court!==currentCourt?' · Court '+nextPair.court:''),'next-pair');
+  const tail=laterPairs.map(bout=>queueRow(bout,bout.label+(bout.court!==currentCourt?' · Court '+bout.court:''),'')).join('');
   const redirect=moved?queueRow(moved,'Moved to Court B · '+moved.label,'redirected'):'';
-  deck='<section class="deck"><div class="decktitle"><h2>On deck · '+nextPair.label+'</h2><span class="where">'+(waiting?'Hold for call':'Report to Court '+nextPair.court)+'</span></div><table class="reporting" aria-label="Upcoming pairings"><colgroup><col class="match-column"><col><col></colgroup><thead><tr><td></td>'+headers+'</tr></thead><tbody>'+next+tail+redirect+'</tbody></table>';
+  deck='<section class="deck"><div class="decktitle"><h2>On deck</h2></div><table class="reporting" aria-label="Upcoming pairings"><colgroup><col class="match-column"><col><col></colgroup><thead><tr><td></td>'+headers+'</tr></thead><tbody>'+next+tail+redirect+'</tbody></table>';
  }
  const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court '+currentCourt+'</div><div class="meta" id="current-division"></div><div class="wall"><time id="local-time" aria-label="Local time"></time></div></header>';
  const active='<section class="active"><div class="matchline"><div><h1>On court · '+title+'</h1>'+aggregate+'</div></div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
