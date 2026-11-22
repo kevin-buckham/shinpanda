@@ -112,7 +112,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <article class="sheet">
 <p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
 <div id="neighbors" class="neighbors"></div><div id="reference"></div>
-<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><div id="timer"><span id="clock-status"></span> <output id="time" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button></div></div>
+<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><div id="timer" class="bout-clock-panel"><span id="clock-status"></span> <output id="time" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
 <div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
 <p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
 <div class="actions" id="result-actions"><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
@@ -130,12 +130,14 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><p id="dialog-context" class="meta"></p><h2 id="dialog-title"></h2><div id="dialog-body"></div><div class="actions"><button type="submit" id="confirm" class="primary"></button><button type="button" id="cancel">Cancel</button></div></form></dialog>
 <script src="scoring.js"></script>
+<script src="timer-settings.js"></script>
 <script src="ladder.js"></script>
 <script>
 "use strict";
 const el=id=>document.getElementById(id);
 const types={men:"Men",kote:"Kote",do:"Do",tsuki:"Tsuki",hansoku:"Hansoku"};
-let timer=DraftScoring.clock();
+const division=DraftScoring.divisions.find(d=>d.id==="open");
+let timer=division.createClock();
 const names={Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
 const displayName=name=>DraftLadder.displayName(name);
 const pairName=id=>names[id].map(displayName).join(" / ");
@@ -154,7 +156,16 @@ function events(marks){
   return marks.map(m=>({side:m.side?"white":"red",type:m.target,voided:m.off}));
 }
 function analyze(marks){return DraftScoring.marks(events(marks))}
-function atLimit(sheet){return DraftScoring.atPointLimit(events(sheet.marks))}
+function reachedLimit(sheet,entries){
+  return sheet===sheets.Q1?timer.atPointLimit(entries):DraftScoring.atPointLimit(entries);
+}
+function atLimit(sheet){return reachedLimit(sheet,events(sheet.marks))}
+function encho(){return timer.period==="encho"}
+function periodLabel(){return encho()?"Encho "+timer.enchoNumber:"Regulation"}
+function canEncho(){
+  const [red,white]=totals(sheets.Q1.marks);
+  return active==="Q1"&&!sheets.Q1.result&&red===white&&!atLimit(sheets.Q1);
+}
 function totals(marks){
   const derived=analyze(marks),score=[0,0];
   marks.forEach((m,i)=>{
@@ -169,11 +180,15 @@ function paperSymbol(type,first){
 function renderClock(){
   const remaining=timer.remaining();
   const status=DraftScoring.clockStatus(timer);
-  el("clock-status").innerHTML=(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("kana").checked):"");
+  DraftScoring.paintClock(el("timer"),timer);
+  el("clock-status").innerHTML=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("kana").checked):"");
   el("time").textContent=DraftScoring.formatTime(remaining);
   el("clock-toggle").textContent=status==="Running"?"Stop clock":status==="Ready"?"Start clock":"Resume clock";
   el("clock-toggle").hidden=remaining===0;
   el("clock-reset").hidden=!timer.used()||timer.running();
+  const host=el("time-settings");
+  host.hidden=el("timer").hidden;
+  if(!host.hidden)DraftTimerSettings.attach(host,{clock:timer,onChange:()=>renderSheet(),canEncho,markCount:()=>sheets.Q1.marks.length});
 }
 function reportingPair(id){
   return '<span class="reporting-pair">'+names[id].map((name,side)=>'<span><i class="ribbon '+(side?"white":"red")+'" aria-hidden="true"></i>'+sideName(side)+' · '+displayName(name)+'</span>').join("")+'</span>';
@@ -203,7 +218,7 @@ function renderSheet(message=""){
   el("timer").hidden=completed;renderClock();renderNeighbors();renderDraw();
   for(const id of ["Q1","Q2"])el("tab-"+id).setAttribute("aria-pressed",String(id===active));
   el("tab-Q1").innerHTML='<span class="tabcode">Q1</span> '+(sheets.Q1.result?"Completed":atLimit(sheets.Q1)?"Awaiting decision":"Scoring now");
-  el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?"Two points · Awaiting referee’s decision":"Live · Enter the referee’s calls");
+  el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
   el("result-actions").hidden=completed;
   el("exception").hidden=!limited||completed;
   el("sheet-title").textContent=pairName(active);
@@ -278,9 +293,9 @@ function editMark(i){
       const original=events(sheet.marks),proposed=original.slice();
       proposed[i]={...original[i],type:target,voided:after.off};
       const additional=proposed.findIndex((call,index)=>!call.voided &&
-        DraftScoring.atPointLimit(proposed.slice(0,index)) &&
-        (index===i || !DraftScoring.atPointLimit(original.slice(0,index))));
-      const reason=additional<0?"":"Mark "+(additional+1)+" follows the two-point limit on the corrected sheet";
+        reachedLimit(sheet,proposed.slice(0,index)) &&
+        (index===i || !reachedLimit(sheet,original.slice(0,index))));
+      const reason=additional<0?"":"Mark "+(additional+1)+" follows the "+(!paper&&encho()?"golden-point":"two-point")+" limit on the corrected sheet";
       if(reason&&!window.confirm(reason+". Save this rule exception as called by the referee?"))return;
       const oldScore=totals(sheet.marks).join("–");sheet.marks[i]=after;
       if(sheet.result){logChange("Result reopened after correction",initials+" · Previous result: "+resultLabel(sheet.result));delete sheet.result}
@@ -305,7 +320,7 @@ el("exception").onclick=()=>{
   const sheet=sheets[active];
   if(active!=="Q1"||sheet.result||!atLimit(sheet))return;
   let choice=null;
-  openDialog("Q1 · Court A","Record an out-of-rules call",'<p>Two points have been reached. Choose the additional call made by the referee.</p>'+strikeControls()+'<p id="extra-call" class="preview" role="status"></p>',"Confirm additional call",()=>{
+  openDialog("Q1 · Court A","Record an out-of-rules call",'<p>'+(encho()?'The encho point has been recorded.':'Two points have been reached.')+' Choose the additional call made by the referee.</p>'+strikeControls()+'<p id="extra-call" class="preview" role="status"></p>',"Confirm additional call",()=>{
     if(!choice)return;
     el("dialog").close();addPoint(Number(choice.side),choice.type,true);
   });
@@ -368,7 +383,7 @@ el("move").onclick=()=>{
   };
 };
 el("reset").onclick=()=>openDialog("Design draft","Reset the scoresheet?","<p>This clears this draft’s entries and court moves.</p>","Reset draft",()=>{
-  timer=DraftScoring.clock();el("kana").checked=false;sheets=newSheet();courts={Q3:"A",Q4:"A"};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
+  timer=division.createClock();el("kana").checked=false;sheets=newSheet();courts={Q3:"A",Q4:"A"};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
 });
 renderSheet();renderQueue();
 </script>

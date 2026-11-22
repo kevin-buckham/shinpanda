@@ -11,30 +11,41 @@
 .first{display:inline-grid;place-items:center;border:.12em solid currentColor;border-radius:50%;width:1.6em;height:1.6em}.timebox{display:flex;align-items:center;gap:1cqw}.time-state{font-size:clamp(.9rem,2.45cqh,2rem);font-weight:700}.time-state .time-flag{vertical-align:middle}.toolbar button:disabled{opacity:.5;cursor:default}
 @media(max-width:700px) and (orientation:portrait){.call .marks{display:block;grid-column:2;grid-row:2}.timebox{flex-wrap:wrap}}
 .pair>div{padding-inline-start:1cqw;border-inline-start:.7cqw solid #af1f36}.pair>div+div{border-color:#fff;box-shadow:inset 1px 0 #52605b}.pair .side-badge{display:inline-block;padding:.1em .55em;border-radius:.2em;font-size:.95em;font-weight:800;letter-spacing:.015em}.side-badge.aka{color:white;background:#9d1931}.side-badge.shiro{color:#192125;background:white;border:1px solid #68736e}.later-side{padding:.08em .35em;border-radius:.15em}.later-side.aka{color:white;background:#941a30}.later-side.shiro{color:#132422;background:white;border:1px solid #6b7770}
-.dojo-code{font-size:.6em;letter-spacing:normal;white-space:nowrap}
+.toolbar [hidden]{display:none!important}.dojo-code{font-size:.6em;letter-spacing:normal;white-space:nowrap}
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
-<label>Event <select id="mode"><option value="individual">Individual</option><option value="team">Team</option></select></label>
+<label>Event <select id="mode"><option value="individual">Open individual</option><option value="junior">Junior individual</option><option value="team">Team</option></select></label>
+<label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <label>Marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
 <button id="timer" hidden>Start timer</button><button id="reset" hidden>Reset timer</button>
+<div id="time-settings" hidden></div>
 <button id="hide" title="Toggle presenter controls with P">Hide controls (P)</button></header>
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>
 <dialog id="resetDialog" aria-labelledby="resetTitle"><form method="dialog"><h2 id="resetTitle">Reset the bout timer?</h2><p id="resetPrompt"></p><button value="cancel" id="resetCancel" autofocus>Cancel</button> <button value="confirm" id="resetConfirm">Reset timer</button></form></dialog>
 <script src="ladder.js"></script>
 <script src="scoring.js"></script>
+<script src="timer-settings.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const inputs=['layout','mode','assignment','notation'];
+const inputs=['layout','mode','sample','assignment','notation'];
 let hidden=false;
-const fixtures={
- individual:{clock:DraftScoring.clock(),timing:'external',previous:'Q2 · '+DraftLadder.displayName('Aki Mori')+' won 1–0'},
- team:{clock:DraftScoring.clock(),timing:'external',previous:'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay'},
-};
-const fixture=()=>fixtures[$('mode').value];
+const fixtures=new Map();
+function fixture(){
+ const mode=$('mode').value,sample=$('sample').value,key=mode+'-'+sample;
+ if(!fixtures.has(key)){
+  const previous=mode==='team'?'Position 2 · '+DraftLadder.displayName('Emi Kato')+' won 1–0 for West Bay':'Q2 · '+DraftLadder.displayName('Aki Mori')+' won 1–0';
+  const events=[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
+  if(sample==='tied')events.push({side:'white',type:'do'});
+  const divisionId={individual:'open',junior:'junior',team:'teams'}[mode];
+  const division=DraftScoring.divisions.find(d=>d.id===divisionId);
+  fixtures.set(key,{clock:division.createClock(),timing:'external',previous,events,tied:sample==='tied'});
+ }
+ return fixtures.get(key);
+}
 const teamFighters=[
  {side:'red',name:'Mori',full:'Aki Mori',teamName:'West Bay'},
  {side:'white',name:'Ito',full:'Ren Ito',teamName:'Cedar Hill'}
@@ -43,24 +54,30 @@ const individualFighters=[
  {side:'red',name:'Sato',full:'Nao Sato'},
  {side:'white',name:'Kato',full:'Emi Kato'}
 ];
-const events=[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
 function timingDisplay(){
  const {clock,timing}=fixture();
- if(timing==='external')return '<span class="over">Fighting</span>';
+ if(timing==='external')return '<span class="over">'+(clock.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins':'Fighting')+'</span>';
  const status=DraftScoring.clockStatus(clock);
  let signal=status;
  if(status==='Clock stopped')signal='<span class="time-flag" aria-hidden="true"></span> Clock stopped';
  if(status==='Time expired')signal='<span class="time-flag" aria-hidden="true"></span> Time expired'+($('notation').value==='kana' ? ' · '+DraftScoring.expiryCall(true) : '');
- return '<span class="time-state">'+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
+ return '<span class="time-state">'+(clock.period==='encho'?'Encho '+clock.enchoNumber+' · ':'Regulation · ')+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
 }
 function updateTime(){
  const {clock,timing}=fixture(), button=$('timer');
  button.hidden=timing==='external';
+ const host=$('time-settings');
+ host.hidden=button.hidden;
+ if(!host.hidden){
+  const f=fixture();
+  DraftTimerSettings.attach(host,{clock,onChange:draw,canEncho:()=>f.tied&&!clock.atPointLimit(f.events),markCount:()=>f.events.length});
+ }
  $('reset').hidden=button.hidden;
  $('reset').disabled=clock.running()||!clock.used();
  button.disabled=!clock.remaining();
  button.textContent=clock.running()?'Stop timer':!clock.remaining()?'Time elapsed':clock.used()?'Resume timer':'Start timer';
  const display=timingDisplay(), box=$('timebox');
+ if(box)DraftScoring.paintClock(box,timing==='external'?null:clock);
  if(box && box.dataset.display!==display){box.innerHTML=display;box.dataset.display=display}
 }
 function load(){
@@ -78,8 +95,7 @@ function save(){
 function draw(){
  const team=$('mode').value==='team',call=$('layout').value==='call',dest=$('assignment').value;
  $('tools').hidden=hidden;$('restore').hidden=!hidden;
- document.documentElement.style.setProperty('--bar',$('tools').getBoundingClientRect().height+'px');
- const kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
+ const events=fixture().events, kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
  const fighters=team?teamFighters:individualFighters;
  const card=f=>{
   let score=0, marks='';
@@ -107,17 +123,18 @@ function draw(){
  const next=dest==='waiting'?'<div class="waiting">Awaiting confirmed pairing</div>':
   '<div class="pair">'+onDeckFighter('Yui Noda','Red','West Bay')+onDeckFighter('Haru Ono','White','Cedar Hill')+'</div>';
  const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'</section>';
- const mast='<header class="mast"><div class="court">Court A</div><div class="meta">Open division · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox"></div></header>';
+ const mast='<header class="mast"><div class="court">Court A</div><div class="meta">'+($('mode').value==='junior'?'Junior division':'Open division')+' · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>Now fighting · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
  const later=(team?'Later · Position 5':'Later · Q4')+' · <span class="later-side aka">Red</span> '+DraftLadder.displayName('Sora Abe')+' &nbsp; <span class="later-side shiro">White</span> '+DraftLadder.displayName('Kai Ueda');
  $('stage').className='stage '+(call?'call':'score');
  $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A</span><span>Previous · '+fixture().previous+'</span></footer></div>';
  $('timing').value=fixture().timing;updateTime();
+ document.documentElement.style.setProperty('--bar',$('tools').getBoundingClientRect().height+'px');
 }
 for(const id of inputs)$(id).onchange=save;
 function toggle(){hidden=!hidden;save();if(!hidden)$('hide').focus()}
 $('hide').onclick=toggle;$('restore').onclick=toggle;
-document.addEventListener('keydown',e=>{if(!$('resetDialog').open && e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){e.preventDefault();toggle()}});
+document.addEventListener('keydown',e=>{if(!document.querySelector('dialog[open]') && !['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName) && e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){e.preventDefault();toggle()}});
 $('timing').onchange=()=>{
  const f=fixture();
  f.timing=$('timing').value;
