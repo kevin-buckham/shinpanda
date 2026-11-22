@@ -14,6 +14,7 @@
 @media(max-width:700px) and (orientation:portrait){.call .marks{display:block;grid-column:2;grid-row:2}.timebox{flex-wrap:wrap}}
 .pair>div{padding-inline-start:1cqw;border-inline-start:.7cqw solid #af1f36}.pair>div+div{border-color:#fff;box-shadow:inset 1px 0 #52605b}.pair .side-badge{display:inline-block;padding:.1em .55em;border-radius:.2em;font-size:.95em;font-weight:800;letter-spacing:.015em}.side-badge.aka{color:white;background:#9d1931}.side-badge.shiro{color:#192125;background:white;border:1px solid #68736e}.later-side{padding:.08em .35em;border-radius:.15em}.later-side.aka{color:white;background:#941a30}.later-side.shiro{color:#132422;background:white;border:1px solid #6b7770}
 .toolbar [hidden]{display:none!important}.dojo-code{font-size:.6em;letter-spacing:normal;white-space:nowrap}
+.redirect{margin-top:.7cqh;padding-top:.5cqh;border-top:1px solid currentColor;font-size:clamp(14px,2.25cqh,32px)}
 .queue-tail{display:grid;gap:.55cqh;margin:.9cqh 0 0;padding:0;list-style:none}
 .queue-tail li{display:grid;grid-template-columns:21% 1fr 1fr auto;align-items:baseline;gap:1cqw;border-top:1px solid currentColor;padding-top:.45cqh;font-size:clamp(15px,2.65cqh,38px);font-weight:650}
 .queue-tail .later-side{font-size:.75em}.queue-tail small{font-size:.78em}
@@ -137,7 +138,9 @@ function draw(){
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':isFinal()?'Final':fresh?'Quarterfinal 3':'Quarterfinal 1';
  $('order-label').hidden=team;
- const quarters=DraftLadder.matches().filter(b=>b.round===1);
+ const drawBouts=DraftLadder.matches();
+ const currentCourt=isFinal()?drawBouts.find(b=>b.id==='F').court:'A';
+ const quarters=drawBouts.filter(b=>b.round===1);
  const scheduled=quarters.map(b=>b.id);
  let order=scheduled;
  if(isFinal())order=['F'];
@@ -150,8 +153,10 @@ function draw(){
   const bout=quarters.find(b=>b.id===id);
   return {label:'Quarterfinal '+(bout.index+1),names:bout.names,court:bout.court};
  });
+ const moved=dest==='B'?queue.shift():null;
  const [nextPair,...laterPairs]=queue;
- $('assignment').parentElement.hidden=!nextPair;
+ $('assignment').parentElement.hidden=!nextPair&&!moved;
+ const redirect=moved?'<aside class="redirect"><b>Moved to Court B · '+moved.label+'</b> · Red '+DraftLadder.displayName(moved.names[0])+' / White '+DraftLadder.displayName(moved.names[1])+'</aside>':'';
  function onDeckFighter(name,side,teamName){
   const code=DraftLadder.dojoCode(name);
   const suffix=code?' <small class="dojo-code">('+code+')</small>':'';
@@ -162,18 +167,18 @@ function draw(){
   const pair=bout.names.map((name,side)=>'<span class="queued-fighter"><span class="later-side '+(side?'shiro':'aka')+'">'+(side?'White':'Red')+'</span> '+(name?DraftLadder.displayName(name):'Awaiting pairing')+(team?' · '+(side?'Cedar Hill':'West Bay'):'')+'</span>').join('');
   return '<li><b>'+(i?'3rd':'2nd')+' · '+bout.label+'</b>'+pair+'<small>Court '+bout.court+'</small></li>';
  }).join('');
- let deck='<section class="deck"><div class="decktitle"><h2>No further matches scheduled</h2></div></section>';
+ let deck='<section class="deck"><div class="decktitle"><h2>No further matches scheduled</h2></div>';
  if(nextPair){
   const waiting=dest==='waiting'||!nextPair.names.every(Boolean);
   const next=waiting?'<div class="waiting">Awaiting confirmed pairing</div>':
    '<div class="pair">'+onDeckFighter(nextPair.names[0],'Red','West Bay')+onDeckFighter(nextPair.names[1],'White','Cedar Hill')+'</div>';
   const tail=later?'<ul class="queue-tail" aria-label="Following matches">'+later+'</ul>':'';
-  deck='<section class="deck"><div class="decktitle"><h2>On deck · '+nextPair.label+'</h2><span class="where">'+(waiting?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+tail+'</section>';
+  deck='<section class="deck"><div class="decktitle"><h2>On deck · '+nextPair.label+'</h2><span class="where">'+(waiting?'Hold for call':'Report to Court '+nextPair.court)+'</span></div>'+next+tail;
  }
- const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court A</div><div class="meta" id="current-division"></div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
+ const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court '+currentCourt+'</div><div class="meta" id="current-division"></div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>On court · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
  $('stage').className='stage '+(call?'call':'score');
- $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>Previous · '+fixture().previous+'</span></footer></div>';
+ $('stage').innerHTML='<div class="screen">'+mast+active+deck+redirect+'</section><footer class="later"><span>Previous · '+fixture().previous+'</span></footer></div>';
  $('current-division').textContent=currentFixture.division.label;
  $('timing').value=currentFixture.timing;updateTime();
  document.documentElement.style.setProperty('--bar',$('tools').getBoundingClientRect().height+'px');
