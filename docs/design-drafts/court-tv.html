@@ -61,7 +61,7 @@ const individualFighters=[
 ];
 function timingDisplay(){
  const {clock,timing}=fixture();
- if(timing==='external')return '<span class="over">'+(clock?.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins':'Fighting')+'</span>';
+ if(timing==='external')return '<span class="over">'+(clock?.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins':'Regulation')+'</span>';
  const status=DraftScoring.clockStatus(clock);
  let signal=status;
  if(status==='Clock stopped')signal='<span class="time-flag" aria-hidden="true"></span> Clock stopped';
@@ -138,7 +138,7 @@ function draw(){
   '<div class="pair">'+onDeckFighter(nextPair.red,'Red','West Bay')+onDeckFighter(nextPair.white,'White','Cedar Hill')+'</div>';
  const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'</section>';
  const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court A</div><div class="meta">'+($('mode').value==='junior'?'Junior division':'Open division')+' · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
- const active='<section class="active"><div class="matchline"><h1>Now fighting · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
+ const active='<section class="active"><div class="matchline"><h1>On court · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
  const later=(team?'Later · Position 5':'Later · Q'+laterPair.number)+' · <span class="later-side aka">Red</span> '+DraftLadder.displayName(laterPair.red)+' &nbsp; <span class="later-side shiro">White</span> '+DraftLadder.displayName(laterPair.white);
  $('stage').className='stage '+(call?'call':'score');
  $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A'+(lastPair?' · Then Q'+lastPair.number:'')+'</span><span>Previous · '+fixture().previous+'</span></footer></div>';

@@ -108,14 +108,14 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <div class="columns">
 <section aria-label="Bout scoresheets">
 <nav class="tabs" aria-label="Choose scoresheet">
-<button id="tab-Q1" aria-pressed="true"><span class="tabcode">Q1</span> Scoring now</button>
+<button id="tab-Q1" aria-pressed="true"><span class="tabcode">Q1</span> On court</button>
 <button id="tab-Q2" aria-pressed="false"><span class="tabcode">Q2</span> Completed</button>
 </nav>
 <article class="sheet">
 <p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
 <div id="neighbors" class="neighbors"></div><div id="reference"></div>
 <div id="timer" class="bout-clock-panel settings"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div>
-<div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
+<div class="scroll" role="region" aria-label="Chronological marks by competitor" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
 <p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
 <div class="actions" id="result-actions"><button id="undo-last" disabled>Undo last entry</button><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
 <p class="notice" id="notice" role="status" aria-live="polite"></p>
@@ -243,7 +243,7 @@ function startNow(id){
   const resuming=Boolean(sheets[id].clock);
   const order=DraftLadder.callFrom(displaced?[displaced,...queues.A]:queues.A,id);
   openDialog(id+" · Court A",(resuming?"Resume ":"Start ")+id+" now?",
-    '<p>'+pairName(id)+' will fight now. Call order: '+order.join(" → ")+(displaced?'. '+displaced+' keeps its score and time.':'.')+'</p><label>Volunteer initials<input id="starter" required maxlength="16" autocomplete="off"></label>',
+    '<p>'+pairName(id)+' will take the court now. Call order: '+order.join(" → ")+(displaced?'. '+displaced+' keeps its score and time.':'.')+'</p><label>Volunteer initials<input id="starter" required maxlength="16" autocomplete="off"></label>',
     resuming?"Resume now":"Start now",()=>{
       const initials=el("starter").value.trim();
       if(!initials){el("starter").setCustomValidity("Enter your initials.");el("starter").reportValidity();return}
@@ -266,7 +266,7 @@ function renderSheet(message=""){
   el("tab-Q2").hidden=!paperScenario;
   el("tab-Q2").setAttribute("aria-pressed",String(paper));
   el("tab-Q1").setAttribute("aria-pressed",String(!paper));
-  el("tab-Q1").innerHTML='<span class="tabcode">'+live+'</span> '+(sheets[live].result?"Completed":atLimit(sheets[live])?"Awaiting decision":"Scoring now");
+  el("tab-Q1").innerHTML='<span class="tabcode">'+live+'</span> '+(sheets[live].result?"Completed":atLimit(sheets[live])?"Awaiting decision":"On court");
   el("sheet-state").textContent=active+" · "+(paper?"Completed · Official paper record":sheet.result?"Completed · "+resultLabel(sheet.result):limited?(encho()?"Golden point":"Two points")+" · Awaiting referee’s decision":encho()?periodLabel()+" · First point wins":"Live · Enter the referee’s calls");
   el("result-actions").hidden=completed;
   el("undo-last").disabled=completed||!sheet.marks.some(mark=>!mark.off);
@@ -274,7 +274,7 @@ function renderSheet(message=""){
   el("sheet-title").textContent=pairName(active);
   el("reference").innerHTML=paper?'<div class="paper-note"><strong>Official Q2 sheet</strong>'+displayName(names.Q2[0])+' · Men · Won 1–0</div>':"";
   const cols=Math.max(2,sheet.marks.length);
-  el("table-head").innerHTML='<tr><th scope="col">Fighter / ippon</th>'+Array.from({length:cols},(_,i)=>'<th scope="col">Mark '+(i+1)+'</th>').join("")+'</tr>';
+  el("table-head").innerHTML='<tr><th scope="col">Competitor / ippon</th>'+Array.from({length:cols},(_,i)=>'<th scope="col">Mark '+(i+1)+'</th>').join("")+'</tr>';
   el("rows").innerHTML=[0,1].map(side=>{
     const cells=Array.from({length:cols},(_,i)=>{
       const m=sheet.marks[i];

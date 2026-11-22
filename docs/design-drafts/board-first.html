@@ -163,7 +163,7 @@ function callAction(b){
    b.state='In progress';b.paused=false;b.startedBy=operator;selected.delete(b.id);
    after.forEach((id,i)=>queueOrder.set(id,i));
    queueEdits.push({court:b.court,note:before.join(', ')+' → '+[b.id,...after].join(', ')+' · '+operator});
-   current=b;dialog.close();changed(b.id+' is up now on Court '+b.court+'. '+preview);
+   current=b;dialog.close();changed(b.id+' is now on Court '+b.court+'. '+preview);
   };
   dialog.replaceChildren(form);dialog.showModal();initials.focus();
  }};

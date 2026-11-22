@@ -141,7 +141,7 @@ function render(){
  let status=live?(n>1?'Behind · '+n+' waiting':'Bout in progress'):n?n+' ready':bouts.some(x=>x.court===c && x.status==='waiting')?'Waiting for feeder results':'Free now';
  return '<button class="court" aria-pressed="'+(court===c)+'" data-court="'+c+'"><strong>Court '+c+'</strong><span>'+status+'</span></button>'}).join('');
  const b=active(),waiting=ready(court),up=b||waiting[0];
- let card='<div class="row spread"><p class="eyebrow">Court '+court+' / Up now</p><span class="badge '+(b?'live':'')+'">'+(b?'Scoring':up?'Ready':'Court free')+'</span></div>';
+ let card='<div class="row spread"><p class="eyebrow">Court '+court+' / '+(b?'On court':up?'Up next':'No bout')+'</p><span class="badge '+(b?'live':'')+'">'+(b?'In progress':up?'Ready':'Court free')+'</span></div>';
  if(b){
  const last=b.marks.findLastIndex(mark=>!mark.voided);
  const undo='<button data-wave="'+last+'" '+(last<0?'disabled':'')+'>Undo last entry</button>';
@@ -215,7 +215,7 @@ function callAction(chosen){
    chosen.status='live';chosen.paused=false;chosen.startedBy=by;
    after.forEach((id,i)=>queueOrder.set(id,i));
    queueEdits.push({court,before:before.join(', '),after:[chosen.id,...after].join(', '),by});
-   say(chosen.id+' is up now on Court '+court+'. '+preview);
+   say(chosen.id+' is now on Court '+court+'. '+preview);
   });
   el('callBy').focus();
  }};
