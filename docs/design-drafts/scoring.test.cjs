@@ -166,3 +166,11 @@ test('correcting regulation leaves a later golden point in encho until that poin
   calls.push({side:'red', type:'kote'});
   assert.equal(timer.atPointLimit(calls), true);
 });
+
+test('the higher displayed score suggests its outcome and tied quarters need a decision', () => {
+  const { suggestedResult } = globalThis.DraftScoring;
+  assert.equal(suggestedResult(2, 1, 'A', 'B'), 'A');
+  assert.equal(suggestedResult(0, 1, 'A', 'B'), 'B');
+  assert.equal(suggestedResult(1, 1, 'A', 'B'), '');
+  assert.equal(suggestedResult(0, 0, 'A', 'B'), '');
+});

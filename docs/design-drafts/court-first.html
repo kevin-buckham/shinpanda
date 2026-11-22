@@ -177,7 +177,7 @@ function render(){
    el('paper').insertAdjacentHTML('beforeend','<h3>Q2 · '+pair(done)+'</h3><p>'+displayName(done.winner)+' won 1–0 · '+stamp(last.strike,true)+' '+targets[last.strike]+'</p><div class="rule"><h3>Scorecard history</h3><ol class="history">'+revisions.map((r,i)=>'<li>'+stamp(r.strike,true)+' '+targets[r.strike]+'<small>'+(i?'Paper correction · '+r.initials:'Original live entry · Court A')+'</small></li>').join('')+'</ol><button data-act="paper">Edit from paper sheet</button></div>');
   }else{
    const sheet=scorecard(done);
-   el('paper').insertAdjacentHTML('beforeend','<div class="rule"><h3>'+done.id+' · '+pair(done)+'</h3><p>Confirmed · '+(done.winner?displayName(done.winner)+' won':'Draw')+' · '+sheet.totals.red+'–'+sheet.totals.white+' (red–white)</p>'+ledger(done,sheet.rows,false)+'</div>');
+   el('paper').insertAdjacentHTML('beforeend','<div class="rule"><h3>'+done.id+' · '+pair(done)+'</h3><p>Confirmed · '+(done.winner?displayName(done.winner)+' won':'Draw')+' · '+sheet.totals.red+'–'+sheet.totals.white+' (red–white) · Confirmed by '+done.confirmedBy+'</p>'+ledger(done,sheet.rows,false)+'</div>');
   }
  }
 
@@ -218,7 +218,14 @@ document.addEventListener('click',e=>{
  }
  if(d.act==='start'){const next=ready(court)[0];next.status='live';say(next.id+' started on Court '+court+'.');renderWithFocus('[data-side="red"]')}
  if(d.act==='finish' && b){const tally=scorecard(b).totals;
- modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select>','Confirm result',()=>{boutClock(b).stop();b.status='done';completed.push(b);b.winner=b[el('winner').value] || null;say(b.id+' confirmed. '+(b.winner?displayName(b.winner)+' won':'Draw')+' on Court '+court+'.')})}
+ modal('Confirm '+b.id+' result','<p>'+displayName(b.red)+' '+tally.red+' – '+tally.white+' '+displayName(b.white)+'</p><label for="winner">Referee’s decision</label><select required id="winner"><option value="">Choose the outcome</option><option value="red">'+displayName(b.red)+'</option><option value="white">'+displayName(b.white)+'</option><option value="draw">Draw</option></select><label for="signer">Your initials (required)</label><input id="signer" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters">','Confirm result',()=>{
+  boutClock(b).stop();b.status='done';completed.push(b);
+  b.winner=b[el('winner').value] || null;b.confirmedBy=el('signer').value.toUpperCase();
+  say(b.id+' confirmed. '+(b.winner?displayName(b.winner)+' won':'Draw')+' on Court '+court+'.')
+ });
+ el('winner').value=DraftScoring.suggestedResult(tally.red,tally.white,'red','white');
+  el(el('winner').value?'signer':'winner').focus();
+ }
  if(d.act==='paper'){
  const paper=bouts.find(x=>x.id==='Q2');
  modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{

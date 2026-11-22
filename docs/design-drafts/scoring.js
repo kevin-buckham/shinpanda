@@ -9,6 +9,11 @@ globalThis.DraftScoring = (() => {
     return symbols[type][kana ? 1 : 0];
   }
 
+  function suggestedResult(red, white, redOutcome, whiteOutcome) {
+    if (red === white) return '';
+    return red > white ? redOutcome : whiteOutcome;
+  }
+
   function marks(events) {
     const scored = new Set();
     const penalties = { red: 0, white: 0 };
@@ -168,5 +173,5 @@ globalThis.DraftScoring = (() => {
     return kana ? '“時間です！” (Jikan desu!)' : '“TIME!”';
   }
 
-  return { symbol, marks, atPointLimit, clock, divisions, paintClock, clockStatus, formatTime, expiryCall };
+  return { symbol, suggestedResult, marks, atPointLimit, clock, divisions, paintClock, clockStatus, formatTime, expiryCall };
 })();

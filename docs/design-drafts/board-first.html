@@ -52,6 +52,7 @@ let finishOrder=1;
 let current=bouts[0];
 let kana=false;
 let operator='';
+let pendingDecision=null;
 let paperIndex=0;
 const division=DraftScoring.divisions.find(item=>item.id==='open');
 const clocks=new Map();
@@ -294,6 +295,7 @@ function changed(message){
 }
 function renderDetail(){
  const b=current;
+ if(pendingDecision?.bout!==b)pendingDecision=null;
  const panel=byId('details');
  const title=node('h2',b.id+' · '+(b.id==='F'?'Final':b.id.startsWith('S')?'Semifinal':'Quarterfinal'));
  title.id='detail-title';title.tabIndex=-1;
@@ -428,10 +430,15 @@ function renderDetail(){
   if(live){
    const finish=node('form');
    const decision=selectField(finish,'Referee’s decision',[['','Choose the outcome'],...b.names.map(n=>[n,displayName(n)+' won']),['Draw','Draw']]);decision.required=true;
-   const initials=initialsField(finish);
+   const [red,white]=totalsOf(b);
+   if(pendingDecision && (pendingDecision.red!==red || pendingDecision.white!==white))pendingDecision=null;
+   decision.value=pendingDecision?.value ?? DraftScoring.suggestedResult(red,white,...b.names);
+   decision.onchange=()=>{pendingDecision={bout:b,red,white,value:decision.value};};
+   const initials=initialsField(finish);initials.value=operator;
+   initials.oninput=()=>{operator=initials.value;};
    finish.append(node('button','Confirm result'));
    finish.onsubmit=e=>{
-    e.preventDefault();boutClock(b).stop();b.state='Completed';b.finished=++finishOrder;b.decision=decision.value;b.confirmedBy=initials.value.trim();
+    e.preventDefault();pendingDecision=null;boutClock(b).stop();b.state='Completed';b.finished=++finishOrder;b.decision=decision.value;b.confirmedBy=initials.value.trim();
     changed('Result confirmed for '+b.id+'.');
    };
    scoring.append(finish);

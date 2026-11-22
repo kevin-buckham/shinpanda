@@ -352,13 +352,16 @@ el("exception").onclick=()=>{
 };
 el("finish-bout").onclick=()=>{
   const sheet=sheets[active];if(active!=="Q1"||sheet.result)return;
-  openDialog("Q1 · Court A","Confirm the referee’s result",'<p>'+pairName("Q1")+' · '+totals(sheet.marks).join("–")+'</p><label>Referee’s decision<select id="decision" required><option value="">Choose the result</option>'+names.Q1.map(name=>'<option value="'+name+' won">'+displayName(name)+' won</option>').join("")+'<option>Draw</option></select></label><label>Your initials<input id="signer" maxlength="16" required></label>',"Confirm result",()=>{
+  const [red,white]=totals(sheet.marks);
+  openDialog("Q1 · Court A","Confirm the referee’s result",'<p>'+pairName("Q1")+' · '+red+'–'+white+'</p><label>Referee’s decision<select id="decision" required><option value="">Choose the result</option>'+names.Q1.map(name=>'<option value="'+name+' won">'+displayName(name)+' won</option>').join("")+'<option>Draw</option></select></label><label>Your initials<input id="signer" maxlength="16" required></label>',"Confirm result",()=>{
     const initials=el("signer").value.trim(),result=el("decision").value;
     if(!initials){el("signer").setCustomValidity("Enter your initials.");el("signer").reportValidity();return}
     if(!result)return;
     sheet.result=result;timer.stop();logChange(resultLabel(result),"Result confirmed · "+initials+" · "+totals(sheet.marks).join("–"));
     renderSheet("Result recorded.");finish("tab-Q1");
   });
+  el("decision").value=DraftScoring.suggestedResult(red,white,names.Q1[0]+" won",names.Q1[1]+" won");
+  el(el('decision').value?'signer':'decision').focus();
   el("signer").oninput=()=>el("signer").setCustomValidity("");
 };
 el("clock-reset").onclick=()=>{
