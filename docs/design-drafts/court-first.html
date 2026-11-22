@@ -21,7 +21,7 @@
 </head>
 <body>
 <div class="top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><small>Design draft</small><a href="index.html">All drafts</a></div>
-<main class="wrap"><header><p class="eyebrow">Club tournament / Open division</p><h1>Court desk</h1><span id="timer-setup"></span> <a href="#division-draw">Reporting order and ladder · all courts</a></header>
+<main class="wrap"><header><p class="eyebrow">Club tournament</p><h1>Court desk</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div> <a href="#division-draw">Reporting order and ladder · all courts</a></header>
 <nav class="courts" aria-label="Choose a court" id="courts"></nav><p id="notice" class="notice" role="status"></p>
 <div class="layout"><section class="panel scorepanel" id="score" aria-label="Current bout"></section>
 <aside><section class="panel" id="queue" aria-label="Selected court reporting order"></section><section class="panel" id="next" aria-label="Later round"></section></aside></div>
@@ -121,6 +121,8 @@ const completed=[bouts[1]];
 const revisions=[{strike:'kote',initials:''}];
 let court='A',dialogAction=null;
 const el=id=>document.getElementById(id);
+el('preference-division').textContent=division.label;
+el('notation').onchange=()=>{kana=el('notation').value==='kana';render();};
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
 const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready');
 const pair=b=>displayName(b.red)+' / '+displayName(b.white);
@@ -150,7 +152,7 @@ function render(){
   const later=bouts.find(x=>x.court===court && x.status==='waiting');
   card+='<h2>'+(later?'Awaiting pairing':'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
  }
- el('score').innerHTML=card+'<div class="controls rule"><span>Scorecard marks</span>'+[false,true].map(k=>'<button class="small" data-kana="'+k+'" aria-pressed="'+(kana===k)+'">'+(k?'メ コ ド ツ':'M K D T')+'</button>').join('')+'</div>';
+ el('score').innerHTML=card;
  DraftTimerSettings.attach(el('timer-setup'),{clock:b ? boutClock(b) : null,onChange:render},'settings');
  if(b){
   DraftScoring.paintClock(el('clock-panel'),boutClock(b));
@@ -187,7 +189,6 @@ document.addEventListener('click',e=>{
  const btn=e.target.closest('button');if(!btn)return;
  const b=active(),d=btn.dataset;
  if(d.court){court=d.court;say('');renderWithFocus('[data-court="'+court+'"]');return}
- if(d.kana!==undefined){kana=d.kana==='true';renderWithFocus('[data-kana="'+kana+'"]');return}
  if(d.type && b && !boutClock(b).atPointLimit(b.marks)){b.marks.push({side:d.side,type:d.type,voided:false,encho:boutClock(b).enchoNumber});say(targets[d.type]+' recorded for '+displayName(b[d.side])+'.');renderWithFocus(boutClock(b).atPointLimit(b.marks)?'[data-act="finish"]':'[data-side="'+d.side+'"][data-type="'+d.type+'"]');return}
  if(d.act==='timer' && b){const clock=boutClock(b);if(clock.running())clock.stop();else clock.start();renderWithFocus('#timer');return}
  if(d.act==='reset-timer' && b){

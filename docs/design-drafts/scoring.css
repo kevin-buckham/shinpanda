@@ -19,7 +19,11 @@
   inset: .11em .28em calc(22% + .16em) .03em;
   background: #ffcd18;
 }
-button.ts-setup {background:transparent;color:inherit;border:1px solid transparent;font:inherit;font-size:.9em;padding:.4em .55em;cursor:pointer}
+.desk-preferences {display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .75rem;margin:.5rem 0;font-size:.9rem}
+@media (max-width:520px) { .desk-preferences #preference-division {flex-basis:100%} }
+.desk-preferences label {display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.desk-preferences #notation {font:inherit;padding:.35em .45em}
+.desk-preferences button.ts-setup {background:transparent;color:inherit;border:1px solid #899b95;border-radius:.4em;font:inherit;padding:.4em .55em;cursor:pointer}
 button.ts-setup:hover {background:transparent;border-color:currentColor}
 .ts-setup span {font-size:1.1em}
 dialog.ts-dialog {box-sizing:border-box;width:min(27rem,94vw);max-height:88vh;background:#fcfbf5;color:#17271f;border:1px solid #89958d;border-radius:.7rem;padding:1.25rem;font:1rem/1.4 system-ui,sans-serif;color-scheme:light}

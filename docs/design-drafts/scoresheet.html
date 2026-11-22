@@ -94,7 +94,7 @@ dialog .choices{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:1rem
 @media(max-width:520px){:root{font-size:16px}.top nav{gap:.6rem}.top,main{padding-left:.75rem;padding-right:.75rem}.sheet{padding:.8rem}.columns{margin-top:1rem}th,td{padding:.35rem .23rem}.tabs button{font-size:.85rem;padding:.35rem .55rem}}
 [hidden]{display:none!important}.neighbors{font-size:.84rem;color:var(--muted);margin:.6rem 0}.neighbors b{display:inline-block;width:4.6rem}
 .reporting-pair{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.35rem .7rem}.reporting-pair>span{display:inline-flex;gap:.24rem;align-items:center}.ribbon{display:inline-block;width:.56rem;height:.95rem;background:#9b2534;border:1px solid #8e2732;clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%)}.ribbon.white{background:#4c4c47;position:relative}.ribbon.white:after{content:"";position:absolute;inset:1px 1px 2px;background:#fff;clip-path:inherit}
-.settings{border-block:1px solid var(--rule);padding:.4rem 0;margin:.7rem 0}.settings label{cursor:pointer}#time{font:600 1.4rem ui-monospace,monospace}
+.settings{border-block:1px solid var(--rule);padding:.4rem 0;margin:.7rem 0}#time{font:600 1.4rem ui-monospace,monospace}
 #entry-actions{display:grid;gap:.65rem}.strike-buttons{display:flex;flex-wrap:wrap;gap:.3rem}.strike-buttons button{display:inline-flex;align-items:center;gap:.3rem;padding:.35rem .55rem}
 fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--line)}legend{font-weight:650;font-size:.88rem}
 .glyph{display:inline-grid;place-items:center;width:1.48em;height:1.48em;font:700 1.05em/1 ui-monospace,monospace}.glyph.first{border:2px solid currentColor;border-radius:50%}
@@ -104,7 +104,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <body>
 <header><div class="top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><nav aria-label="Design drafts"><a href="index.html">All designs</a><button class="link" id="reset">Reset draft</button></nav></div></header>
 <main>
-<p class="meta">Open division · Quarterfinals</p><h1>Court A scoresheet</h1>
+<p class="meta">Quarterfinals</p><h1>Court A scoresheet</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
 <div class="columns">
 <section aria-label="Bout scoresheets">
 <nav class="tabs" aria-label="Choose scoresheet">
@@ -114,7 +114,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <article class="sheet">
 <p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
 <div id="neighbors" class="neighbors"></div><div id="reference"></div>
-<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><span id="timer-setup"></span><div id="timer" class="bout-clock-panel"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
+<div id="timer" class="bout-clock-panel settings"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div>
 <div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
 <p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
 <div class="actions" id="result-actions"><button id="undo-last" disabled>Undo last entry</button><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
@@ -139,6 +139,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 const el=id=>document.getElementById(id);
 const types={men:"Men",kote:"Kote",do:"Do",tsuki:"Tsuki",hansoku:"Hansoku"};
 const division=DraftScoring.divisions.find(d=>d.id==="open");
+el("preference-division").textContent=division.label;
 let timer=division.createClock();
 const names={Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
 const displayName=name=>DraftLadder.displayName(name);
@@ -178,7 +179,7 @@ function totals(marks){
   return score;
 }
 function paperSymbol(type,first){
-  return '<span class="glyph'+(first?' first':'')+'">'+DraftScoring.symbol(type,el("kana").checked)+'</span>';
+  return '<span class="glyph'+(first?' first':'')+'">'+DraftScoring.symbol(type,el("notation").value==="kana")+'</span>';
 }
 function renderClock(){
   const panel=el("timer");
@@ -186,7 +187,7 @@ function renderClock(){
   const remaining=timer.remaining();
   const status=DraftScoring.clockStatus(timer);
   DraftScoring.paintClock(panel,timer);
-  const message=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("kana").checked):"");
+  const message=periodLabel()+" · "+(status==="Clock stopped"||status==="Time expired"?'<span class="time-flag" aria-hidden="true"></span> ':"")+status+(status==="Ready"?" · Clock optional":"")+(status==="Time expired"?" · Raise the flag and call "+DraftScoring.expiryCall(el("notation").value==="kana"):"");
   if(el("clock-status").innerHTML!==message)el("clock-status").innerHTML=message;
   el("time").textContent=DraftScoring.formatTime(remaining);
   el("clock-toggle").textContent=status==="Running"?"Stop clock":status==="Ready"?"Start clock":"Resume clock";
@@ -374,7 +375,7 @@ el("clock-reset").onclick=()=>{
 };
 el("show-draw").onclick=()=>{el("full-draw").open=true};
 el("full-draw").ontoggle=renderDraw;
-el("kana").onchange=()=>renderSheet();
+el("notation").onchange=()=>renderSheet();
 el("clock-toggle").onclick=()=>{if(timer.running())timer.stop();else timer.start();renderClock()};
 setInterval(renderClock,250);
 for(const id of ["Q1","Q2"])el("tab-"+id).onclick=()=>{active=id;renderSheet()};
@@ -406,7 +407,7 @@ el("move").onclick=()=>{
   };
 };
 el("reset").onclick=()=>openDialog("Design draft","Reset the scoresheet?","<p>This clears this draft’s entries and court moves.</p>","Reset draft",()=>{
-  timer=division.createClock();el("kana").checked=false;sheets=newSheet();courts={Q3:"A",Q4:"A"};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
+  timer=division.createClock();el("notation").value="latin";sheets=newSheet();courts={Q3:"A",Q4:"A"};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
 });
 renderSheet();renderQueue();
 </script>

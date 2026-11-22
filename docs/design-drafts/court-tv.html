@@ -20,9 +20,9 @@
 <label>Event <select id="mode"><option value="individual">Open individual</option><option value="junior">Junior individual</option><option value="team">Team</option></select></label>
 <label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
-<label>Marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
-<span id="timer-setup"></span><button id="timer" hidden>Start timer</button><button id="reset" hidden>Reset timer</button>
+<div class="desk-preferences" role="group" aria-label="Presenter preferences"><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
+<button id="timer" hidden>Start timer</button><button id="reset" hidden>Reset timer</button>
 <div id="time-settings" hidden></div>
 <button id="hide" title="Toggle presenter controls with P">Hide controls (P)</button></header>
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>

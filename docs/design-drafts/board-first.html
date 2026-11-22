@@ -20,9 +20,9 @@
 </style>
 </head>
 <body>
-<header><div class="wrap top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><span id="timer-setup"></span><a href="index.html">Compare drafts</a></div></header>
+<header><div class="wrap top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
 <main class="wrap">
-<div class="head"><div><p>Head table · Open division</p><h1>Floor board</h1></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">All matches and courts</a></nav></div>
+<div class="head"><div><p>Head table</p><h1>Floor board</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">All matches and courts</a></nav></div>
 <div class="layout">
 <div class="column"><div class="actions toolbar"><span id="count">0 bouts selected</span><button class="primary" id="move" disabled>Move selected</button></div><div id="queues" class="column"></div></div>
 <aside class="detail" id="details" aria-label="Selected bout"></aside>
@@ -54,6 +54,8 @@ let kana=false;
 let operator='';
 let paperIndex=0;
 const division=DraftScoring.divisions.find(item=>item.id==='open');
+byId('preference-division').textContent=division.label;
+byId('notation').onchange=()=>{kana=byId('notation').value==='kana';renderDetail();refreshClock();};
 const clocks=new Map();
 function boutClock(b){
  if(!clocks.has(b.id))clocks.set(b.id,division.createClock());
@@ -298,13 +300,8 @@ function renderDetail(){
  const title=node('h2',b.id+' · '+(b.id==='F'?'Final':b.id.startsWith('S')?'Semifinal':'Quarterfinal'));
  title.id='detail-title';title.tabIndex=-1;
  panel.replaceChildren(node('p','Court '+b.court+' · '+b.state,'meta'),title);
- const notation=node('label','Score notation ');
- const style=node('select');
- style.add(new Option('Canada · Latin','ca'));style.add(new Option('Japan · kana','jp'));style.value=kana?'jp':'ca';
- style.onchange=()=>{kana=style.value==='jp';renderDetail();refreshClock();};
- notation.append(style);
  DraftTimerSettings.attach(byId('timer-setup'),{clock:b.state==='In progress' ? boutClock(b) : null,onChange:()=>{renderDetail();refreshClock();}},'settings');
- panel.append(notation,scoreCard(b));
+ panel.append(scoreCard(b));
  if(b.feedConflict)panel.append(node('p','A feeder result changed after this bout started. Check the recorded competitors with the head table.'));
  if(b.state==='Awaiting pairing'){
   panel.append(node('p','Feeder bouts · '+b.feeds.join(' and ')+' · Court '+b.court,'meta'));return;
