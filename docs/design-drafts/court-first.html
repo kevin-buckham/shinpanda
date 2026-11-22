@@ -21,7 +21,7 @@
 </head>
 <body>
 <div class="top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><small>Design draft</small><a href="index.html">All drafts</a></div>
-<main class="wrap"><header><p class="eyebrow">Club tournament / Open division</p><h1>Court desk</h1><a href="#division-draw">Reporting order and ladder · all courts</a></header>
+<main class="wrap"><header><p class="eyebrow">Club tournament / Open division</p><h1>Court desk</h1><span id="timer-setup"></span> <a href="#division-draw">Reporting order and ladder · all courts</a></header>
 <nav class="courts" aria-label="Choose a court" id="courts"></nav><p id="notice" class="notice" role="status"></p>
 <div class="layout"><section class="panel scorepanel" id="score" aria-label="Current bout"></section>
 <aside><section class="panel" id="queue" aria-label="Selected court reporting order"></section><section class="panel" id="next" aria-label="Later round"></section></aside></div>
@@ -151,6 +151,7 @@ function render(){
   card+='<h2>'+(later?'Awaiting pairing':'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
  }
  el('score').innerHTML=card+'<div class="controls rule"><span>Scorecard marks</span>'+[false,true].map(k=>'<button class="small" data-kana="'+k+'" aria-pressed="'+(kana===k)+'">'+(k?'メ コ ド ツ':'M K D T')+'</button>').join('')+'</div>';
+ DraftTimerSettings.attach(el('timer-setup'),{clock:b ? boutClock(b) : null,onChange:render},'settings');
  if(b){
   DraftScoring.paintClock(el('clock-panel'),boutClock(b));
   attachTimerSettings(b);

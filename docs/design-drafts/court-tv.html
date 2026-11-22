@@ -22,7 +22,7 @@
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <label>Marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
-<button id="timer" hidden>Start timer</button><button id="reset" hidden>Reset timer</button>
+<span id="timer-setup"></span><button id="timer" hidden>Start timer</button><button id="reset" hidden>Reset timer</button>
 <div id="time-settings" hidden></div>
 <button id="hide" title="Toggle presenter controls with P">Hide controls (P)</button></header>
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>
@@ -44,7 +44,7 @@ function fixture(){
   if(sample==='tied')events.push({side:'white',type:'do'});
   const divisionId={individual:'open',junior:'junior',team:'teams'}[mode];
   const division=DraftScoring.divisions.find(d=>d.id===divisionId);
-  fixtures.set(key,{clock:division.createClock(),timing:'external',previous,events,tied:sample==='tied'});
+  fixtures.set(key,{division,clock:null,timing:'external',previous,events,tied:sample==='tied'});
  }
  return fixtures.get(key);
 }
@@ -58,7 +58,7 @@ const individualFighters=[
 ];
 function timingDisplay(){
  const {clock,timing}=fixture();
- if(timing==='external')return '<span class="over">'+(clock.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins':'Fighting')+'</span>';
+ if(timing==='external')return '<span class="over">'+(clock?.period==='encho'?'Encho '+clock.enchoNumber+' · First point wins':'Fighting')+'</span>';
  const status=DraftScoring.clockStatus(clock);
  let signal=status;
  if(status==='Clock stopped')signal='<span class="time-flag" aria-hidden="true"></span> Clock stopped';
@@ -66,18 +66,18 @@ function timingDisplay(){
  return '<span class="time-state">'+(clock.period==='encho'?'Encho '+clock.enchoNumber+' · ':'Regulation · ')+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
 }
 function updateTime(){
- const {clock,timing}=fixture(), button=$('timer');
+ const f=fixture(), {clock,timing,division}=f, button=$('timer');
  button.hidden=timing==='external';
  const host=$('time-settings');
+ DraftTimerSettings.attach($('timer-setup'),{clock:button.hidden ? null : clock,defaultDivision:division,onChange:draw},'settings');
  host.hidden=button.hidden;
  if(!host.hidden){
-  const f=fixture();
   DraftTimerSettings.attach(host,{clock,onChange:draw,canEncho:()=>f.tied&&!clock.atPointLimit(f.events),markCount:()=>f.events.length});
+  $('reset').disabled=clock.running()||!clock.used();
+  button.disabled=!clock.remaining();
+  button.textContent=clock.running()?'Stop timer':!clock.remaining()?'Time elapsed':clock.used()?'Resume timer':'Start timer';
  }
  $('reset').hidden=button.hidden;
- $('reset').disabled=clock.running()||!clock.used();
- button.disabled=!clock.remaining();
- button.textContent=clock.running()?'Stop timer':!clock.remaining()?'Time elapsed':clock.used()?'Resume timer':'Start timer';
  const display=timingDisplay(), box=$('timebox');
  if(box)DraftScoring.paintClock(box,timing==='external'?null:clock);
  if(box && box.dataset.display!==display){box.innerHTML=display;box.dataset.display=display}
@@ -140,7 +140,8 @@ document.addEventListener('keydown',e=>{if(!document.querySelector('dialog[open]
 $('timing').onchange=()=>{
  const f=fixture();
  f.timing=$('timing').value;
- if(f.timing==='external')f.clock.stop();
+ if(f.timing==='external')f.clock?.stop();
+ else if(!f.clock)f.clock=f.division.createClock();
  draw();
 };
 $('timer').onclick=()=>{

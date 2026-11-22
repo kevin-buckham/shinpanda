@@ -19,8 +19,9 @@
   inset: .11em .28em calc(22% + .16em) .03em;
   background: #ffcd18;
 }
-.ts-controls {display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem}
-.ts-controls button[hidden] {display:none}
+button.ts-setup {background:transparent;color:inherit;border:1px solid transparent;font:inherit;font-size:.9em;padding:.4em .55em;cursor:pointer}
+button.ts-setup:hover {background:transparent;border-color:currentColor}
+.ts-setup span {font-size:1.1em}
 dialog.ts-dialog {box-sizing:border-box;width:min(27rem,94vw);max-height:88vh;background:#fcfbf5;color:#17271f;border:1px solid #89958d;border-radius:.7rem;padding:1.25rem;font:1rem/1.4 system-ui,sans-serif;color-scheme:light}
 dialog.ts-dialog::backdrop {background:#101b17a8}
 .ts-dialog h2 {margin:0 0 .6rem;font-size:1.4rem}

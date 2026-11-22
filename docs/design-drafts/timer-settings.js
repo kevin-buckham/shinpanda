@@ -1,7 +1,7 @@
 // Optional local desk controls, shared by the offline prototypes.
 globalThis.DraftTimerSettings = (() => {
   const controls = new WeakMap();
-  const lastHost = new WeakMap();
+  const lastHost = {};
   let editor = null;
 
   function duration(value) {
@@ -26,21 +26,19 @@ globalThis.DraftTimerSettings = (() => {
     dialog.close();
     dialog.remove();
     if (changed) ui.options.onChange();
-    const target = host.isConnected ? host : lastHost.get(clock);
-    if (target?.isConnected && controls.get(target)?.options.clock === clock) {
-      const current = controls.get(target);
-      (current[action].hidden || current[action].disabled ? current.settings : current[action]).focus();
-    }
+    const current = controls.get(lastHost[action]);
+    const trigger = current?.options.clock === clock && current?.trigger;
+    (trigger && !trigger.hidden && !trigger.disabled ? trigger : controls.get(lastHost.settings)?.trigger)?.focus();
   }
 
   function open(host, action) {
-    const {clock, canEncho} = controls.get(host).options;
+    const {clock, canEncho, defaultDivision} = controls.get(host).options;
     if (editor || (action === 'encho' && (clock.running() || !canEncho()))) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'ts-dialog';
     dialog.setAttribute('aria-labelledby', 'ts-title');
     const preparing = action === 'encho';
-    const heading = preparing ? 'Prepare encho ' + (clock.enchoNumber + 1) + '?' : 'Division timers';
+    const heading = preparing ? 'Prepare encho ' + (clock.enchoNumber + 1) + '?' : 'Timer setup';
     const body = preparing
       ? '<p id="ts-description"></p>'
       : '<label class="ts-division">Division<select name="division"></select></label><p>Enter minutes or minutes:seconds (for example, 2 or 2:30).</p>' +
@@ -58,8 +56,8 @@ globalThis.DraftTimerSettings = (() => {
     const divisions = DraftScoring.divisions || [];
     let division, applyToBout, original;
     function showDivision() {
-      division = clock.division && (divisions.find(d => d.id === form.elements.division.value) || clock.division);
-      applyToBout = (!division || division === clock.division) && !clock.running();
+      division = divisions.find(d => d.id === form.elements.division.value);
+      applyToBout = clock && division === clock.division && !clock.running();
       const source = applyToBout ? clock : division || clock;
       original = [source.regulationSeconds, source.enchoSeconds];
       form.elements.regulation.value = DraftScoring.formatTime(original[0]);
@@ -73,7 +71,7 @@ globalThis.DraftTimerSettings = (() => {
         }
       } else {
         description.textContent = division ? 'Changes apply to ' + scope + ' only.' : 'Stop this clock to change its durations.';
-        if (division === clock.division && clock.running()) {
+        if (clock && division === clock.division && clock.running()) {
           description.textContent += ' This bout uses ' + DraftScoring.formatTime(clock.regulationSeconds) +
             ' for regulation and ' + DraftScoring.formatTime(clock.enchoSeconds) + ' for encho.';
         }
@@ -89,8 +87,7 @@ globalThis.DraftTimerSettings = (() => {
         option.textContent = item.label;
         select.append(option);
       }
-      select.parentNode.hidden = !clock.division;
-      select.value = clock.division?.id || '';
+      select.value = (clock?.division || defaultDivision || divisions[0]).id;
       select.onchange = showDivision;
       showDivision();
     }
@@ -103,7 +100,7 @@ globalThis.DraftTimerSettings = (() => {
       event.preventDefault();
       const currentHost = editor.host;
       const options = controls.get(currentHost).options;
-      if (!currentHost.isConnected || options.clock !== clock || (clock.running() && (preparing || applyToBout)) || (preparing && !options.canEncho())) {
+      if (!currentHost.isConnected || options.clock !== clock || (clock?.running() && (preparing || applyToBout)) || (preparing && !options.canEncho())) {
         dialog.querySelector('.ts-error').textContent = 'The bout or timer changed. Close these settings and check the clock.';
         return;
       }
@@ -138,27 +135,35 @@ globalThis.DraftTimerSettings = (() => {
     };
     document.body.append(dialog);
     dialog.showModal();
-    (preparing ? cancel : form.elements.regulation).focus();
+    const initialField = clock ? form.elements.regulation : form.elements.division;
+    (preparing ? cancel : initialField).focus();
   }
 
-  function attach(host, options) {
+  function attach(host, options, action = 'encho') {
     if (!host) return;
     let ui = controls.get(host);
     if (!ui) {
-      ui = {settings:button('Division timers', () => open(host, 'settings')),
-        encho:button('Prepare encho', () => open(host, 'encho'))};
+      const settings = action === 'settings';
+      const trigger = button(settings ? 'Timer setup' : 'Prepare encho', () => open(host, action));
+      if (settings) {
+        trigger.classList.add('ts-setup');
+        const gear = document.createElement('span');
+        gear.setAttribute('aria-hidden', 'true');
+        gear.textContent = '⚙ ';
+        trigger.prepend(gear);
+      }
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      ui = {trigger};
       controls.set(host, ui);
-      host.classList.add('ts-controls');
+      host.append(trigger);
     }
     ui.options = options;
-    if (ui.settings.parentNode !== host) host.replaceChildren(ui.settings, ui.encho);
-    lastHost.set(options.clock, host);
-    const running = options.clock.running();
-    ui.settings.disabled = running && !options.clock.division;
-    ui.settings.title = running ? 'Edit division defaults for future bouts.' : '';
-    ui.encho.hidden = !options.canEncho();
-    ui.encho.disabled = running;
-    if (editor && !editor.host.isConnected && editor.clock === options.clock) editor.host = host;
+    lastHost[action] = host;
+    if (action === 'encho') {
+      ui.trigger.hidden = !options.canEncho();
+      ui.trigger.disabled = options.clock.running();
+    }
+    if (editor?.action === action && !editor.host.isConnected && editor.clock === options.clock) editor.host = host;
   }
 
   return {attach};

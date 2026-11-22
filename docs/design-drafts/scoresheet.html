@@ -114,7 +114,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 <article class="sheet">
 <p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
 <div id="neighbors" class="neighbors"></div><div id="reference"></div>
-<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><div id="timer" class="bout-clock-panel"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
+<div class="spread settings"><label><input type="checkbox" id="kana"> Katakana marks</label><span id="timer-setup"></span><div id="timer" class="bout-clock-panel"><span id="clock-status" role="status" aria-live="polite" aria-atomic="true"></span> <output id="time" aria-live="off" aria-label="Time remaining"></output> <button id="clock-toggle">Start clock</button> <button id="clock-reset" hidden>Reset clock</button><div id="time-settings"></div></div></div>
 <div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
 <p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
 <div class="actions" id="result-actions"><button id="undo-last" disabled>Undo last entry</button><button id="finish-bout">Confirm result</button><button id="exception" hidden>Record an out-of-rules call</button></div>
@@ -220,6 +220,7 @@ function renderDraw(){
 }
 function renderSheet(message=""){
   const sheet=sheets[active],paper=active==="Q2",completed=paper||Boolean(sheet.result),limited=atLimit(sheet),score=totals(sheet.marks),derived=analyze(sheet.marks);
+  DraftTimerSettings.attach(el("timer-setup"),{clock:completed ? null : timer,onChange:()=>renderSheet()},"settings");
   el("timer").hidden=completed;renderClock();renderNeighbors();renderDraw();
   for(const id of ["Q1","Q2"])el("tab-"+id).setAttribute("aria-pressed",String(id===active));
   el("tab-Q1").innerHTML='<span class="tabcode">Q1</span> '+(sheets.Q1.result?"Completed":atLimit(sheets.Q1)?"Awaiting decision":"Scoring now");

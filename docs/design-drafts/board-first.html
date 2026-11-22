@@ -20,7 +20,7 @@
 </style>
 </head>
 <body>
-<header><div class="wrap top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
+<header><div class="wrap top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><span id="timer-setup"></span><a href="index.html">Compare drafts</a></div></header>
 <main class="wrap">
 <div class="head"><div><p>Head table · Open division</p><h1>Floor board</h1></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">All matches and courts</a></nav></div>
 <div class="layout">
@@ -303,6 +303,7 @@ function renderDetail(){
  style.add(new Option('Canada · Latin','ca'));style.add(new Option('Japan · kana','jp'));style.value=kana?'jp':'ca';
  style.onchange=()=>{kana=style.value==='jp';renderDetail();refreshClock();};
  notation.append(style);
+ DraftTimerSettings.attach(byId('timer-setup'),{clock:b.state==='In progress' ? boutClock(b) : null,onChange:()=>{renderDetail();refreshClock();}},'settings');
  panel.append(notation,scoreCard(b));
  if(b.feedConflict)panel.append(node('p','A feeder result changed after this bout started. Check the recorded competitors with the head table.'));
  if(b.state==='Awaiting pairing'){
