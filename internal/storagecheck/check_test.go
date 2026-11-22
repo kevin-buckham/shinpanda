@@ -1,6 +1,7 @@
 package storagecheck
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
@@ -8,7 +9,7 @@ import (
 
 func TestCheck(t *testing.T) {
 	dir := t.TempDir()
-	report := Check(dir)
+	report := Check(context.Background(), dir)
 	if report.AvailableMemoryBytes == nil || report.AvailableBytes == nil || (len(report.WriteSyncSamples) < 2 || len(report.WriteSyncSamples) > 3) || report.WriteSyncBytes != 4096 {
 		t.Fatalf("incomplete check: %+v", report)
 	}
@@ -16,7 +17,7 @@ func TestCheck(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("probe cleanup: %v, %v", entries, err)
 	}
-	missing := Check(dir + "/absent")
+	missing := Check(context.Background(), dir+"/absent")
 	if missing.AvailableBytes != nil || len(missing.WriteSyncSamples) != 0 || len(missing.Warnings) < 2 {
 		t.Fatalf("missing directory: %+v", missing)
 	}

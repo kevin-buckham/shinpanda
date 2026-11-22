@@ -2,6 +2,7 @@
 package storagecheck
 
 import (
+	"context"
 	"errors"
 	"os"
 	"time"
@@ -18,7 +19,7 @@ type Report struct {
 }
 
 // Check probes an existing data folder without touching session files.
-func Check(dir string) Report {
+func Check(ctx context.Context, dir string) Report {
 	r := Report{WriteSyncBytes: 4096}
 	if n, err := availableMemory(); err == nil {
 		r.AvailableMemoryBytes = &n
@@ -30,12 +31,14 @@ func Check(dir string) Report {
 	} else {
 		r.Warnings = append(r.Warnings, "Could not check free space in the data folder.")
 	}
-	r.sampleWrites(dir)
+	if ctx.Err() == nil {
+		r.sampleWrites(ctx, dir)
+	}
 	r.addAdvisories()
 	return r
 }
 
-func (r *Report) sampleWrites(dir string) {
+func (r *Report) sampleWrites(ctx context.Context, dir string) {
 	if dir == "" {
 		r.Warnings = append(r.Warnings, "No data folder was selected for the test save.")
 		return
@@ -56,6 +59,9 @@ func (r *Report) sampleWrites(dir string) {
 	data := make([]byte, r.WriteSyncBytes)
 	slow := 0
 	for range 3 {
+		if ctx.Err() != nil {
+			return
+		}
 		start := time.Now()
 		if _, err := file.Write(data); err != nil {
 			r.Warnings = append(r.Warnings, saveWarning(err))

@@ -15,6 +15,7 @@ import (
 	"github.com/kevin-buckham/shinpanda/internal/store"
 )
 
+// Report contains the hardware readings and the outcome of the scoring rehearsal.
 type Report struct {
 	storagecheck.Report
 	// ScoreWrites measures a live point followed by a correction from paper.
@@ -22,6 +23,7 @@ type Report struct {
 	Reopened    bool
 }
 
+// Check runs the rehearsal in a temporary subdirectory of the tournament data folder.
 func Check(dir string) Report {
 	return check(dir, time.Now().Add(2*time.Second))
 }
@@ -29,6 +31,12 @@ func Check(dir string) Report {
 func check(dir string, deadline time.Time) (r Report) {
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
+	// Include verification, close and cleanup in the operator's elapsed budget.
+	defer func() {
+		if !time.Now().Before(deadline) {
+			r.Warnings = append(r.Warnings, "The startup check took longer than two seconds. Try a practice score before the session.")
+		}
+	}()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		r.Warnings = append(r.Warnings, "Could not open the data folder. Choose a folder where you can save files.")
 		return
@@ -44,7 +52,7 @@ func check(dir string, deadline time.Time) (r Report) {
 		}
 	}()
 	if ctx.Err() == nil {
-		r.Report = storagecheck.Check(scratch)
+		r.Report = storagecheck.Check(ctx, scratch)
 	}
 	path := filepath.Join(scratch, "practice.db")
 	err = ctx.Err()
@@ -55,11 +63,9 @@ func check(dir string, deadline time.Time) (r Report) {
 		err = verify(ctx, path)
 	}
 	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		r.Warnings = append(r.Warnings, "The startup check took longer than two seconds. Try a practice score before the session.")
-	case err != nil:
+	case err != nil && !errors.Is(err, context.DeadlineExceeded):
 		r.Warnings = append(r.Warnings, "Could not save and reopen a practice score. Check the data folder and try a practice session.")
-	default:
+	case err == nil:
 		r.Reopened = true
 	}
 	for _, d := range r.ScoreWrites {

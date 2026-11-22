@@ -36,7 +36,7 @@ func TestInvalidFolder(t *testing.T) {
 	if r.Reopened || len(r.Warnings) == 0 {
 		t.Fatalf("invalid folder: %+v", r)
 	}
-	contents, err := os.ReadFile(dir)
+	contents, err := os.ReadFile(dir) // #nosec G304 -- dir is the file created by this test.
 	if err != nil || string(contents) != "existing" {
 		t.Fatalf("changed user's file: %q, %v", contents, err)
 	}

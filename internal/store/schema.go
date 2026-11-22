@@ -90,7 +90,7 @@ func initializeSchema(db *sql.DB) error {
 		}
 		for _, table := range []string{"events", "trust"} {
 			for _, action := range []string{"INSERT", "UPDATE", "DELETE"} {
-				query := fmt.Sprintf("CREATE TRIGGER bout_%s_%s AFTER %s ON %s BEGIN UPDATE bout_projection SET revision=revision+1 WHERE id=1; END", table, action, action, table)
+				query := fmt.Sprintf("CREATE TRIGGER bout_%s_%s AFTER %s ON %s BEGIN UPDATE bout_projection SET revision=revision+1 WHERE id=1; END", table, action, action, table) // #nosec G201 -- both identifiers come from the fixed migration lists above.
 				if _, err := tx.Exec(query); err != nil {
 					return fmt.Errorf("create bout invalidation trigger: %w", err)
 				}

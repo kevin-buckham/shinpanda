@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shinpanda · Laptop status</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f3ed;color:#182c29;font:1rem/1.5 Inter,system-ui,sans-serif}header,main{max-width:46rem;margin:auto;padding:1.25rem}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #bdc7bd}strong{font-weight:750}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.04;letter-spacing:-.045em}h2{font-size:1.25rem}section{margin:1.25rem 0;background:#fffefa;border:1px solid #c9d0c7;border-radius:.7rem;padding:1.25rem}section h2{margin-top:0}small,dt{color:#475950}dd{margin:0;font-variant-numeric:tabular-nums;font-weight:650}dl div{display:flex;justify-content:space-between;gap:1rem;border-top:1px solid #dce2d9;padding:.55rem 0}button{background:#164d41;color:white;border:0;border-radius:.35rem;padding:.65rem .95rem;font:inherit;cursor:pointer}header button{color:#243b30;background:#e5e9df}button:focus-visible{outline:3px solid #ab541d;outline-offset:3px}code{overflow-wrap:anywhere}ul,.warn{padding:.8rem 1rem .8rem 2rem;background:#fff1d7;color:#663c0c}main>p{margin-bottom:.35rem}
+</style>
+<header><strong>Shinpanda</strong><form method="post" action="/quit"><button>Quit Shinpanda</button></form></header>
+<main><h1>Laptop status</h1><p>Shinpanda is running.</p><small>Data folder &nbsp;<code>{{.DataDir}}</code></small>
+<section><h2>Startup check</h2>
+{{if .Pending}}<p>{{if .Slow}}The check is taking longer than two seconds. You can continue while it finishes. <a href="/">Check again</a>{{else}}Checking this laptop and saving a practice score…{{end}}</p>
+{{else if .Scanned}}
+{{if .Warnings}}<ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Reopened}}<p>A practice point and a correction from paper were saved. The corrected result was verified after reopening.</p>{{end}}
+<dl><div><dt>Available memory</dt><dd>{{size .AvailableMemoryBytes}}</dd></div><div><dt>Disk space available</dt><dd>{{size .AvailableBytes}}</dd></div>
+<div><dt>Small write and sync (median)</dt><dd>{{typical .WriteSyncSamples}}</dd></div>
+{{range $i,$duration:=.ScoreWrites}}<div><dt>{{if eq $i 0}}Save a live point{{else}}Save a paper correction{{end}}</dt><dd>{{ms $duration}}</dd></div>{{end}}
+<div><dt>Whole check</dt><dd>{{ms .Elapsed}}</dd></div></dl>
+{{else}}<p>The startup check was skipped for this launch.</p>{{end}}</section>
+<section><h2>Check this laptop on startup</h2>
+{{if .ConfigError}}<p role="alert" class="warn">Could not use the settings file. Check the path, permissions and JSON, then restart Shinpanda. {{.ConfigError}}</p>{{end}}
+<p>On launch, measure available memory and disk space, then try saving a score in a temporary folder beside your tournament data.</p>
+<form method="post" action="/settings">{{if .Enabled}}<button name="enabled" value="off">Turn off for future launches</button>{{else}}<button name="enabled" value="on">Turn on for future launches</button>{{end}}</form>
+<p><small>Settings file &nbsp;<code>{{.ConfigPath}}</code></small></p></section></main></html>

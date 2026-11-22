@@ -125,6 +125,12 @@ func TestSimulatorTournamentReplay(t *testing.T) {
 			t.Fatalf("restore: %v, %v", err, diagnostics)
 		}
 		check(t, restored)
+		for id, expected := range want.state.Matches {
+			bout, found, err := db.CurrentBout(id)
+			if err != nil || !found || !reflect.DeepEqual(bout, expected) {
+				t.Fatalf("saved bout %s differs from replay after restart: found=%t, err=%v", id, found, err)
+			}
+		}
 	})
 }
 

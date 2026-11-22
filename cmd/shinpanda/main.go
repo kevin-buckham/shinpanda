@@ -1,0 +1,257 @@
+// Package main serves Shinpanda's local operator window.
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/kevin-buckham/shinpanda/internal/startupcheck"
+)
+
+//go:embed status.html
+var statusHTML string
+
+type scan struct {
+	dir     string
+	enabled bool
+	started time.Time
+	done    chan struct{}
+	report  startupcheck.Report
+	elapsed time.Duration
+}
+
+func startCheck(dir string, enabled bool, check func(string) startupcheck.Report) *scan {
+	s := &scan{dir: dir, enabled: enabled, started: time.Now(), done: make(chan struct{})}
+	if !enabled {
+		close(s.done)
+		return s
+	}
+	go func() {
+		defer close(s.done)
+		s.report = check(dir)
+		s.elapsed = time.Since(s.started)
+	}()
+	return s
+}
+
+func byteSize(n *uint64) string {
+	if n == nil {
+		return "Unavailable"
+	}
+	if *n < 1<<30 {
+		return fmt.Sprintf("%.0f MiB", float64(*n)/(1<<20))
+	}
+	return fmt.Sprintf("%.1f GiB", float64(*n)/(1<<30))
+}
+
+func millis(d time.Duration) string {
+	return fmt.Sprintf("%.1f ms", float64(d)/float64(time.Millisecond))
+}
+
+var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
+	"size": byteSize, "ms": millis,
+	"typical": func(d []time.Duration) string {
+		if len(d) == 0 {
+			return "Unavailable"
+		}
+		sorted := slices.Sorted(slices.Values(d))
+		mid := len(sorted) / 2
+		if len(sorted)%2 == 0 {
+			return millis(sorted[mid-1] + (sorted[mid]-sorted[mid-1])/2)
+		}
+		return millis(sorted[mid])
+	},
+}).Parse(statusHTML))
+
+func statusHandler(s *scan, host, path string, prefs settings, configErr error, quit func()) http.Handler {
+	mux := http.NewServeMux()
+	var mu sync.Mutex
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		v, err := prefs, configErr
+		mu.Unlock()
+		view := struct {
+			DataDir, ConfigPath             string
+			Enabled, Scanned, Pending, Slow bool
+			ConfigError                     error
+			startupcheck.Report
+			Elapsed time.Duration
+		}{DataDir: s.dir, ConfigPath: path, Enabled: v.StartupCheckEnabled, Scanned: s.enabled, ConfigError: err}
+		select {
+		case <-s.done:
+			view.Report = s.report
+			view.Elapsed = s.elapsed
+		default:
+			view.Pending = true
+			view.Slow = time.Since(s.started) >= 2*time.Second
+			if !view.Slow {
+				w.Header().Set("Refresh", "1")
+			}
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := statusPage.Execute(w, view); err != nil {
+			log.Printf("render status: %v", err)
+		}
+	})
+	mux.HandleFunc("POST /settings", func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "Invalid settings form.", 400)
+			return
+		}
+		var v settings
+		switch r.PostForm.Get("enabled") {
+		case "on":
+			v.StartupCheckEnabled = true
+		case "off":
+		default:
+			http.Error(w, "Choose on or off.", 400)
+			return
+		}
+		mu.Lock()
+		err := saveSettings(path, v)
+		if err == nil {
+			prefs = v
+		}
+		configErr = err
+		mu.Unlock()
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = fmt.Fprintln(w, "Shinpanda has closed. You can close this tab.")
+		quit()
+	})
+	protected := http.NewCrossOriginProtection().Handler(mux)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host {
+			http.Error(w, "Use the local address printed by Shinpanda.", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+		protected.ServeHTTP(w, r)
+	})
+}
+
+func dataFolder() (string, error) {
+	if runtime.GOOS == "linux" {
+		if base := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(base) {
+			return filepath.Join(base, "shinpanda"), nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ".local", "share", "shinpanda"), nil
+	}
+	base, err := os.UserConfigDir()
+	if runtime.GOOS == "windows" {
+		base, err = os.UserCacheDir()
+	}
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "shinpanda", "data"), nil
+}
+
+func openBrowser(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url) // #nosec G204 -- URL comes exclusively from the bound loopback listener.
+	case "windows":
+		cmd = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url) // #nosec G204 -- URL comes exclusively from the bound loopback listener.
+	default:
+		cmd = exec.Command("xdg-open", url) // #nosec G204 -- URL comes exclusively from the bound loopback listener.
+	}
+	if err := cmd.Run(); err != nil {
+		log.Printf("Open %s in your browser. Browser launch failed: %v", url, err)
+	}
+}
+
+func run() error {
+	data := flag.String("data-dir", "", "folder for local tournament data")
+	config := flag.String("config", "", "path to the local JSON settings file")
+	headless := flag.Bool("no-browser", false, "print the local address without opening a browser")
+	flag.Parse()
+	var err error
+	if *data == "" {
+		*data, err = dataFolder()
+		if err != nil {
+			return fmt.Errorf("locate data folder: %w", err)
+		}
+	}
+	if *config == "" {
+		*config, err = defaultConfigPath()
+		if err != nil {
+			return err
+		}
+	}
+	*data, err = filepath.Abs(*data)
+	if err != nil {
+		return fmt.Errorf("locate data folder: %w", err)
+	}
+	*config, err = filepath.Abs(*config)
+	if err != nil {
+		return fmt.Errorf("locate settings: %w", err)
+	}
+	prefs, configErr := loadSettings(*config)
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return fmt.Errorf("open local window: %w", err)
+	}
+	host := ln.Addr().String()
+	ctx, quit := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer quit()
+	s := startCheck(*data, configErr == nil && prefs.StartupCheckEnabled, startupcheck.Check)
+	srv := http.Server{Handler: statusHandler(s, host, *config, prefs, configErr, quit), ReadHeaderTimeout: 5 * time.Second}
+	stopped := make(chan error, 1)
+	go func() { stopped <- srv.Serve(ln) }()
+	url := "http://" + host + "/"
+	fmt.Println(url)
+	if !*headless {
+		go openBrowser(url)
+	}
+	select {
+	case err := <-stopped:
+		return err
+	case <-ctx.Done():
+	}
+	end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(end); err != nil {
+		return fmt.Errorf("close local window: %w", err)
+	}
+	// Allow an in-flight rehearsal to close SQLite and remove its scratch folder.
+	select {
+	case <-s.done:
+	case <-end.Done():
+	}
+	if err := <-stopped; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}

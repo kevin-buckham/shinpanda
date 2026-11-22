@@ -1,0 +1,102 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kevin-buckham/shinpanda/internal/startupcheck"
+	"github.com/kevin-buckham/shinpanda/internal/storagecheck"
+)
+
+func TestStartupCheckRunsOnceAndWarningsReachStatusPage(t *testing.T) {
+	dir := t.TempDir()
+	started, release := make(chan string, 1), make(chan struct{})
+	size := uint64(3 << 30)
+	s := startCheck(dir, true, func(path string) startupcheck.Report {
+		started <- path
+		<-release
+		return startupcheck.Report{Report: storagecheck.Report{AvailableMemoryBytes: &size, AvailableBytes: &size, WriteSyncBytes: 65536, WriteSyncSamples: []time.Duration{10 * time.Millisecond}, Warnings: []string{"Test disk warning"}}}
+	})
+	if got := <-started; got != dir {
+		t.Fatalf("scanned %q", got)
+	}
+	quit := false
+	h := statusHandler(s, "127.0.0.1:54321", filepath.Join(dir, "settings.json"), defaultSettings(), nil, func() { quit = true })
+	request := func(method, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://127.0.0.1:54321"+path, nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	early := request("GET", "/")
+	if early.Code != 200 || early.Header().Get("Refresh") == "" {
+		t.Fatal("startup blocked on storage check")
+	}
+	s.started = time.Now().Add(-3 * time.Second)
+	slow := request("GET", "/")
+	if slow.Header().Get("Refresh") != "" || !strings.Contains(slow.Body.String(), "Check again") {
+		t.Fatal("slow check keeps reloading the operator window")
+	}
+	close(release)
+	<-s.done
+	for range 2 {
+		page := request("GET", "/")
+		for _, v := range []string{"Available memory", "3.0 GiB", "Disk space available", "10.0 ms", "Test disk warning"} {
+			if !strings.Contains(page.Body.String(), v) {
+				t.Fatalf("status omitted %q", v)
+			}
+		}
+		if page.Header().Get("Refresh") != "" {
+			t.Fatal("completed report refreshes")
+		}
+	}
+	select {
+	case <-started:
+		t.Fatal("page reload repeated laptop scan")
+	default:
+	}
+	if request("GET", "/quit").Code != http.StatusMethodNotAllowed || quit {
+		t.Fatal("GET quit the server")
+	}
+	foreign := httptest.NewRequest("POST", "http://127.0.0.1:54321/quit", nil)
+	foreign.Header.Set("Origin", "http://example.invalid")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, foreign)
+	if quit || w.Code != http.StatusForbidden {
+		t.Fatal("cross-origin quit accepted")
+	}
+	if request("POST", "/quit").Code != 200 || !quit {
+		t.Fatal("Quit failed")
+	}
+}
+
+func TestDisabledScanAndAppToggle(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	s := startCheck(dir, false, func(string) startupcheck.Report { panic("disabled scan invoked") })
+	h := statusHandler(s, "127.0.0.1:54321", path, settings{}, nil, func() {})
+	post := func(v string) int {
+		r := httptest.NewRequest("POST", "http://127.0.0.1:54321/settings", strings.NewReader(url.Values{"enabled": {v}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for _, enabled := range []string{"on", "off"} {
+		if got := post(enabled); got != 303 {
+			t.Fatalf("toggle %s got %d", enabled, got)
+		}
+		v, err := loadSettings(path)
+		if err != nil || v.StartupCheckEnabled != (enabled == "on") {
+			t.Fatalf("on disk %+v %v", v, err)
+		}
+	}
+	if got := post("bogus"); got != 400 {
+		t.Fatalf("invalid setting accepted: %d", got)
+	}
+}
