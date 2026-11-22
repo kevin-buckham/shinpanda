@@ -22,15 +22,18 @@ globalThis.DraftLadder = (() => {
     if (globalThis.localStorage.getItem(directionKey) === 'left') preferredSide = 'left';
   } catch { /* Local files can have storage disabled. */ }
 
-  function matches(overrides = {}) {
+  function matches(overrides = {}, {consolation = false} = {}) {
     const result = [];
     let previous = [];
-    for (const [round, prefix] of ['R', 'Q', 'S', 'F'].entries()) {
+    const stages = [[0,'R'],[1,'Q'],[2,'S'],[3,'F']];
+    // The side stage sits between championship rounds in reporting order.
+    if (consolation) stages.splice(1, 0, [0.5,'C']);
+    for (const [round, prefix] of stages) {
       const current = [];
-      for (let index = 0; index < 8 / 2 ** round; index++) {
+      for (let index = 0; index < (prefix === 'C' ? 4 : 8 / 2 ** round); index++) {
         const id = round === 3 ? 'F' : prefix + (index + 1);
         const feeds = previous.slice(index * 2, index * 2 + 2);
-        let names = round === 0 ? entrants[index].slice() : feeds.map(bout => bout.winner);
+        let names = round === 0 ? entrants[index].slice() : feeds.map(bout => feedName(bout, prefix === 'C'));
         const data = overrides[id] || {};
         const court = data.court ?? (round < 2 ? 'A' : 'C');
         let state = 'pending', winner = null, score = '';
@@ -38,7 +41,7 @@ globalThis.DraftLadder = (() => {
           state = 'done';
           winner = names[firstWinners[index]];
           score = firstWinners[index] === 0 ? '2–0' : '0–2';
-        } else if (id === 'Q1') {
+        } else if (!consolation && id === 'Q1') {
           state = 'live';
         }
         state = data.state ?? state;
@@ -54,13 +57,18 @@ globalThis.DraftLadder = (() => {
         if (state !== 'done') score = '';
         const bout = { id, round, index, court, state, winner, score: data.score ?? score,
           names, feeds: feeds.map(bout => bout.id),
-          queuePosition: data.queuePosition, parked: Boolean(data.parked) };
+          held: data.held, queuePosition: data.queuePosition, parked: Boolean(data.parked) };
         current.push(bout);
         result.push(bout);
       }
-      previous = current;
+      if (prefix !== 'C') previous = current;
     }
     return result;
+  }
+
+  function feedName(bout, loser) {
+    if (!bout.winner) return null;
+    return loser ? bout.names.find(name => name !== bout.winner) : bout.winner;
   }
 
   function node(tag, className, text) {
@@ -74,12 +82,13 @@ globalThis.DraftLadder = (() => {
     if (bout.state === 'done') return 'Completed';
     if (bout.state === 'live') return 'In progress';
     if (!bout.names.every(Boolean)) return 'Awaiting pairing';
+    if (bout.held) return 'Scheduled later';
     const place = bout.queuePosition === 1 ? 'On deck' : bout.queuePosition ? 'Queue ' + bout.queuePosition : 'Ready';
     return bout.parked ? place + ' · Paused' : place;
   }
 
   function participant(bout, side) {
-    return displayName(bout.names[side]) || 'Winner of ' + bout.feeds[side];
+    return displayName(bout.names[side]) || (bout.round === 0.5 ? 'Loser of ' : 'Winner of ') + bout.feeds[side];
   }
 
   function fighterRow(bout, side) {
@@ -116,7 +125,8 @@ globalThis.DraftLadder = (() => {
 
   function reporting(bouts, ui) {
     const list = node('div', 'dl-report');
-    rounds.forEach((round, index) => {
+    Array.from(new Set(bouts.map(b => b.round))).forEach(index => {
+      const round = index === 0.5 ? 'Consolation' : rounds[index];
       const group = node('section');
       group.append(node('h4', '', round));
       const entries = node('ol');
@@ -215,7 +225,7 @@ globalThis.DraftLadder = (() => {
       ui.direction = direction;
       container.replaceChildren(bar, panel);
     }
-    const bouts = matches(overrides);
+    const bouts = matches(overrides, options);
     ui.actions = new Map();
     for (const bout of bouts) {
       const action = options.actionFor?.(bout);
@@ -238,7 +248,7 @@ globalThis.DraftLadder = (() => {
     if (ui.view === 'reporting') {
       ui.panel.replaceChildren(reporting(ui.bouts, ui));
     } else {
-      const scroll = ladder(ui.bouts, ui.finalSide);
+      const scroll = ladder(ui.bouts.filter(b => b.round !== 0.5), ui.finalSide);
       ui.panel.replaceChildren(scroll);
       // Begin at the entrants on narrow screens. Reuse the reader’s position on updates.
       scroll.scrollLeft = ui.scrollLeft ?? (ui.finalSide === 'right' ? 0 : scroll.scrollWidth);
@@ -246,5 +256,5 @@ globalThis.DraftLadder = (() => {
     }
   }
 
-  return { matches, render, dojoCode, displayName, callFrom, reportingOrder };
+  return { feedName, matches, render, dojoCode, displayName, callFrom, reportingOrder };
 })();

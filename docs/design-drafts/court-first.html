@@ -36,7 +36,15 @@
 'use strict';
 const displayName=DraftLadder.displayName;
 const paperScenario=new URLSearchParams(location.search).get('scenario')==='paper';
-const bouts=[
+const consolationScenario=new URLSearchParams(location.search).get('scenario')==='consolation';
+const bouts=consolationScenario?DraftLadder.matches({R8:{state:'live'}},{consolation:true}).map(row=>{
+ const [red,white]=row.names;
+ const done=row.state==='done';
+ const side=row.winner===red?'red':'white';
+ return {id:row.id,red,white,court:row.court,status:row.state==='pending'?'waiting':row.state,
+  feeds:row.feeds.length?row.feeds:null,winner:row.winner,confirmedBy:done?'AM':null,
+  marks:done?[{type:'men',side},{type:'kote',side}]:[]};
+}):[
  {id:'Q1',red:'Nao Sato',white:'Emi Kato',court:'A',status:'live',marks:[]},
  {id:'Q2',red:'Aki Mori',white:'Ren Ito',court:'A',status:paperScenario?'done':'ready',winner:paperScenario?'Aki Mori':null,marks:[],paperSample:paperScenario},
  {id:'Q3',red:'Yui Noda',white:'Haru Ono',court:'A',status:'ready',marks:[]},
@@ -98,12 +106,21 @@ function updateFeeds(){
   if(b.status==='done' || b.status==='live' || b.paused)continue;
   const feeders=b.feeds.map(id=>bouts.find(x=>x.id===id));
   b.unresolved=feeders.map(x=>!x.winner);
-  [b.red,b.white]=feeders.map(x=>x.winner || 'Winner of '+x.id);
+  const loser=b.id.startsWith('C');
+  [b.red,b.white]=feeders.map(x=>DraftLadder.feedName({names:[x.red,x.white],winner:x.winner},loser) || (loser?'Loser of ':'Winner of ')+x.id);
   b.status=feeders.every(x=>x.status==='done' && x.winner)?'ready':'waiting';
  }
 }
+function needsPairingReview(b){
+ if(!consolationScenario || !b.feeds || !(b.paused || b.status==='live' || b.status==='done'))return false;
+ return b.feeds.some((id,i)=>{
+  const feeder=bouts.find(x=>x.id===id);
+  const expected=DraftLadder.feedName({names:[feeder.red,feeder.white],winner:feeder.winner},b.id.startsWith('C'));
+  return expected!==[b.red,b.white][i];
+ });
+}
 function round(b){
- return b.id==='F'?'Final':(b.id.startsWith('Q')?'Quarterfinal ':'Semifinal ')+b.id.slice(1);
+ return b.id==='F'?'Final':({R:'Round of 16 · R',C:'Consolation · C',Q:'Quarterfinal ',S:'Semifinal '})[b.id[0]]+b.id.slice(1);
 }
 const initialDrawView=new URLSearchParams(location.search).get('view')==='ladder'?'ladder':'reporting';
 function renderDraw(){
@@ -114,9 +131,9 @@ function renderDraw(){
   else if(state!=='pending' || b.paused){
    const {red,white}=scorecard(b).totals;score=red+'–'+white;
   }
-  return [b.id,{court:b.court,state,parked:!!b.paused,...(b.paused?{names:[b.red,b.white]}:{}),queuePosition:b.status==='ready'?ready(b.court).indexOf(b)+1:undefined,winner:b.winner || null,score}];
+  return [b.id,{court:b.court,state,parked:!!b.paused,held:held(b),names:[b.red,b.white],queuePosition:b.status==='ready' && !held(b)?ready(b.court).indexOf(b)+1:undefined,winner:b.winner || null,score}];
  });
- DraftLadder.render(el('division-draw'),Object.fromEntries(entries),{view:initialDrawView,actionFor:row=>callAction(bouts.find(b=>b.id===row.id))});
+ DraftLadder.render(el('division-draw'),Object.fromEntries(entries),{view:initialDrawView,consolation:consolationScenario,actionFor:row=>callAction(bouts.find(b=>b.id===row.id))});
 }
 const queueEdits=[];
 const queueOrder=new Map(bouts.map((b,i)=>[b.id,i]));
@@ -125,9 +142,20 @@ const revisions=[{strike:'kote',initials:''}];
 let court='A',dialogAction=null;
 const el=id=>document.getElementById(id);
 el('preference-division').textContent=division.label;
+if(consolationScenario){
+ const intro=document.createElement('p');
+ intro.className='caption';
+ intro.textContent='First-loss consolation · All 16 competitors have an opening bout. Each opening-round loser gets one consolation bout before the quarterfinals.';
+ document.querySelector('header').append(intro);
+}
 el('notation').onchange=()=>{kana=el('notation').value==='kana';render();};
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
-const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready').sort((a,b)=>queueOrder.get(a.id)-queueOrder.get(b.id));
+function held(b){
+ if(!consolationScenario || b.status==='done' || b.status==='live')return false;
+ const stages='RCQSF';
+ return bouts.some(x=>stages.indexOf(x.id[0])<stages.indexOf(b.id[0]) && x.status!=='done');
+}
+const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready' && !held(b)).sort((a,b)=>queueOrder.get(a.id)-queueOrder.get(b.id));
 const pair=b=>displayName(b.red)+' / '+displayName(b.white);
 const callPair=b=>'<span class="call-pair">'+['red','white'].map((side,i)=>'<span class="call-side '+side+(b.unresolved?.[i]?' dl-unresolved':'')+'">'+(side==='red'?'Red':'White')+' · '+displayName(b[side])+'</span>').join('')+'</span>';
 function say(message){el('notice').textContent=message}
@@ -138,7 +166,7 @@ function render(){
  updateFeeds();
  renderDraw();
  el('courts').innerHTML=['A','B','C'].map(c=>{const live=bouts.some(b=>b.court===c && b.status==='live'),n=ready(c).length;
- let status=live?(n>1?'Behind · '+n+' waiting':'Bout in progress'):n?n+' ready':bouts.some(x=>x.court===c && x.status==='waiting')?'Waiting for feeder results':'Free now';
+ let status=live?(n>1?'Behind · '+n+' waiting':'Bout in progress'):n?n+' ready':bouts.some(x=>x.court===c && x.status==='waiting' || x.court===c && held(x))?'Waiting for earlier bouts':'Free now';
  return '<button class="court" aria-pressed="'+(court===c)+'" data-court="'+c+'"><strong>Court '+c+'</strong><span>'+status+'</span></button>'}).join('');
  const b=active(),waiting=ready(court),up=b||waiting[0];
  let card='<div class="row spread"><p class="eyebrow">Court '+court+' / '+(b?'On court':up?'Up next':'No bout')+'</p><span class="badge '+(b?'live':'')+'">'+(b?'In progress':up?'Ready':'Court free')+'</span></div>';
@@ -152,9 +180,10 @@ function render(){
  }).join('')+'</div>'+undo+(atLimit?'<div class="callout"><h3>Awaiting the shushin’s decision</h3><p>'+(boutClock(b).period==='encho'?'Encho point recorded.':'Two points reached.')+' Check the entries below and confirm the referee’s result.</p><button class="main" data-act="finish">Confirm result</button> <button data-act="exception">Record an exceptional entry</button></div>':'')+clockControls(b)+'<div class="rule"><h3>Live scorecard</h3>'+ledger(b,sheet.rows,true)+'</div>'+(atLimit?'':'<div class="rule"><button data-act="finish">Finish bout</button></div>');
  }else if(up){card+='<h2>'+up.id+' · '+callPair(up)+'</h2><div class="rule"><button class="main" data-act="start">'+(up.paused?'Resume ':'Start ')+up.id+'</button></div>'}
  else{
-  const later=bouts.find(x=>x.court===court && x.status==='waiting');
-  card+='<h2>'+(later?'Awaiting pairing':'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
+  const later=bouts.find(x=>x.court===court && (x.status==='waiting' || held(x)));
+  card+='<h2>'+(later?(later.status==='ready'?'Scheduled later':'Awaiting pairing'):'No bout in progress')+'</h2><p class="caption">'+(later?round(later)+' · '+callPair(later):'This court is available.')+'</p>';
  }
+ if(up && needsPairingReview(up))card+='<p class="callout">Review pairing with the main table. An earlier result changed after this bout started.</p>';
  el('score').innerHTML=card;
  DraftTimerSettings.attach(el('timer-setup'),{clock:b ? boutClock(b) : null,onChange:render},'settings');
  if(b){
@@ -167,12 +196,12 @@ function render(){
  if(up && !b)queue+=q(up,'Up now');
  waiting.filter(x=>x!==up).forEach((x,i)=>{queue+=q(x,i?'Then':'On deck')});
  if(!up)queue+='<p class="caption">No competitors to call.</p>';
- if(ready('A').some(x=>!x.paused && x.id.startsWith('Q')) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting quarterfinals from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
+ if(ready('A').some(x=>!x.paused && (consolationScenario || x.id.startsWith('Q'))) && ['A','B'].includes(court))queue+='<div class="callout"><h3>Share the queue</h3><p class="caption">Move waiting '+(consolationScenario?'bouts':'quarterfinals')+' from Court A to Court B.</p><button class="main" data-act="move">Choose bouts to move</button></div>';
  const changes=queueEdits.filter(edit=>edit.court===court);
  if(changes.length)queue+='<div class="rule"><h3>Call order history</h3><ol>'+changes.map(edit=>'<li>'+edit.before+' → '+edit.after+' · '+edit.by+'</li>').join('')+'</ol></div>';
  if(moves.length)queue+='<div class="rule"><h3>Court move history</h3><ol>'+moves.map(m=>'<li>'+m.ids.join(' and ')+' · Court A to Court B · '+m.by+' · Source acknowledgement simulated</li>').join('')+'</ol></div>';
- el('queue').innerHTML=queue+'<p class="rule"><a href="#division-draw">All 15 matches · reporting courts and ladder</a></p>';
- const following=up && bouts.find(x=>x.feeds?.includes(up.id));
+ el('queue').innerHTML=queue+'<p class="rule"><a href="#division-draw">All '+(consolationScenario?19:15)+' matches · reporting courts and ladder</a></p>';
+ const following=up && bouts.find(x=>x.feeds?.includes(up.id) && (!consolationScenario || !held(x) || up.id.startsWith('R') && x.id.startsWith('C')));
  el('next').hidden=!following;
  if(following)el('next').innerHTML='<p class="eyebrow">'+(following.status==='waiting'?'Awaiting pairing':'Next round')+' · Court '+following.court+'</p><h2>'+round(following)+'</h2><p>'+callPair(following)+'</p>';
  const history=completed.filter(x=>x.court===court).slice().reverse();
@@ -184,13 +213,13 @@ function render(){
    el('paper').insertAdjacentHTML('beforeend','<h3>Q2 · '+pair(done)+'</h3><p>'+displayName(done.winner)+' won 1–0 · '+stamp(last.strike,true)+' '+targets[last.strike]+'</p><div class="rule"><h3>Scorecard history</h3><ol class="history">'+revisions.map((r,i)=>'<li>'+stamp(r.strike,true)+' '+targets[r.strike]+'<small>'+(i?'Paper correction · '+r.initials:'Original live entry · Court A')+'</small></li>').join('')+'</ol><button data-act="paper">Edit from paper sheet</button></div>');
   }else{
    const sheet=scorecard(done);
-   el('paper').insertAdjacentHTML('beforeend','<div class="rule"><h3>'+done.id+' · '+pair(done)+'</h3><p>Confirmed · '+(done.winner?displayName(done.winner)+' won':'Draw')+' · '+sheet.totals.red+'–'+sheet.totals.white+' (red–white) · Confirmed by '+done.confirmedBy+'</p>'+ledger(done,sheet.rows,false)+'</div>');
+   el('paper').insertAdjacentHTML('beforeend','<div class="rule"><h3>'+done.id+' · '+pair(done)+'</h3><p>Confirmed · '+(done.winner?displayName(done.winner)+' won':'Draw')+' · '+sheet.totals.red+'–'+sheet.totals.white+' (red–white) · Confirmed by '+done.confirmedBy+'</p>'+ledger(done,sheet.rows,false)+(needsPairingReview(done)?'<p>Review pairing with the main table · an earlier result changed.</p>':'')+(consolationScenario && done.id.startsWith('R')?'<button data-correct-result="'+done.id+'">Correct winner from paper</button>':'')+(done.corrections||[]).map(r=>'<p>Paper correction · '+displayName(r.before || 'Draw')+' → '+displayName(r.after)+' · '+r.by+'</p>').join('')+'</div>');
   }
  }
 
 }
 function callAction(chosen){
- if(chosen?.status!=='ready' || chosen.court!==court)return null;
+ if(chosen?.status!=='ready' || held(chosen) || chosen.court!==court)return null;
  const owner=chosen.court,waiting=ready(owner);
  const live=bouts.find(x=>x.court===owner && x.status==='live');
  if(live && live.id[0]!==chosen.id[0])return null;
@@ -264,6 +293,16 @@ document.addEventListener('click',e=>{
  el('winner').value=DraftScoring.suggestedResult(tally.red,tally.white,'red','white');
   el(el('winner').value?'signer':'winner').focus();
  }
+ if(d.correctResult && consolationScenario){
+ const result=completed.find(x=>x.id===d.correctResult);
+ modal('Correct '+result.id+' winner','<p>'+pair(result)+'</p><label for="correctWinner">Winner on the paper sheet</label><select id="correctWinner">'+['red','white'].filter(side=>result[side]!==result.winner).map(side=>'<option value="'+side+'">'+displayName(result[side])+'</option>').join('')+'</select><label for="correctBy">Your initials</label><input id="correctBy" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}">','Save correction',()=>{
+  const before=result.winner,after=result[el('correctWinner').value],by=el('correctBy').value.toUpperCase();
+  (result.corrections??=[]).push({before,after,by});
+  result.winner=after;
+  const fought=bouts.filter(x=>x.feeds?.includes(result.id) && (x.status==='done'||x.status==='live'||x.paused));
+  say(result.id+' winner corrected.'+(fought.length?' Review the actual pairing in '+fought.map(x=>x.id).join(', ')+'.':''));
+ });
+ }
  if(d.act==='paper' && paperScenario){
  const paper=bouts.find(x=>x.id==='Q2');
  modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
@@ -271,7 +310,7 @@ document.addEventListener('click',e=>{
  revisions.push({strike:corrected.value,initials:el('initials').value.toUpperCase()});say('Q2 corrected from paper. The original live card is in its history.')})
  }
  if(d.act==='move'){
- const entries=ready('A').filter(x=>!x.paused && x.id.startsWith('Q'));
+ const entries=ready('A').filter(x=>!x.paused && (consolationScenario || x.id.startsWith('Q')));
  modal('Move bouts to Court B','<p>Choose waiting bouts on Court A. Competitors in those bouts will report to Court B.</p>'+entries.map(x=>'<label class="choice"><input type="checkbox" name="move" value="'+x.id+'"> <strong>'+x.id+'</strong> · '+pair(x)+'</label>').join('')+'<p class="caption">The semifinal stays on Court C. This draft simulates the source court’s acknowledgement when you confirm.</p><label for="mover">Your initials</label><input id="mover" required maxlength="8" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters">','Confirm move',()=>{
  const selected=[...el('form').querySelectorAll('input[name=move]:checked')].map(input=>input.value);
  if(!selected.length){const first=el('form').querySelector('input[name=move]');first.setCustomValidity('Select at least one bout.');first.reportValidity();el('form').onchange=()=>{first.setCustomValidity('');el('form').onchange=null};return false}

@@ -152,3 +152,13 @@ test('reporting orders a court’s pending rows while the ladder preserves the d
   assert.deepEqual(quarters.map(b=>b.id),['Q1','Q2','Q3','Q4']);
   assert.equal(quarters[0].parked,true);
 });
+
+test('consolation slots take the confirmed loser of their assigned opening bout', () => {
+  const field = overrides => matches(overrides, {consolation:true});
+  const slot = (overrides, id) => field(overrides).find(b => b.id === id);
+  assert.equal(field({}).length, 19);
+  assert.deepEqual(slot({R8:{state:'live'}}, 'C4').names, ['Tomo Arai', null]);
+  assert.deepEqual(slot({R8:{winner:'Yuki Mita'}}, 'C4').names, ['Tomo Arai','Kai Ueda']);
+  const fought = {state:'live',names:['Tomo Arai','Yuki Mita']};
+  assert.deepEqual(slot({R8:{winner:'Yuki Mita'}, C4:fought}, 'C4').names, fought.names);
+});
