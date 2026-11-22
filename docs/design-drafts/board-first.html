@@ -19,17 +19,29 @@
 .clock-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .court-division{font-weight:650;color:var(--green)}.court-division,.on-deck,.open,.detail .meta,#preference-division{overflow-wrap:anywhere}.court-head .line,.open,.open>span{min-width:0}
 #queues{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.65rem;align-items:start}#queues .court-head{padding:.55rem .7rem}#queues .on-court,#queues button.on-deck{display:grid;text-align:left;width:100%;border:0;border-radius:0;padding:.45rem .7rem}#queues .on-court{background:#fff}#queues .call-pair{display:flex;font:600 .9rem/1.35 system-ui,sans-serif;gap:.15rem .6rem}#queues button>span:first-child,.court-queue>summary{font-size:.83rem}.court-queue>summary{cursor:pointer;padding:.45rem .7rem;border-top:1px solid var(--line)}.layout{margin-top:1rem;grid-template-columns:minmax(18rem,.9fr) minmax(0,1.7fr)}.draw-panel{margin:0;min-width:0}@media(max-width:800px){.layout{grid-template-columns:minmax(0,1fr)}}
+#awards{padding:clamp(.8rem,2vw,1.5rem);margin:1rem 0;scroll-margin-top:1rem}
+#awards h2{margin:0}.awards-scroll{overflow-x:auto}.awards-scroll:focus-visible{outline:2px solid var(--green)}
+#awards table{width:100%;border-collapse:collapse;font-size:.92rem;text-align:left}
+#awards th,#awards td{padding:.65rem .55rem;border-bottom:1px solid var(--line);vertical-align:top}
+#awards thead th{color:var(--quiet)}#awards tbody th{min-width:8rem;background:#fff;position:sticky;left:0}
+#awards td span,#awards th small{display:block}#awards th small{font-weight:400;color:var(--quiet)}
+#awards td{min-width:7.2rem}#awards .ready{color:var(--green);font-weight:700}
 </style>
 </head>
 <body>
 <header><div class="wrap top"><span class="brand shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
 <main class="wrap">
-<div class="head"><div><p>Head table</p><h1>Floor board</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">Division draw</a></nav></div>
+<div class="head"><div><p>Head table</p><h1>Floor board</h1><div class="desk-preferences" role="group" aria-label="Desk preferences"><strong id="preference-division"></strong><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div></div><nav class="actions"><a href="#details">Bout details</a><a href="#division-draw">Division draw</a><a href="#awards">Awards</a></nav></div>
 <div class="column"><div class="actions toolbar"><span id="count">0 bouts selected</span><button class="primary" id="move" disabled>Move selected</button></div><div id="queues" class="column"></div></div>
 <div class="layout"><aside class="detail" id="details" aria-label="Selected bout"></aside>
 <section class="court draw-panel"><h2 id="draw-heading">Division draw</h2><div id="division-draw" aria-label="Division draw"></div></section></div>
 <p class="notice" role="status" id="notice"></p>
 <p class="clock-announcement" id="clock-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
+<section id="awards" class="court" tabindex="-1" aria-labelledby="awards-title">
+<h2 id="awards-title">Awards</h2><p id="award-summary"></p>
+<div class="awards-scroll" role="region" aria-label="Division awards" tabindex="0"><table aria-labelledby="awards-title">
+<thead><tr><th scope="col">Division</th><th scope="col">1st</th><th scope="col">2nd</th><th scope="col">3rd</th><th scope="col">Presentation</th></tr></thead>
+<tbody id="award-rows"></tbody></table></div></section>
 <footer>Practice draft · Changes last until this page is reloaded.</footer>
 </main>
 <dialog id="call-dialog" aria-labelledby="call-title"></dialog>
@@ -37,6 +49,7 @@
 <script src="scoring.js"></script>
 <script src="timer-settings.js"></script>
 <script src="ladder.js"></script>
+<script src="awards.js"></script>
 <script>
 'use strict';
 const poolDojos=new Map();
@@ -528,7 +541,34 @@ function renderDetail(){
   const moves=section('Court moves');moves.append(list(b.moves));panel.append(moves);
  }
 }
-function render(){updateFeeds();renderBoard();renderDetail();refreshClock();renderDraw();}
+function awardRecord(id){
+ const bout=drawBouts.find(b=>b.id===id);
+ return {names:bout.names,winner:winnerOf(bout),confirmed:bout.state==='Completed'};
+}
+function renderAwards(){
+ const activeIds=new Set(bouts.map(b=>b.divisionId));
+ const divisions=DraftScoring.divisions.filter(d=>activeIds.has(d.id)).map(({id,label})=>({id,label,pool:id!=='open'}));
+ const open=divisions.find(d=>d.id==='open');
+ Object.assign(open,{semis:[awardRecord('S1'),awardRecord('S2')],final:awardRecord('F'),conflict:drawBouts.some(b=>b.feedConflict)});
+ divisions.push(...DraftAwards.fixtures);
+ let readyCount=0;
+ const rows=divisions.map(division=>{
+  const {medals,status}=DraftAwards.places(division);
+  if(status==='Ready')readyCount++;
+  const row=node('tr'),heading=node('th',division.label);
+  heading.scope='row';heading.append(node('small',division.team?'Team':'Individual'));row.append(heading);
+  const recipient=name=>name?(division.id==='open'?displayName(name):name):'Pending';
+  row.append(node('td',recipient(medals[0])),node('td',recipient(medals[1])));
+  const bronze=node('td');
+  for(const name of medals.slice(2))bronze.append(node('span',recipient(name)));
+  if(division.playoff)bronze.append(node('small','Playoff'));
+  row.append(bronze,node('td',status,status==='Ready'?'ready':''));
+  return row;
+ });
+ byId('award-rows').replaceChildren(...rows);
+ byId('award-summary').textContent=readyCount+' of '+divisions.length+' divisions ready to present. Shared third-place recipients are listed together.';
+}
+function render(){updateFeeds();renderBoard();renderDetail();refreshClock();renderDraw();renderAwards();}
 setInterval(refreshClock,250);
 function selectedInCallOrder(){
  return courtIds.flatMap(court=>ready(court).filter(b=>selected.has(b.id)));
