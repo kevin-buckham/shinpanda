@@ -19,6 +19,7 @@
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
 <label>Event <select id="mode"><option value="individual">Open individual</option><option value="junior">Junior individual</option><option value="team">Team</option></select></label>
 <label>Score sample <select id="sample"><option value="leading">Red leads 1–0</option><option value="tied">Tied 1–1</option></select></label>
+<label id="order-label">Call order <select id="order"><option value="scheduled">Q3 then Q4</option><option value="q4-first">Q4 then Q3</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
 <div class="desk-preferences" role="group" aria-label="Presenter preferences"><span id="timer-setup"></span><label for="notation">Scorecard marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label></div>
@@ -33,7 +34,7 @@
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const inputs=['layout','mode','sample','assignment','notation'];
+const inputs=['layout','mode','sample','assignment','notation','order'];
 let hidden=false;
 const fixtures=new Map();
 function fixture(){
@@ -115,7 +116,10 @@ function draw(){
  };
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':'Quarterfinal 1';
- const onDeck=team?'On deck · Position 4 of 5':'On deck · Quarterfinal 3';
+ $('order-label').hidden=team;
+ const q3={number:3,red:'Yui Noda',white:'Haru Ono'},q4={number:4,red:'Sora Abe',white:'Kai Ueda'};
+ const [nextPair,laterPair]=!team && $('order').value==='q4-first'?[q4,q3]:[q3,q4];
+ const onDeck=team?'On deck · Position 4 of 5':'On deck · Quarterfinal '+nextPair.number;
  function onDeckFighter(name,side,teamName){
   const code=DraftLadder.dojoCode(name);
   const suffix=code?' <small class="dojo-code">('+code+')</small>':'';
@@ -123,11 +127,11 @@ function draw(){
   return '<div><strong>'+name+suffix+'</strong><span class="team"><span class="side-badge '+ribbon+'">'+side+' tasuki</span>'+(team?' · '+teamName:'')+'</span></div>';
  }
  const next=dest==='waiting'?'<div class="waiting">Awaiting confirmed pairing</div>':
-  '<div class="pair">'+onDeckFighter('Yui Noda','Red','West Bay')+onDeckFighter('Haru Ono','White','Cedar Hill')+'</div>';
+  '<div class="pair">'+onDeckFighter(nextPair.red,'Red','West Bay')+onDeckFighter(nextPair.white,'White','Cedar Hill')+'</div>';
  const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'</section>';
  const mast='<header class="mast"><div class="court shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" width="196" height="150" alt="Shinpanda">Court A</div><div class="meta">'+($('mode').value==='junior'?'Junior division':'Open division')+' · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox bout-clock-panel"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>Now fighting · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
- const later=(team?'Later · Position 5':'Later · Q4')+' · <span class="later-side aka">Red</span> '+DraftLadder.displayName('Sora Abe')+' &nbsp; <span class="later-side shiro">White</span> '+DraftLadder.displayName('Kai Ueda');
+ const later=(team?'Later · Position 5':'Later · Q'+laterPair.number)+' · <span class="later-side aka">Red</span> '+DraftLadder.displayName(laterPair.red)+' &nbsp; <span class="later-side shiro">White</span> '+DraftLadder.displayName(laterPair.white);
  $('stage').className='stage '+(call?'call':'score');
  $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A</span><span>Previous · '+fixture().previous+'</span></footer></div>';
  $('timing').value=fixture().timing;updateTime();

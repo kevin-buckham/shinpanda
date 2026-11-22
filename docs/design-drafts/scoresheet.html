@@ -124,7 +124,7 @@ fieldset{min-width:0;margin:0;padding:.4rem .55rem .6rem;border:1px solid var(--
 </section>
 <aside class="rail" aria-labelledby="queue-title"><p class="meta">Assignments</p><h2 id="queue-title">Court slips</h2>
 <p class="subtle" id="availability"></p><div id="pending"></div>
-<button id="move" class="primary" disabled>Move selected</button><p role="status" id="assignment-note" class="subtle"></p><details id="moves" hidden><summary>Move history</summary><ol id="move-history" class="history"></ol></details>
+<button id="move" class="primary" disabled>Move selected</button><p role="status" id="assignment-note" class="subtle"></p><details id="moves" hidden><summary>Court slip history</summary><ol id="move-history" class="history"></ol></details>
 <footer><p class="meta">Semifinal · Court C · Awaiting pairing</p><p><span class="dl-name dl-unresolved"><span class="dl-side dl-red">Red</span>Winner of Q3</span><span class="dl-name dl-unresolved"><span class="dl-side">White</span>Winner of Q4</span></p><a href="#full-draw" id="show-draw">Full reporting order and ladder</a></footer>
 </aside>
 </div>
@@ -155,7 +155,7 @@ const pointName=mark=>types[mark.target]+(statusLabel(mark)?" ("+statusLabel(mar
 function newSheet(){
   return {Q1:{marks:[],history:[["Scoring opened","Court A · Q1"]]},Q2:{marks:[{side:0,target:"kote",off:false}],history:[[displayName(names.Q2[0])+" won 1–0","Confirmed in the live record"],["Red · Kote","Original live entry · Court A"]]}};
 }
-let sheets=newSheet(),courts={Q3:"A",Q4:"A"},selected=new Set(),moves=[],active="Q1",submitAction=null;
+let sheets=newSheet(),queues={A:["Q3","Q4"],B:[]},selected=new Set(),moves=[],active="Q1",submitAction=null;
 function events(marks){
   return marks.map(m=>({side:m.side?"white":"red",type:m.target,voided:m.off}));
 }
@@ -200,7 +200,7 @@ function reportingPair(id){
   return '<span class="reporting-pair">'+names[id].map((name,side)=>'<span><i class="ribbon '+(side?"white":"red")+'" aria-hidden="true"></i>'+sideName(side)+' · '+displayName(name)+'</span>').join("")+'</span>';
 }
 function renderNeighbors(){
-  const waiting=Object.keys(courts).filter(id=>courts[id]==="A");
+  const waiting=queues.A;
   const previous=active==="Q1"?"Q2":null;
   const next=active==="Q2"&&!sheets.Q1.result?"Q1":waiting[0];
   function line(title,id){return '<p><b>'+title+'</b> '+(id?id+' · Court A · '+reportingPair(id):'No '+title.toLowerCase()+' bout in the Court A quarterfinals')+'</p>'}
@@ -216,7 +216,9 @@ function renderDraw(){
     Q1:{court:"A",state:decision?"done":"live",winner,score:q1Score+status},
     Q2:{court:"A",state:"done",winner:names.Q2[0],score:totals(sheets.Q2.marks).join("–")},
   };
-  for(const [id,court] of Object.entries(courts))overrides[id]={court,state:"pending",winner:null};
+  for(const [court,queue] of Object.entries(queues)){
+    queue.forEach((id,i)=>{overrides[id]={court,state:"pending",winner:null,queuePosition:i+1}});
+  }
   DraftLadder.render(el("draw"),overrides,{view:"reporting"});
 }
 function renderSheet(message=""){
@@ -253,9 +255,12 @@ function renderQueue(){
   renderNeighbors();renderDraw();
   el("moves").hidden=moves.length===0;
   el("move-history").innerHTML=moves.map(([event,detail])=>'<li>'+esc(event)+'<small>'+esc(detail)+'</small></li>').join("");
-  const count=Object.values(courts).filter(c=>c==="B").length;
+  const count=queues.B.length;
   el("availability").textContent=count?"Court B · "+count+" waiting":"Court B is free.";
-  el("pending").innerHTML=Object.keys(courts).map(id=>'<label class="check"><input type="checkbox" value="'+id+'" '+(selected.has(id)?"checked":"")+'><span><b>'+id+'</b> · Court '+courts[id]+'<small>'+reportingPair(id)+'</small></span></label>').join("");
+  el("pending").innerHTML=Object.entries(queues).map(([court,queue])=>queue.map((id,i)=>
+    '<div><label class="check"><input type="checkbox" id="slip-'+id+'" value="'+id+'" '+(selected.has(id)?"checked":"")+'><span><b>'+id+'</b> · Court '+court+' · '+(i===0?'Next':'Waiting')+'<small>'+reportingPair(id)+'</small></span></label>'+
+    (i?'<button type="button" data-put-next="'+id+'" aria-label="Put '+id+' next on Court '+court+'">Put next</button>':'')+'</div>'
+  ).join("")).join("");
   el("move").disabled=!selected.size;
   el("move").textContent=selected.size?"Move selected ("+selected.size+")":"Move selected";
 }
@@ -385,16 +390,38 @@ el("pending").onchange=e=>{
   const b=e.target;if(b.checked)selected.add(b.value);else selected.delete(b.value);
   el("move").disabled=!selected.size;el("move").textContent=selected.size?"Move selected ("+selected.size+")":"Move selected";
 };
+function assignedCourt(id){return queues.A.includes(id)?"A":"B"}
+el("pending").onclick=e=>{
+  const button=e.target.closest("[data-put-next]");
+  if(!button)return;
+  const id=button.dataset.putNext,court=assignedCourt(id),queue=queues[court],ahead=queue.slice(0,queue.indexOf(id));
+  if(!ahead.length)return;
+  openDialog("Court "+court+" · Call order","Put "+id+" next?",
+    '<p>'+pairName(id)+' will be called before '+ahead.join(", ")+'. '+ahead.join(", ")+' stays in the queue.</p><label>Volunteer initials<input id="caller" required maxlength="16" autocomplete="off"></label>',
+    "Put next",()=>{
+      const initials=el("caller").value.trim();
+      if(!initials){el("caller").setCustomValidity("Enter your initials.");el("caller").reportValidity();return}
+      queues[court]=[id,...queue.filter(other=>other!==id)];
+      const message=id+" is next on Court "+court+", ahead of "+ahead.join(", ")+".";
+      moves.unshift([message,initials]);renderQueue();el("moves").open=true;
+      el("assignment-note").textContent=message;finish("slip-"+id);
+    });
+  el("caller").oninput=()=>el("caller").setCustomValidity("");
+  el("caller").focus();
+};
 el("move").onclick=()=>{
-  const ids=Array.from(selected).sort();
-  const possible=["A","B"].filter(c=>ids.some(id=>courts[id]!==c));
+  const ids=Object.values(queues).flat().filter(id=>selected.has(id));
+  const possible=["A","B"].filter(c=>ids.some(id=>assignedCourt(id)!==c));
   openDialog("Assignments","Move court slips",
-    '<p>'+ids.map(id=>id+" · Court "+courts[id]).join("<br>")+'</p><label>Destination<select id="destination"><option value="">Choose a court</option>'+possible.map(c=>'<option value="'+c+'">Court '+c+'</option>').join("")+'</select></label><label>Volunteer initials<input id="mover" required maxlength="16" autocomplete="off"></label><p class="subtle">This draft simulates the releasing court’s acknowledgement on confirmation.</p><p class="preview" role="status" id="move-preview">Semifinal · Court C</p>',
+    '<p>'+ids.map(id=>id+" · Court "+assignedCourt(id)).join("<br>")+'</p><label>Destination<select id="destination"><option value="">Choose a court</option>'+possible.map(c=>'<option value="'+c+'">Court '+c+'</option>').join("")+'</select></label><label>Volunteer initials<input id="mover" required maxlength="16" autocomplete="off"></label><p class="subtle">This draft simulates the releasing court’s acknowledgement on confirmation.</p><p class="preview" role="status" id="move-preview">Semifinal · Court C</p>',
     "Confirm move",()=>{
       const target=el("destination").value;if(!possible.includes(target))return;
       const initials=el("mover").value.trim();if(!initials){el("mover").setCustomValidity("Enter your initials.");el("mover").reportValidity();return}
-      ids.filter(id=>courts[id]!==target).forEach(id=>{
-        const origin=courts[id];moves.unshift([id+" · Court "+origin+" → Court "+target,initials+" · Release acknowledged by Court "+origin+" (simulated)"]);courts[id]=target;
+      ids.filter(id=>assignedCourt(id)!==target).forEach(id=>{
+        const origin=assignedCourt(id);
+        moves.unshift([id+" · Court "+origin+" → Court "+target,initials+" · Release acknowledged by Court "+origin+" (simulated)"]);
+        queues[origin]=queues[origin].filter(other=>other!==id);
+        queues[target].push(id);
       });
       selected.clear();renderQueue();el("moves").open=true;
       el("assignment-note").textContent=ids.join(" and ")+" assigned to Court "+target+".";finish();el("pending").querySelector("input").focus();
@@ -406,8 +433,8 @@ el("move").onclick=()=>{
     el("move-preview").textContent=c?ids.join(" and ")+" → Court "+c+" · Semifinal → Court C":"Semifinal · Court C";
   };
 };
-el("reset").onclick=()=>openDialog("Design draft","Reset the scoresheet?","<p>This clears this draft’s entries and court moves.</p>","Reset draft",()=>{
-  timer=division.createClock();el("notation").value="latin";sheets=newSheet();courts={Q3:"A",Q4:"A"};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
+el("reset").onclick=()=>openDialog("Design draft","Reset the scoresheet?","<p>This clears this draft’s entries, court moves and call order changes.</p>","Reset draft",()=>{
+  timer=division.createClock();el("notation").value="latin";sheets=newSheet();queues={A:["Q3","Q4"],B:[]};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
 });
 renderSheet();renderQueue();
 </script>
