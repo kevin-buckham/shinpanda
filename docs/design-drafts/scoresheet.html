@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Shinpanda · Court A scoresheet</title>
+<style>
+:root{--paper:#fffdf5;--ground:#eae6dc;--ink:#262728;--line:#a7a395;--blue:#234d85;--red:#8e3036;--muted:#55564f;--rule:#d5d0c2;font:17px/1.45 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+*{box-sizing:border-box}
+body{margin:0}
+button,select,input{font:inherit}
+button,.check{min-height:44px}
+button,select{cursor:pointer}
+button{background:var(--paper);border:1px solid #89877b;border-radius:3px;padding:.45rem .85rem;font-weight:600;color:var(--ink)}
+button:enabled:hover{background:#e7eff9}
+button:disabled{cursor:default;color:#68685f;background:#e8e5da;border-color:#ccc6b7}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #0072b0;outline-offset:3px}
+button.primary{background:var(--blue);color:white;border-color:var(--blue)}
+button.primary:hover{background:#163960}
+a{color:inherit;text-underline-offset:.2em}
+header{border-bottom:1px solid var(--ink);background:var(--paper)}
+.top,main{max-width:1240px;margin:auto;padding:0 clamp(1rem,4vw,3rem)}
+.top,.spread,.actions,.tabs{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.top{min-height:55px;justify-content:space-between}
+.brand{font:700 1.15rem Georgia,serif;letter-spacing:-.035em}
+.top nav{display:flex;align-items:center;gap:1rem;font-size:.85rem}
+.link{background:transparent;border:0;padding:.3rem 0;text-decoration:underline;text-underline-offset:.2em}
+main{padding-top:1.7rem;padding-bottom:3rem}
+.spread{justify-content:space-between}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:"STIX Two Text",Georgia,serif;font-weight:500;line-height:1.12}
+h1{font-size:clamp(2.25rem,5.9vw,4.9rem);letter-spacing:-.06em}
+h2{font-size:clamp(1.65rem,3vw,2.25rem);letter-spacing:-.04em}
+h3{font-size:1.35rem}
+.meta,.side-label,.tabcode,.small{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.meta,.side-label{font-size:.75rem;letter-spacing:.055em;font-weight:700}
+.meta{text-transform:uppercase;color:var(--muted)}
+.subtle{color:var(--muted);font-size:.88rem}
+.columns{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(260px,1fr);gap:clamp(1rem,2vw,2rem);align-items:start;margin-top:1.6rem}
+.columns>section{min-width:0}
+.tabs{gap:4px;margin-bottom:-1px;position:relative}
+.tabs button{border-bottom-left-radius:0;border-bottom-right-radius:0;background:#dedacf;border-color:var(--line);font-size:.9rem}
+.tabs button[aria-pressed=true]{background:var(--paper);border-bottom-color:var(--paper)}
+.tabcode{font-weight:750;margin-right:.3rem}
+.sheet,.rail{background:var(--paper);border:1px solid var(--line);padding:clamp(1rem,2.2vw,1.6rem)}
+.sheet{box-shadow:2px 3px 0 #d3cfc1}
+.sheet h2,.rail h2,dialog h2{margin:.38rem 0 .5rem}
+.rail{border-top:3px solid var(--ink);margin-top:43px}
+.rule-title{border-top:2px solid var(--ink);padding-top:.7rem;margin-top:1.3rem}
+.scroll{overflow-x:auto;padding:3px 2px 6px}
+table{border-collapse:collapse;margin:1rem 0 0;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:.55rem .45rem;border:1px solid var(--line);text-align:center}
+thead th{font-family:ui-monospace,monospace;font-size:.78rem;color:var(--muted);font-weight:500}
+.scroll th:first-child{position:sticky;left:0;z-index:1;background:var(--paper);box-shadow:1px 0 var(--line)}
+th.person{text-align:left;min-width:126px}
+.row-id{display:flex;align-items:center;justify-content:space-between;gap:.55rem}
+.person strong{display:block;font-family:Georgia,serif;font-weight:500;font-size:clamp(1.1rem,2vw,1.55rem);white-space:nowrap}
+.side-label{color:var(--red)}
+tr.white .side-label{color:var(--ink)}
+.mark{min-width:46px;padding:.1rem .45rem;background:#edf3fa;color:var(--blue);border:1px solid #8ea6c2;font:700 1.35rem/1 ui-monospace,monospace}
+.mark.off span{text-decoration:line-through;text-decoration-thickness:3px}
+.blank{color:#989485}
+.score{font:600 1.95rem Georgia,serif}
+.after-grid{margin-top:.25rem}
+#entry-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin:.7rem 0}
+#entry-actions button{border-color:var(--blue);color:var(--blue)}
+.notice{min-height:1.4em;color:var(--blue);font-size:.9rem;margin:.65rem 0}
+.paper-note{background:#f2ecd8;border-left:3px solid #96783e;padding:.65rem .85rem;margin:.9rem 0}
+.paper-note strong{display:block}
+.history{padding:0;margin:.6rem 0 0;list-style:none}
+.history li{border-top:1px solid var(--rule);padding:.55rem 0}
+.history li:first-child{border:0}
+.history small,.check small{display:block;color:var(--muted);font-size:.8rem}
+summary{cursor:pointer;padding:.35rem 0;font:500 1.3rem Georgia,serif}
+.check{display:flex;gap:.6rem;align-items:center;border-bottom:1px solid var(--rule);padding:.7rem 0;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--blue)}
+.rail .primary{margin:.9rem 0}
+.rail footer{border-top:1px solid var(--line);padding-top:.8rem}
+dialog{color:var(--ink);background:var(--paper);border:1px solid var(--ink);border-top:5px solid var(--blue);border-radius:3px;padding:1.35rem;width:min(440px,calc(100% - 2rem));max-height:90vh}
+dialog::backdrop{background:rgb(29 31 32 / 54%)}
+dialog label{display:grid;gap:.25rem;margin:.8rem 0;font-weight:600}
+dialog select,dialog input{min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:2px;background:white;color:var(--ink);padding:.45rem}
+dialog .choices{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:1rem 0}
+.choices button{text-align:left}
+.choices span{display:block;color:var(--muted);font-size:.8rem;font-weight:400}
+.preview{padding:.7rem;border:1px solid #97abc0;background:#eef3f9;margin:.8rem 0}
+.actions{margin-top:.8rem}
+@media(max-width:800px){.columns{grid-template-columns:1fr}.rail{margin-top:0}.sheet,.rail{padding:1rem}}
+@media(max-width:520px){:root{font-size:16px}.top nav{gap:.6rem}.top,main{padding-left:.75rem;padding-right:.75rem}.sheet{padding:.8rem}.columns{margin-top:1rem}th,td{padding:.35rem .23rem}.tabs button{font-size:.85rem;padding:.35rem .55rem}}
+</style>
+</head>
+<body>
+<header><div class="top"><span class="brand">Shinpanda</span><nav aria-label="Design drafts"><a href="index.html">All designs</a><button class="link" id="reset">Reset draft</button></nav></div></header>
+<main>
+<p class="meta">Open division · Quarterfinals</p><h1>Court A scoresheet</h1>
+<div class="columns">
+<section aria-label="Bout scoresheets">
+<nav class="tabs" aria-label="Choose scoresheet">
+<button id="tab-Q1" aria-pressed="true"><span class="tabcode">Q1</span> Scoring now</button>
+<button id="tab-Q2" aria-pressed="false"><span class="tabcode">Q2</span> Completed</button>
+</nav>
+<article class="sheet">
+<p class="meta" id="sheet-state"></p><h2 id="sheet-title"></h2>
+<div id="reference"></div>
+<div class="scroll" role="region" aria-label="Chronological marks by fighter" tabindex="0"><table aria-label="Bout scoresheet"><thead id="table-head"></thead><tbody id="rows"></tbody></table></div>
+<p class="subtle after-grid" id="hint"></p><div id="entry-actions"></div>
+<p class="notice" id="notice" role="status" aria-live="polite"></p>
+<details class="rule-title" open><summary>Sheet history</summary><ol class="history" id="history"></ol></details>
+</article>
+</section>
+<aside class="rail" aria-labelledby="queue-title"><p class="meta">Assignments</p><h2 id="queue-title">Court slips</h2>
+<p class="subtle" id="availability"></p><div id="pending"></div>
+<button id="move" class="primary" disabled>Move selected</button><p role="status" id="assignment-note" class="subtle"></p><details id="moves" hidden><summary>Move history</summary><ol id="move-history" class="history"></ol></details>
+<footer><p class="meta">Semifinal · Court C</p><p>Winner of Q3 vs winner of Q4</p></footer>
+</aside>
+</div>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title"><form id="form"><p id="dialog-context" class="meta"></p><h2 id="dialog-title"></h2><div id="dialog-body"></div><div class="actions"><button type="submit" id="confirm" class="primary"></button><button type="button" id="cancel">Cancel</button></div></form></dialog>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const strikes={M:["Men","Head"],K:["Kote","Wrist"],D:["Do","Torso"],T:["Tsuki","Throat"]};
+const names={Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sideName=side=>side===0?"Red":"White";
+const pointName=mark=>strikes[mark.target][0]+(mark.off?" (waved off)":"");
+function newSheet(){
+  return {Q1:{marks:[],history:[["Scoring opened","Court A · Q1"]]},Q2:{marks:[{side:0,target:"K",off:false}],history:[["Aki Mori won 1–0","Confirmed in the live record"],["Red · Kote (wrist)","Original live entry · Court A"]]}};
+}
+let sheets=newSheet(),courts={Q3:"A",Q4:"A"},selected=new Set(),moves=[],active="Q1",submitAction=null;
+function totals(marks){return [0,1].map(s=>marks.filter(m=>m.side===s&&!m.off).length)}
+function renderSheet(message=""){
+  const sheet=sheets[active],completed=active==="Q2",score=totals(sheet.marks);
+  for(const id of ["Q1","Q2"])el("tab-"+id).setAttribute("aria-pressed",String(id===active));
+  el("sheet-state").textContent=active+" · "+(completed?"Completed · Official paper record":"Live · Enter the referee’s calls");
+  el("sheet-title").textContent=names[active].join(" / ");
+  el("reference").innerHTML=completed?'<div class="paper-note"><strong>Official Q2 sheet</strong>Aki Mori · Men (head) · Won 1–0</div>':"";
+  const cols=Math.max(2,sheet.marks.length);
+  el("table-head").innerHTML='<tr><th scope="col">Fighter / ippon</th>'+Array.from({length:cols},(_,i)=>'<th scope="col">Mark '+(i+1)+'</th>').join("")+'</tr>';
+  el("rows").innerHTML=[0,1].map(side=>{
+    const cells=Array.from({length:cols},(_,i)=>{
+      const m=sheet.marks[i];
+      if(!m||m.side!==side)return '<td><span class="blank" aria-label="Empty">·</span></td>';
+      const label="Edit mark "+(i+1)+", "+names[active][side]+", "+pointName(m);
+      return '<td><button class="mark '+(m.off?'off':'')+'" id="mark-'+i+'" data-mark="'+i+'" aria-label="'+label+'" title="'+label+'"><span>'+m.target+'</span></button></td>';
+    }).join("");
+    return '<tr class="'+(side?"white":"red")+'"><th scope="row" class="person"><div class="row-id"><div><span class="side-label">'+sideName(side)+'</span><strong>'+names[active][side]+'</strong></div><span class="score" aria-label="'+score[side]+' ippon">'+score[side]+'</span></div></th>'+cells+'</tr>';
+  }).join("");
+  el("hint").textContent=completed?"Select a mark to compare it with the paper sheet.":"Select a recorded mark to correct it or record a wave-off.";
+  el("entry-actions").innerHTML=completed?"":[0,1].map(side=>'<button id="add-'+side+'" data-side="'+side+'">+ Point · '+sideName(side)+'</button>').join("");
+  el("history").innerHTML=sheet.history.map(([title,detail])=>'<li>'+esc(title)+'<small>'+esc(detail)+'</small></li>').join("");
+  el("notice").textContent=message;
+}
+function renderQueue(){
+  el("moves").hidden=moves.length===0;
+  el("move-history").innerHTML=moves.map(([event,detail])=>'<li>'+esc(event)+'<small>'+esc(detail)+'</small></li>').join("");
+  const count=Object.values(courts).filter(c=>c==="B").length;
+  el("availability").textContent=count?"Court B · "+count+" waiting":"Court B is free.";
+  el("pending").innerHTML=Object.keys(courts).map(id=>'<label class="check"><input type="checkbox" value="'+id+'" '+(selected.has(id)?"checked":"")+'><span><b>'+id+'</b> · Court '+courts[id]+'<small>'+names[id].join(" / ")+'</small></span></label>').join("");
+  el("move").disabled=!selected.size;
+  el("move").textContent=selected.size?"Move selected ("+selected.size+")":"Move selected";
+}
+function openDialog(context,title,body,confirm,action){
+  el("dialog-context").textContent=context;el("dialog-title").textContent=title;el("dialog-body").innerHTML=body;
+  el("confirm").textContent=confirm;el("confirm").hidden=!confirm;el("confirm").disabled=false;
+  submitAction=action;el("dialog").showModal();
+}
+el("form").onsubmit=e=>{e.preventDefault();if(submitAction)submitAction()};
+el("cancel").onclick=()=>el("dialog").close();
+function finish(focusId){
+  el("dialog").close();
+  if(focusId)el(focusId)?.focus();
+}
+function logChange(title,detail){sheets[active].history.unshift([title,detail]);}
+function addPoint(side){
+  const fighter=names[active][side],sheet=sheets[active];
+  openDialog(active+" · "+sideName(side),"Point for "+fighter,
+    '<p>Select the strike to record one point.</p><div class="choices">'+Object.entries(strikes).map(([key,[name,meaning]])=>'<button type="button" data-target="'+key+'">'+name+'<span>'+meaning+'</span></button>').join("")+'</div>',"",null);
+  el("dialog-body").querySelectorAll("[data-target]").forEach(b=>b.onclick=()=>{
+    const m={side,target:b.dataset.target,off:false};sheet.marks.push(m);
+    const title=sideName(side)+" · "+pointName(m);
+    logChange(title,"Live entry · "+fighter+" · "+totals(sheet.marks).join("–"));
+    renderSheet(title+" recorded.");finish("add-"+side);
+  });
+}
+function editMark(i){
+  const sheet=sheets[active],before=sheet.marks[i],fighter=names[active][before.side],paper=active==="Q2";
+  const codes=Object.keys(strikes),options=codes.map(k=>'<option value="'+k+'" '+(k===before.target?'selected':'')+'>'+strikes[k].join(" · ")+'</option>').join("");
+  openDialog(active+" · "+fighter+" · Mark "+(i+1),paper?"Check against paper":"Correct a mark",
+    (paper?'<p class="paper-note">Official Q2 sheet · Aki Mori · Men (head) · 1–0. Correct the strike recorded for this point.</p>':'')+
+    '<label>Strike<select id="strike">'+options+'</select></label>'+
+    (paper?'':'<label>Referee’s call<select id="call"><option value="counts">Point counts</option><option value="off">Torikeshi · Wave off point</option></select></label>')+
+    '<div class="preview" role="status" id="preview"></div><label>Your initials<input id="initials" maxlength="16" autocomplete="off" required></label>',
+    paper?"Save paper correction":"Save correction",()=>{
+      const initials=el("initials").value.trim();if(!initials){el("initials").setCustomValidity("Enter your initials.");el("initials").reportValidity();return}
+      const after={...before,target:el("strike").value,off:paper?before.off:el("call").value==="off"};
+      if(after.target===before.target&&after.off===before.off)return;
+      const oldScore=totals(sheet.marks).join("–");sheet.marks[i]=after;
+      const title=sideName(before.side)+" · "+pointName(before)+" → "+pointName(after);
+      logChange(title,(paper?"Paper correction":"Court correction")+" · "+initials+" · "+oldScore+" → "+totals(sheet.marks).join("–"));
+      renderSheet("Correction recorded for "+fighter+".");finish("mark-"+i);
+    });
+  if(!paper)el("call").value=before.off?"off":"counts";
+  function preview(){
+    const after={...before,target:el("strike").value,off:paper?before.off:el("call").value==="off"};
+    const next=sheet.marks.map((m,n)=>n===i?after:m);
+    el("preview").textContent=pointName(before)+" → "+pointName(after)+" · Score "+totals(sheet.marks).join("–")+" → "+totals(next).join("–");
+    el("confirm").disabled=after.target===before.target&&after.off===before.off;
+  }
+  el("initials").oninput=()=>el("initials").setCustomValidity("");
+  el("strike").onchange=preview;if(!paper)el("call").onchange=preview;preview();
+}
+for(const id of ["Q1","Q2"])el("tab-"+id).onclick=()=>{active=id;renderSheet()};
+el("entry-actions").onclick=e=>{const b=e.target.closest("[data-side]");if(b)addPoint(Number(b.dataset.side))};
+el("rows").onclick=e=>{const b=e.target.closest("[data-mark]");if(b)editMark(Number(b.dataset.mark))};
+el("pending").onchange=e=>{
+  const b=e.target;if(b.checked)selected.add(b.value);else selected.delete(b.value);
+  el("move").disabled=!selected.size;el("move").textContent=selected.size?"Move selected ("+selected.size+")":"Move selected";
+};
+el("move").onclick=()=>{
+  const ids=Array.from(selected).sort();
+  const possible=["A","B"].filter(c=>ids.some(id=>courts[id]!==c));
+  openDialog("Assignments","Move court slips",
+    '<p>'+ids.map(id=>id+" · Court "+courts[id]).join("<br>")+'</p><label>Destination<select id="destination"><option value="">Choose a court</option>'+possible.map(c=>'<option value="'+c+'">Court '+c+'</option>').join("")+'</select></label><label>Volunteer initials<input id="mover" required maxlength="16" autocomplete="off"></label><p class="subtle">This draft simulates the releasing court’s acknowledgement on confirmation.</p><p class="preview" role="status" id="move-preview">Semifinal · Court C</p>',
+    "Confirm move",()=>{
+      const target=el("destination").value;if(!possible.includes(target))return;
+      const initials=el("mover").value.trim();if(!initials){el("mover").setCustomValidity("Enter your initials.");el("mover").reportValidity();return}
+      ids.filter(id=>courts[id]!==target).forEach(id=>{
+        const origin=courts[id];moves.unshift([id+" · Court "+origin+" → Court "+target,initials+" · Release acknowledged by Court "+origin+" (simulated)"]);courts[id]=target;
+      });
+      selected.clear();renderQueue();el("moves").open=true;
+      el("assignment-note").textContent=ids.join(" and ")+" assigned to Court "+target+".";finish();el("pending").querySelector("input").focus();
+    });
+  el("confirm").disabled=true;
+  el("mover").oninput=()=>el("mover").setCustomValidity("");
+  el("destination").onchange=()=>{
+    const c=el("destination").value;el("confirm").disabled=!c;
+    el("move-preview").textContent=c?ids.join(" and ")+" → Court "+c+" · Semifinal → Court C":"Semifinal · Court C";
+  };
+};
+el("reset").onclick=()=>openDialog("Design draft","Reset the scoresheet?","<p>This clears this draft’s entries and court moves.</p>","Reset draft",()=>{
+  sheets=newSheet();courts={Q3:"A",Q4:"A"};selected.clear();moves=[];active="Q1";renderSheet();renderQueue();el("assignment-note").textContent="";finish("tab-Q1");
+});
+renderSheet();renderQueue();
+</script>
+</body>
+</html>
