@@ -3,6 +3,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -13,7 +14,7 @@ import (
 	_ "modernc.org/sqlite" // Registers the SQLite driver.
 )
 
-const eventColumns = "device, seq, hlc_wall, hlc_logical, wall_time, operator, type, payload, supersedes, sig"
+const eventColumns = "device, seq, hlc_wall, hlc_logical, wall_time, operator, type, payload, supersedes, sig, attribution"
 
 // Store persists the events for one log in a SQLite database.
 type Store struct {
@@ -68,7 +69,8 @@ func (s *Store) Close() error {
 	return nil
 }
 
-// Append inserts an event or reports an identical existing event.
+// Append persists an incoming envelope, including data awaiting enrollment.
+// Local operator actions use Write for admission, sequencing and a durable receipt.
 func (s *Store) Append(e core.Event) (inserted bool, err error) {
 	count, err := s.AppendBatch([]core.Event{e})
 	return count != 0, err
@@ -123,8 +125,16 @@ func appendEvent(tx *sql.Tx, e core.Event) (bool, error) {
 		signature = []byte{}
 	}
 
-	result, err := tx.Exec("INSERT INTO events ("+eventColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device, seq) DO NOTHING",
-		e.ID.Device, e.ID.Seq, e.HLC.Wall, e.HLC.Logical, e.WallTime, e.Operator, e.Type, payload, supersedes, signature)
+	var attribution []byte
+	if e.Attribution != nil {
+		encoded, err := json.Marshal(e.Attribution)
+		if err != nil {
+			return false, fmt.Errorf("encode attribution: %w", err)
+		}
+		attribution = encoded
+	}
+	result, err := tx.Exec("INSERT INTO events ("+eventColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(device, seq) DO NOTHING",
+		e.ID.Device, e.ID.Seq, e.HLC.Wall, e.HLC.Logical, e.WallTime, e.Operator, e.Type, payload, supersedes, signature, attribution)
 	if err != nil {
 		return false, err
 	}
@@ -145,7 +155,16 @@ func appendEvent(tx *sql.Tx, e core.Event) (bool, error) {
 
 // Events returns all persisted events in canonical log order.
 func (s *Store) Events() ([]core.Event, error) {
-	rows, err := s.db.Query("SELECT " + eventColumns + " FROM events ORDER BY hlc_wall, hlc_logical, device, seq")
+	return eventsFrom(s.db)
+}
+
+type queryer interface {
+	Query(string, ...any) (*sql.Rows, error)
+	QueryRow(string, ...any) *sql.Row
+}
+
+func eventsFrom(db queryer) ([]core.Event, error) {
+	rows, err := db.Query("SELECT " + eventColumns + " FROM events ORDER BY hlc_wall, hlc_logical, device, seq")
 	if err != nil {
 		return nil, fmt.Errorf("query events: %w", err)
 	}
@@ -171,12 +190,17 @@ type scanner interface {
 
 func scanEvent(row scanner) (core.Event, error) {
 	var e core.Event
-	var payload []byte
+	var payload, attribution []byte
 	var supersedes sql.NullString
 	err := row.Scan(&e.ID.Device, &e.ID.Seq, &e.HLC.Wall, &e.HLC.Logical,
-		&e.WallTime, &e.Operator, &e.Type, &payload, &supersedes, &e.Sig)
+		&e.WallTime, &e.Operator, &e.Type, &payload, &supersedes, &e.Sig, &attribution)
 	if err != nil {
 		return core.Event{}, fmt.Errorf("scan event: %w", err)
+	}
+	if attribution != nil {
+		if err := json.Unmarshal(attribution, &e.Attribution); err != nil {
+			return core.Event{}, fmt.Errorf("decode attribution: %w", err)
+		}
 	}
 	e.Payload = payload
 	if !e.ID.Valid() {

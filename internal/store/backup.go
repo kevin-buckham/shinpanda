@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,21 @@ func (s *Store) Backup(dest string) error {
 	return writeBackup(dest, func(path string) error {
 		if _, err := s.db.Exec("VACUUM INTO ?", path); err != nil {
 			return fmt.Errorf("write SQLite snapshot: %w", err)
+		}
+		// VACUUM INTO produces a standalone database. Disable local writing on
+		// that snapshot using a rollback journal before publishing the file.
+		uri, err := databaseURI(path)
+		if err != nil {
+			return err
+		}
+		uri.RawQuery = ""
+		db, err := sql.Open("sqlite", uri.String())
+		if err != nil {
+			return fmt.Errorf("open recovery snapshot: %w", err)
+		}
+		_, err = db.Exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; UPDATE log_config SET active_writer=NULL, initial_writer=NULL, recovered=1")
+		if err = errors.Join(err, db.Close()); err != nil {
+			return fmt.Errorf("seal recovery snapshot: %w", err)
 		}
 		return nil
 	})
