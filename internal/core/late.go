@@ -71,11 +71,15 @@ func (s TournamentState) poolFeedOpen(id EntityID) bool {
 	return true
 }
 
+func (s TournamentState) lateOpponentAvailable(id EntityID) bool {
+	c := s.Competitors[id]
+	return c.ID != "" && !c.Withdrawn && len(s.InjuryHolds(id)) == 0
+}
+
 // LateOptions orders safe choices by the placement preference in D12.
 func (s TournamentState) LateOptions(stageID, id EntityID) []LateOption {
 	stage := s.Stages[stageID]
-	c := s.Competitors[id]
-	if c.ID == "" || c.Withdrawn || len(s.InjuryHolds(id)) > 0 || (stage.Kind != RoundRobin && stage.Kind != Elimination) {
+	if !s.lateOpponentAvailable(id) || (stage.Kind != RoundRobin && stage.Kind != Elimination) {
 		return nil
 	}
 	for _, prior := range s.LatePlacements {
@@ -124,18 +128,26 @@ func (s TournamentState) LateOptions(stageID, id EntityID) []LateOption {
 			}
 			for _, side := range []string{"red", "white"} {
 				slot, other := m.Red, m.White
+				otherID := m.WhiteID
 				if side == "white" {
 					slot, other = other, slot
+					otherID = m.RedID
 				}
 				o := base
 				o.MatchID = mid
 				o.Side = side
 				switch {
-				case slot.Bye && other.CompetitorID != "":
+				case slot.Bye:
+					if other.CompetitorID != "" {
+						otherID = other.CompetitorID
+					}
+					if !s.lateOpponentAvailable(otherID) {
+						continue
+					}
 					o.Kind = LateBye
-					o.OpponentID = other.CompetitorID
+					o.OpponentID = otherID
 					options = append(options, o)
-				case slot.CompetitorID != "" && !other.Bye:
+				case !other.Bye && s.lateOpponentAvailable(slot.CompetitorID):
 					fought := false
 					for _, bout := range s.Matches {
 						if bout.StageID == stageID && (bout.RedID == slot.CompetitorID || bout.WhiteID == slot.CompetitorID) {

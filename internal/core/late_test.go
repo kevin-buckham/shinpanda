@@ -165,3 +165,39 @@ func TestLateGroupPoolIsAtomic(t *testing.T) {
 		t.Fatal("double assigned group")
 	}
 }
+
+func TestLateByeUsesAvailableFeedOpponent(t *testing.T) {
+	s := lateFixture(Elimination)
+	stage, pool, match := lateID(10), lateID(20), lateID(21)
+	entrant, holder := lateID(6), lateID(1)
+	poolStage := lateID(30)
+	s.Stages[poolStage] = Stage{ID: poolStage, Kind: RoundRobin, DivisionID: lateID(12)}
+	s.Pools[pool] = Pool{ID: pool, StageID: poolStage, CompetitorIDs: []EntityID{holder}}
+	s.Schedule[match] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: match, StageID: stage, Red: ScheduleSlot{PoolID: pool, Rank: 1}, White: ScheduleSlot{Bye: true}}}
+	s.refreshSchedule(EventID{})
+	options := s.LateOptions(stage, entrant)
+	if len(options) == 0 || options[0].Kind != LateBye || options[0].OpponentID != holder {
+		t.Fatalf("missing bye against resolved pool winner: %v", options)
+	}
+	c := s.Competitors[holder]
+	c.Withdrawn = true
+	s.Competitors[holder] = c
+	if err := acceptLate(&s, LatePlacement{LateOption: options[0]}); err == nil {
+		t.Fatal("accepted a bye proposal after the opponent withdrew")
+	}
+}
+
+func TestLatePlayInSkipsUnavailableOpponent(t *testing.T) {
+	s := lateFixture(Elimination)
+	stage, match := lateID(10), lateID(20)
+	red, white := lateID(1), lateID(2)
+	s.Schedule[match] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: match, StageID: stage, Red: ScheduleSlot{CompetitorID: red}, White: ScheduleSlot{CompetitorID: white}}}
+	c := s.Competitors[red]
+	c.Withdrawn = true
+	s.Competitors[red] = c
+	for _, o := range s.LateOptions(stage, lateID(6)) {
+		if o.Kind == LatePlayIn && o.OpponentID == red {
+			t.Fatal("proposed a play-in against a withdrawn competitor")
+		}
+	}
+}
