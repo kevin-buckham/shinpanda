@@ -27,7 +27,7 @@ Last updated: 2026-11-21.
 - Manual backups sync their snapshot before publishing it at the requested path. Automatic backup scheduling remains in Phase 2.
 - Device identities and signing keys are scoped to each log (D29). Enrollment tooling will provision these identities. Club member and tournament UUIDs provide links across logs.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
-- The discussion drafts use the red-tie referee panda on ivory from the project’s five logo studies. The gallery shows the full wordmark, and the desks and court TV use the compact referee mark. Offline PNG assets are in `docs/design-drafts/branding/`. The original studies remain in `docs/branding/logo-ideas/` locally.
+- The discussion drafts use the red-tie referee panda on ivory from the project’s five logo studies. The gallery shows the full wordmark, and the desks and court TV use the compact referee mark. The two court TV gallery cards use screenshots of the current score-first and call-first layouts. Refresh those images when the TV designs change. Offline PNG assets are in `docs/design-drafts/branding/`. The original studies remain in `docs/branding/logo-ideas/` locally.
 - Repository description and topics on GitHub not yet set (candidate: "Offline-first kendo tournament software: run a club practice day or a multi-court taikai, from one laptop to every shiaijo. 🐼").
 
 ## Environment
