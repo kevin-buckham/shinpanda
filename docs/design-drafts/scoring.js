@@ -42,36 +42,116 @@ globalThis.DraftScoring = (() => {
     });
   }
 
-  function clock(seconds = 180, now = () => performance.now()) {
-    let left = seconds * 1000;
-    let startedAt = null;
-    let used = false;
-    function remainingMs() {
-      return startedAt === null ? left : Math.max(0, left - (now() - startedAt));
+  function validDurations(...values) {
+    return values.every(value => Number.isSafeInteger(value) && value > 0);
+  }
+
+  const pulsePanels = new WeakMap();
+
+  function clock(seconds = 180, now = () => performance.now(), extension = seconds, division = null) {
+    let elapsed = 0, startedAt = null, used = false;
+    let enchoNumber = 0, firstEnchoMark = null;
+    function duration() { return enchoNumber ? extension : seconds; }
+    function elapsedMs() {
+      if (startedAt === null) return elapsed;
+      return Math.min(duration() * 1000, elapsed + Math.max(0, now() - startedAt));
+    }
+    function remainingMs() { return Math.max(0, duration() * 1000 - elapsedMs()); }
+    function clearPeriod(timer) {
+      elapsed = 0;
+      startedAt = null;
+      used = false;
+      pulsePanels.delete(timer);
     }
     return {
-      initialSeconds: seconds,
+      division,
+      get initialSeconds() { return duration(); },
+      get regulationSeconds() { return seconds; },
+      get enchoSeconds() { return extension; },
+      get enchoNumber() { return enchoNumber; },
+      get period() { return enchoNumber ? 'encho' : 'regulation'; },
       remaining: () => Math.ceil(remainingMs() / 1000),
       running: () => startedAt !== null && remainingMs() > 0,
       used: () => used,
       start() {
-        if (startedAt === null && left > 0) {
+        if (startedAt === null && remainingMs() > 0) {
           startedAt = now();
           used = true;
         }
       },
       stop() {
-        left = remainingMs();
+        elapsed = elapsedMs();
         startedAt = null;
       },
       reset() {
         if (!used || this.running()) return false;
-        left = seconds * 1000;
-        used = false;
-        startedAt = null;
+        clearPeriod(this);
         return true;
       },
+      configure(regulation, encho) {
+        if (!validDurations(regulation, encho) || this.running()) return false;
+        this.stop();
+        seconds = regulation;
+        extension = encho;
+        if (remainingMs() > 0) pulsePanels.delete(this);
+        return true;
+      },
+      prepareEncho(markCount) {
+        if (!Number.isSafeInteger(markCount) || markCount < 0 || this.running()) return false;
+        if (firstEnchoMark === null) firstEnchoMark = markCount;
+        enchoNumber++;
+        clearPeriod(this);
+        return true;
+      },
+      atPointLimit(events, pointsToWin = 2) {
+        if (atPointLimit(events, pointsToWin)) return true;
+        if (firstEnchoMark === null) return false;
+        const annotations = marks(events);
+        return events.some((event, index) => index >= firstEnchoMark && !event.voided &&
+          (event.type !== 'hansoku' || annotations[index].awardSide));
+      },
     };
+  }
+
+  function divisionTiming(id, label, regulation, encho) {
+    return {
+      id, label,
+      get regulationSeconds() { return regulation; },
+      get enchoSeconds() { return encho; },
+      configure(seconds, extension) {
+        if (!validDurations(seconds, extension)) return false;
+        regulation = seconds;
+        encho = extension;
+        return true;
+      },
+      createClock(now) { return clock(regulation, now, encho, this); },
+    };
+  }
+
+  const divisions = [
+    divisionTiming('open', 'Open individuals', 180, 180),
+    divisionTiming('junior', 'Junior individuals', 120, 60),
+    divisionTiming('teams', 'Open teams', 180, 120),
+  ];
+
+  function paintClock(panel, timer) {
+    if (!timer) {
+      delete panel.dataset.clockState;
+      delete panel.dataset.expiryPulse;
+      return;
+    }
+    const state = clockStatus(timer);
+    panel.dataset.clockState = state;
+    if (state === 'Time expired') {
+      if (!pulsePanels.has(timer)) {
+        panel.dataset.expiryPulse = 'true';
+        pulsePanels.set(timer, panel);
+      } else if (pulsePanels.get(timer) !== panel) {
+        delete panel.dataset.expiryPulse;
+      }
+    } else {
+      delete panel.dataset.expiryPulse;
+    }
   }
 
   function clockStatus(timer) {
@@ -88,5 +168,5 @@ globalThis.DraftScoring = (() => {
     return kana ? '“時間です！” (Jikan desu!)' : '“TIME!”';
   }
 
-  return { symbol, marks, atPointLimit, clock, clockStatus, formatTime, expiryCall };
+  return { symbol, marks, atPointLimit, clock, divisions, paintClock, clockStatus, formatTime, expiryCall };
 })();

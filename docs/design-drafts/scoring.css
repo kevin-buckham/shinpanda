@@ -4,15 +4,20 @@
   width: 1.15em;
   height: 1em;
   margin-inline: .1em .3em;
-  border-inline-start: .13em solid currentColor;
+  border-inline-start: .13em solid #171a13;
   vertical-align: -.08em;
 }
-.time-flag::after {
+.time-flag[hidden] { display: none; }
+.time-flag::before, .time-flag::after {
   content: '';
   position: absolute;
   inset: 0 0 22% 0;
-  background: #ffcd18;
+  background: #171a13;
   clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.time-flag::after {
+  inset: .11em .28em calc(22% + .16em) .03em;
+  background: #ffcd18;
 }
 .ts-controls {display:inline-flex;align-items:center;flex-wrap:wrap;gap:.4rem}
 .ts-controls button[hidden] {display:none}
@@ -31,3 +36,28 @@ dialog.ts-dialog::backdrop {background:#101b17a8}
 .ts-dialog .ts-division {display:grid;gap:.2rem;margin:.5rem 0;font-weight:650}
 .ts-dialog .ts-division[hidden] {display:none}
 .ts-dialog select {font:inherit;padding:.4rem;color:#182a20;background:white;border:1px solid #819087;border-radius:.35rem}
+
+.bout-clock-panel[data-clock-state="Clock stopped"],
+.bout-clock-panel[data-clock-state="Time expired"] {
+  color: #201d12;
+  background: #ffe591;
+  border-radius: .4rem;
+  padding: .5em .7em;
+  box-shadow: inset 0 0 0 2px #715600;
+}
+.bout-clock-panel[data-clock-state="Time expired"] {
+  background: #ffd15c;
+  box-shadow: inset 0 0 0 3px #4e3a00;
+}
+.bout-clock-panel[data-clock-state="Time expired"][data-expiry-pulse="true"] {
+  animation: time-expired-pulse 1.2s ease-in-out 3;
+}
+.bout-clock-panel:is([data-clock-state="Clock stopped"], [data-clock-state="Time expired"]) :is(.clock, .time-state, .muted, output) {
+  color: inherit;
+}
+@keyframes time-expired-pulse {
+  50% { background-color: #ffe598; box-shadow: inset 0 0 0 6px #715600; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bout-clock-panel[data-clock-state="Time expired"][data-expiry-pulse="true"] { animation: none; }
+}

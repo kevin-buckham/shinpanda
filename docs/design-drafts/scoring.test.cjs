@@ -83,3 +83,71 @@ test('the usual score buttons stop at the configured target, including awards fr
   events[2].voided = true;
   assert.equal(atPointLimit(events), false);
 });
+
+test('future division settings are independent of other divisions and prepared bout clocks', () => {
+  const [open, junior] = DraftScoring.divisions;
+  const initial = [junior.regulationSeconds, junior.enchoSeconds];
+  const bout = junior.createClock();
+  const next = [91, 44];
+  try {
+    assert.equal(junior.configure(...next), true);
+    assert.deepEqual([bout.regulationSeconds, bout.enchoSeconds], initial);
+    assert.equal(junior.createClock().initialSeconds, 91);
+    assert.equal(open.regulationSeconds, 180);
+    assert.equal(junior.configure(90, 0), false);
+    assert.equal(junior.regulationSeconds, 91);
+  } finally { junior.configure(...initial); }
+});
+
+test('editing a stopped period preserves elapsed time even across shorter and longer limits', () => {
+  let time = 0;
+  const timer = clock(120, () => time);
+  timer.start();
+  time = 12500;
+  assert.equal(timer.configure(20, 30), false);
+  timer.stop();
+  assert.equal(timer.configure(10, 30), true);
+  assert.equal(timer.remaining(), 0);
+  assert.equal(timer.configure(20, 30), true);
+  assert.equal(timer.remaining(), 8);
+  assert.equal(timer.prepareEncho(0), true);
+  assert.equal(timer.remaining(), 30);
+  timer.start();
+  assert.equal(timer.prepareEncho(0), false);
+  time += 3000;
+  timer.stop();
+  timer.reset();
+  assert.deepEqual([timer.period, timer.remaining(), timer.enchoNumber], ['encho', 30, 1]);
+});
+
+test('encho counts the deciding scoring mark, including carried penalties and corrections', () => {
+  const timer = clock();
+  const events = [{side:'red', type:'hansoku'}];
+  timer.prepareEncho(events.length);
+  events.push({side:'red', type:'hansoku'});
+  assert.equal(timer.atPointLimit(events), true);
+  events[1].voided = true;
+  assert.equal(timer.atPointLimit(events), false);
+  timer.prepareEncho(events.length);
+  events[1].voided = false;
+  assert.equal(timer.atPointLimit(events), true);
+});
+
+test('pulse is issued once per expiry, and a fresh start rearms it', () => {
+  let time = 0;
+  const timer = clock(1, () => time);
+  const first = {dataset:{}}, other = {dataset:{}};
+  timer.start(); time = 1100;
+  DraftScoring.paintClock(first, timer);
+  assert.equal(first.dataset.expiryPulse, 'true');
+  DraftScoring.paintClock(first, timer);
+  assert.equal(first.dataset.expiryPulse, 'true');
+  DraftScoring.paintClock(other, timer);
+  assert.equal(other.dataset.expiryPulse, undefined);
+  DraftScoring.paintClock(first, null);
+  assert.deepEqual(first.dataset, {});
+  timer.reset(); timer.start(); time += 1100;
+  DraftScoring.paintClock(other, timer);
+  assert.equal(other.dataset.expiryPulse, 'true');
+  assert.equal(other.dataset.clockState, 'Time expired');
+});
