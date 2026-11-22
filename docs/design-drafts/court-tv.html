@@ -3,27 +3,56 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shinpanda · Court TV drafts</title>
+<link rel="stylesheet" href="scoring.css">
 <style>
 :root{color-scheme:dark;--ink:#0b151e;--sheet:#f7f4e9;--red:#a52236;--lime:#e2fb75;font-family:"Avenir Next",Avenir,system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#091018;color:var(--sheet)}button,select{font:inherit}button,select,a{touch-action:manipulation}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #95d6fd;outline-offset:3px}button,select{border:1px solid #74828d;color:white;background:#28333d;border-radius:5px;padding:.3rem .55rem}button,select{cursor:pointer}a{color:inherit}.toolbar{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.5rem 1.3vw;background:#19232b;color:white;font-size:.85rem}.toolbar a{margin-right:auto}.toolbar label{display:inline-flex;align-items:center;gap:.35rem}.toolbar[hidden],.restore[hidden]{display:none}.restore{position:fixed;right:6px;top:5px;z-index:2;opacity:0}.restore:hover,.restore:focus-visible{opacity:1}.stage{container-type:size;min-height:540px;height:calc(100svh - var(--bar,45px));position:relative;overflow:hidden}.screen{height:100%;padding:2cqh 2.1cqw;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:1.5cqh}.mast{display:flex;align-items:center;justify-content:space-between;gap:1cqw}.court{font-weight:850;font-size:clamp(28px,6.9cqh,100px);line-height:1;letter-spacing:-.045em}.meta{font-size:clamp(15px,2.7cqh,44px);font-weight:620}.clock{font:750 6.8cqh/1 ui-monospace,monospace;letter-spacing:-.07em}.over{font-weight:750;font-size:2.4cqh;letter-spacing:.065em;text-transform:uppercase}.active{display:grid;grid-template-rows:auto minmax(0,1fr);gap:1cqh;min-height:0}.matchline{display:flex;align-items:baseline;justify-content:space-between;gap:1cqw}.matchline h1{font-size:3.8cqh;line-height:1.15;margin:0}.aggregate{font-size:2.65cqh;font-weight:650}.fighters{display:grid;grid-template-columns:1fr 1fr;gap:.65cqw;min-height:0}.fighter{min-width:0;padding:1.4cqh 1.55cqw;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;column-gap:1cqw}.red{background:var(--red);color:#fff}.white{background:var(--sheet);color:var(--ink)}.tag{font-weight:800;text-transform:uppercase;font-size:2.65cqh;letter-spacing:.04em}.name{font-size:min(6.95cqw,11.5cqh);font-weight:840;line-height:1;letter-spacing:-.065em}.person{font-size:2.75cqh;font-weight:600}.number{text-align:center;font-size:min(8.2cqw,16cqh);line-height:.94;letter-spacing:-.07em;font-weight:850}.unit{display:block;font-size:2.25cqh;font-weight:700;text-align:center}.marks{font-size:2.35cqh;font-weight:670;margin-top:1cqh}.deck{background:var(--lime);color:#142113;padding:1.6cqh 1.6cqw 2cqh}.decktitle{display:flex;flex-wrap:wrap;gap:1cqw;align-items:baseline;justify-content:space-between}.decktitle h2{font-size:3.7cqh;margin:0;line-height:1.1}.where{font-size:4.7cqh;font-weight:850;line-height:1.08;letter-spacing:-.04em}.pair{display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw;margin-top:1.1cqh}.pair strong{display:block;font-size:min(4.9cqw,7.7cqh);line-height:1.02;letter-spacing:-.05em}.pair .team{font-size:2.65cqh;font-weight:700}.later{display:flex;justify-content:space-between;gap:1.5cqw;align-items:center;font-size:2cqh;color:#e0e3de}.later time{white-space:nowrap}.waiting{font-size:4.3cqh;font-weight:750;padding:.8cqh 0}
 .call .screen{background:#efece2;color:#122a28;grid-template-areas:"mast" "deck" "active" "foot";grid-template-rows:auto auto minmax(0,1fr) auto}.call .mast{grid-area:mast;border-bottom:3px solid #153a36;padding-bottom:1cqh}.call .active{grid-area:active}.call .deck{grid-area:deck;background:#073e37;color:#fffbe9;border-left:1.1cqw solid #d5f07b}.call .later{grid-area:foot;color:#243b37}.call .fighters{display:grid;grid-template-columns:1fr;grid-template-rows:1fr 1fr;gap:.6cqh}.call .fighter{display:grid;grid-template-columns:12% minmax(0,1fr) 13% 15%;gap:1cqw;padding:.4cqh 1.6cqw}.call .fighter.white{background:#fffdfa;box-shadow:inset 0 0 0 1px #87978d}.call .name{font-size:min(5.8cqw,8.1cqh)}.call .person{font-size:2.2cqh}.call .number{font-size:7.5cqh}.call .marks{font-size:2.25cqh;margin:0}.call .where{color:#dcf68b}.call .decktitle h2{font-family:Georgia,serif;font-size:4.6cqh}.call .pair{margin-top:1.3cqh}.call .pair strong{font-family:Georgia,serif;font-size:min(5.4cqw,8.4cqh);letter-spacing:-.045em}.call .scorecell{grid-column:4;grid-row:1}.call .marks{grid-column:3;grid-row:1}.score .fighter>.tag{grid-column:1 / -1}.score .marks{grid-column:1 / -1}
 @media(max-width:700px) and (orientation:portrait){.toolbar{gap:.5rem}.stage{min-height:730px;height:auto;container-type:inline-size;overflow:visible}.screen{height:auto;padding:12px;gap:12px}.mast{flex-wrap:wrap}.court{font-size:2.4rem}.clock{font-size:2.4rem}.meta,.over,.tag,.unit,.person,.marks,.aggregate,.later,.pair .team,.call .person,.call .marks{font-size:.95rem}.matchline,.decktitle,.later{align-items:flex-start;flex-direction:column}.matchline h1,.decktitle h2,.call .decktitle h2{font-size:1.35rem}.where{font-size:1.6rem}.fighters{gap:5px}.fighter{padding:10px;display:block}.name,.call .name{font-size:2rem}.number,.call .number{font-size:2.5rem}.scorecell{text-align:left}.unit,.number{text-align:left;display:inline}.deck{padding:12px}.pair{grid-template-columns:1fr;gap:8px}.pair strong,.call .pair strong,.waiting{font-size:1.85rem}.call .fighter{grid-template-columns:16% 1fr 16%;padding:9px}.call .marks{display:none}.call .scorecell{grid-column:3}.call .unit{display:block}}
+.first{display:inline-grid;place-items:center;border:.12em solid currentColor;border-radius:50%;width:1.6em;height:1.6em}.timebox{display:flex;align-items:center;gap:1cqw}.time-state{font-size:clamp(.9rem,2.45cqh,2rem);font-weight:700}.time-state .time-flag{vertical-align:middle}.toolbar button:disabled{opacity:.5;cursor:default}
+@media(max-width:700px) and (orientation:portrait){.call .marks{display:block;grid-column:2;grid-row:2}.timebox{flex-wrap:wrap}}
 </style></head>
 <body><header class="toolbar" id="tools" aria-label="Presenter controls"><a href="index.html">Design drafts</a>
 <label>Layout <select id="layout"><option value="score">Split scoreboard</option><option value="call">Call sheet</option></select></label>
 <label>Event <select id="mode"><option value="individual">Individual</option><option value="team">Team</option></select></label>
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
+<label>Marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label>
+<label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
+<button id="timer" hidden>Start timer</button>
 <button id="hide" title="Toggle presenter controls with P">Hide controls (P)</button></header>
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>
+<script src="scoring.js"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const inputs=['layout','mode','assignment'];
+const inputs=['layout','mode','assignment','notation'];
 let hidden=false;
-// Both layouts display this same frozen snapshot, including the clock.
+const fixtures={
+ individual:{clock:DraftScoring.clock(),timing:'external',previous:'Q1 · Nao Sato won 2–1'},
+ team:{clock:DraftScoring.clock(),timing:'external',previous:'Position 2 · Emi Kato won 1–0 for West Bay'},
+};
+const fixture=()=>fixtures[$('mode').value];
 const fighters=[
- {side:'Red',name:'Mori',full:'Aki Mori',dojo:'West Bay',score:1,marks:'M · Men'},
- {side:'White',name:'Ito',full:'Ren Ito',dojo:'Cedar Hill',score:0,marks:'△ 1 hansoku'}
+ {side:'red',name:'Mori',full:'Aki Mori',dojo:'West Bay'},
+ {side:'white',name:'Ito',full:'Ren Ito',dojo:'Cedar Hill'}
 ];
+const events=[{side:'red',type:'men'},{side:'white',type:'hansoku'}];
+function timingDisplay(){
+ const {clock,timing}=fixture();
+ if(timing==='external')return '<span class="over">Fighting</span>';
+ const status=DraftScoring.clockStatus(clock);
+ let signal=status;
+ if(status==='Clock stopped')signal='<span class="time-flag" aria-hidden="true"></span> Clock stopped';
+ if(status==='Time expired')signal='<span class="time-flag" aria-hidden="true"></span> Time expired · signal the shushin';
+ return '<span class="time-state">'+signal+'</span><time class="clock" aria-label="Bout time remaining">'+DraftScoring.formatTime(clock.remaining())+'</time>';
+}
+function updateTime(){
+ const {clock,timing}=fixture(), button=$('timer');
+ button.hidden=timing==='external';
+ button.disabled=!clock.remaining();
+ button.textContent=clock.running()?'Stop timer':!clock.remaining()?'Time elapsed':clock.used()?'Resume timer':'Start timer';
+ const display=timingDisplay(), box=$('timebox');
+ if(box && box.dataset.display!==display){box.innerHTML=display;box.dataset.display=display}
+}
 function load(){
  const q=new URLSearchParams(location.search);
  for(const id of inputs){const control=$(id),value=q.get(id);control.value=Array.from(control.options).some(o=>o.value===value)?value:control.options[0].value}
@@ -40,21 +69,49 @@ function draw(){
  const team=$('mode').value==='team',call=$('layout').value==='call',dest=$('assignment').value;
  $('tools').hidden=hidden;$('restore').hidden=!hidden;
  document.documentElement.style.setProperty('--bar',$('tools').getBoundingClientRect().height+'px');
- const card=f=>'<article class="fighter '+f.side.toLowerCase()+'"><span class="tag">'+f.side+'</span><div><div class="name">'+f.name+'</div><div class="person">'+f.full+' · '+f.dojo+'</div></div><div class="scorecell"><span class="number">'+f.score+'</span><span class="unit">ippon</span></div><div class="marks">'+f.marks+'</div></article>';
+ const kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
+ const card=f=>{
+  let score=0, marks='';
+  function add(type,first){
+   const label=type==='hansoku'?'Hansoku':type==='penalty'?'Penalty point':type[0].toUpperCase()+type.slice(1);
+   marks+='<span class="'+(first?'first':'')+'" aria-label="'+(first?'First point · ':'')+label+'">'+DraftScoring.symbol(type,kana)+'</span> ';
+  }
+  events.forEach((event,i)=>{
+   if(event.voided)return;
+   const mark=annotations[i];
+   if(event.side===f.side){add(event.type,mark.first);if(event.type!=='hansoku')score++}
+   if(mark.awardSide===f.side){score++;add('penalty',mark.awardFirst)}
+  });
+  return '<article class="fighter '+f.side+'"><span class="tag">'+f.side+'</span><div><div class="name">'+f.name+'</div><div class="person">'+f.full+' · '+f.dojo+'</div></div><div class="scorecell"><span class="number">'+score+'</span><span class="unit">ippon</span></div><div class="marks">'+marks+'</div></article>';
+ };
  const aggregate=team?'<div class="aggregate">Team bout wins &nbsp; West Bay 1 – 0 Cedar Hill</div>':'';
  const title=team?'Team final · Position 3 of 5':'Quarterfinal 2';
  const onDeck=team?'On deck · Position 4 of 5':'On deck · Quarterfinal 3';
  const next=dest==='waiting'?'<div class="waiting">Awaiting confirmed pairing</div>':'<div class="pair"><div><strong>Yui Noda</strong><span class="team">Red'+(team?' · West Bay':'')+'</span></div><div><strong>Haru Ono</strong><span class="team">White'+(team?' · Cedar Hill':'')+'</span></div></div>';
  const deck='<section class="deck"><div class="decktitle"><h2>'+onDeck+'</h2><span class="where">'+(dest==='waiting'?'Hold for call':'Report to Court '+dest)+'</span></div>'+next+'</section>';
- const mast='<header class="mast"><div class="court">Court A</div><div class="meta">Open division · '+(team?'Team':'Individual')+'</div><div><span class="over">Fighting &nbsp;</span><time class="clock" aria-label="One minute, forty-two seconds remaining">1:42</time></div></header>';
+ const mast='<header class="mast"><div class="court">Court A</div><div class="meta">Open division · '+(team?'Team':'Individual')+'</div><div id="timebox" class="timebox"></div></header>';
  const active='<section class="active"><div class="matchline"><h1>Now fighting · '+title+'</h1>'+aggregate+'</div><div class="fighters">'+fighters.map(card).join('')+'</div></section>';
  const later=team?'Later · Position 5 · Sora Abe / Kai Ueda':'Later · Q4 · Sora Abe / Kai Ueda';
  $('stage').className='stage '+(call?'call':'score');
- $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A</span><span>Last update <time>14:32:08</time></span></footer></div>';
+ $('stage').innerHTML='<div class="screen">'+mast+active+deck+'<footer class="later"><span>'+later+' · Court A</span><span>Previous · '+fixture().previous+'</span></footer></div>';
+ $('timing').value=fixture().timing;updateTime();
 }
 for(const id of inputs)$(id).onchange=save;
 function toggle(){hidden=!hidden;save();if(!hidden)$('hide').focus()}
 $('hide').onclick=toggle;$('restore').onclick=toggle;
 document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){e.preventDefault();toggle()}});
+$('timing').onchange=()=>{
+ const f=fixture();
+ f.timing=$('timing').value;
+ if(f.timing==='external')f.clock.stop();
+ draw();
+};
+$('timer').onclick=()=>{
+ const {clock,timing}=fixture();
+ if(timing==='external')return;
+ if(clock.running())clock.stop();else clock.start();
+ updateTime();
+};
+setInterval(updateTime,250);
 window.addEventListener('resize',draw);window.addEventListener('popstate',load);load();
 </script></body></html>
