@@ -247,10 +247,17 @@ function editMark(i){
       const initials=el("initials").value.trim();if(!initials){el("initials").setCustomValidity("Enter your initials.");el("initials").reportValidity();return}
       const after={...before,target,off:el("wave").checked};
       if(after.target===before.target&&after.off===before.off)return;
+      const original=events(sheet.marks),proposed=original.slice();
+      proposed[i]={...original[i],type:target,voided:after.off};
+      const additional=proposed.findIndex((call,index)=>!call.voided &&
+        DraftScoring.atPointLimit(proposed.slice(0,index)) &&
+        (index===i || !DraftScoring.atPointLimit(original.slice(0,index))));
+      const reason=additional<0?"":"Mark "+(additional+1)+" follows the two-point limit on the corrected sheet";
+      if(reason&&!window.confirm(reason+". Save this rule exception as called by the referee?"))return;
       const oldScore=totals(sheet.marks).join("–");sheet.marks[i]=after;
       if(sheet.result){logChange("Result reopened after correction",initials+" · Previous result: "+sheet.result);delete sheet.result}
       const title=sideName(before.side)+" · "+pointName(before)+" → "+pointName(after);
-      logChange(title,(paper?"Paper correction":"Court correction")+" · "+initials+" · "+oldScore+" → "+totals(sheet.marks).join("–"));
+      logChange(title,(paper?"Paper correction":"Court correction")+" · "+initials+" · "+oldScore+" → "+totals(sheet.marks).join("–")+(reason?" · Confirmed rule exception: "+reason:""));
       renderSheet("Correction recorded for "+fighter+".");finish("mark-"+i);
     });
   el("wave").checked=before.off;
