@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Floor board · Shinpanda</title>
+<link rel="stylesheet" href="scoring.css">
 <style>
 :root{color-scheme:light;--ink:#143331;--line:#c7d6d1;--green:#0b6153;--mint:#daefe7;--paper:#fff;--quiet:#4a645f;font:100%/1.45 system-ui,sans-serif;color:var(--ink);background:#eff4f1}
-*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a,input,select{touch-action:manipulation}button,select,input[type=text]{border:1px solid #9db4ac;border-radius:.45rem;color:var(--ink);padding:.52rem .8rem;background:white}button,a{cursor:pointer}button:hover{background:#edf6f1}button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}button:disabled{opacity:.5;cursor:default}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,h2:focus-visible{outline:3px solid #e47b17;outline-offset:3px}input[type=checkbox]{accent-color:var(--green);width:1.15rem;height:1.15rem}.wrap{max-width:96rem;margin:auto;padding:0 clamp(1rem,3vw,3rem)}header{background:#143d35;color:white}.top,.head,.line,.actions,.row,.court-head{display:flex;align-items:center;gap:.75rem}.top{min-height:3.5rem;justify-content:space-between}.brand{font-weight:750;letter-spacing:.03em}.top a{font-size:.875rem}.head{justify-content:space-between;flex-wrap:wrap;padding:2rem 0 1.2rem}.head p,.meta{color:var(--quiet);margin:0;font-size:.9rem}h1,h2,h3,p{margin:0}h1{font:600 clamp(2.15rem,5vw,3.3rem)/1.05 Georgia,serif;letter-spacing:-.045em}h2{font-size:1.2rem}h3{font-size:1rem}.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(18rem,.9fr);gap:1.25rem;align-items:start}.column{display:grid;gap:1rem}.court,.detail{border:1px solid var(--line);border-radius:.75rem;background:white;overflow:hidden}.court-head{padding:.9rem 1.1rem;background:#f7faf8;border-bottom:1px solid var(--line);justify-content:space-between}.letter{display:inline-grid;place-items:center;width:2rem;height:2rem;background:#dceae4;border-radius:.35rem;font-weight:750}.status{font-size:.85rem;font-weight:650;color:var(--green)}.behind{color:#925119}.row{padding:.55rem 1rem;min-height:3.6rem;border-bottom:1px solid #e3ebe7}.row:last-child{border:0}.row.active{box-shadow:inset 4px 0 var(--green);background:#f0f8f3}.row label{min-width:2rem;min-height:2.5rem;display:grid;place-items:center}.open{flex:1;text-align:left;background:transparent;border:0;display:flex;gap:.7rem;align-items:center;padding:.35rem 0}.open b{font-family:ui-monospace,monospace}.open small{display:block;color:var(--quiet);font-size:.82rem}.blank{width:2rem;flex:none}.empty{padding:1rem;color:var(--quiet)}.actions{flex-wrap:wrap}.toolbar{justify-content:space-between;background:#dceae4;border-radius:.6rem;padding:.65rem .9rem}.toolbar span{font-weight:650}.detail{padding:1.25rem;display:grid;gap:1rem;position:sticky;top:.75rem}.detail h2{font:600 1.75rem Georgia,serif}.detail section{border-top:1px solid var(--line);padding-top:.9rem;display:grid;gap:.6rem}.score{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.side{background:#f3f6f4;padding:.65rem .75rem;border-radius:.4rem}.side b{display:block;font:600 2rem Georgia,serif}.side:first-child{border-left:4px solid #bb444b}.side:last-child{border-left:4px solid #a3b8b0}form{display:grid;gap:.7rem}form label{display:grid;gap:.2rem;font-weight:600;font-size:.9rem}input,select{min-width:0;max-width:100%}ol{margin:0;padding-left:1.3rem}li+li{margin-top:.35rem}dialog{max-width:min(30rem,92vw);width:100%;border:1px solid var(--line);border-radius:.7rem;padding:1.4rem;color:var(--ink)}dialog::backdrop{background:#122c2680}dialog h2{margin-bottom:.7rem}.notice{min-height:2rem;padding-top:.5rem;color:var(--green)}footer{padding:1rem 0 2rem;font-size:.9rem;color:var(--quiet)}[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button,a,input,select{touch-action:manipulation}button,select,input[type=text]{border:1px solid #9db4ac;border-radius:.45rem;color:var(--ink);padding:.52rem .8rem;background:white}button,a{cursor:pointer}button:hover{background:#edf6f1}button.primary{background:var(--green);color:white;border-color:var(--green);font-weight:650}button:disabled{opacity:.5;cursor:default}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,h2:focus-visible{outline:3px solid #e47b17;outline-offset:3px}input[type=checkbox]{accent-color:var(--green);width:1.15rem;height:1.15rem}.wrap{max-width:96rem;margin:auto;padding:0 clamp(1rem,3vw,3rem)}header{background:#143d35;color:white}.top,.head,.line,.actions,.row,.court-head{display:flex;align-items:center;gap:.75rem}.top{min-height:3.5rem;justify-content:space-between}.brand{font-weight:750;letter-spacing:.03em}.top a{font-size:.875rem}.head{justify-content:space-between;flex-wrap:wrap;padding:2rem 0 1.2rem}.head p,.meta{color:var(--quiet);margin:0;font-size:.9rem}h1,h2,h3,p{margin:0}h1{font:600 clamp(2.15rem,5vw,3.3rem)/1.05 Georgia,serif;letter-spacing:-.045em}h2{font-size:1.2rem}h3{font-size:1rem}.layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(18rem,.9fr);gap:1.25rem;align-items:start}.column{display:grid;gap:1rem}.court,.detail{border:1px solid var(--line);border-radius:.75rem;background:white;overflow:hidden}.court-head{padding:.9rem 1.1rem;background:#f7faf8;border-bottom:1px solid var(--line);justify-content:space-between}.letter{display:inline-grid;place-items:center;width:2rem;height:2rem;background:#dceae4;border-radius:.35rem;font-weight:750}.status{font-size:.85rem;font-weight:650;color:var(--green)}.behind{color:#925119}.row{padding:.55rem 1rem;min-height:3.6rem;border-bottom:1px solid #e3ebe7}.row:last-child{border:0}.row.active{box-shadow:inset 4px 0 var(--green);background:#f0f8f3}.row label{min-width:2rem;min-height:2.5rem;display:grid;place-items:center}.open{flex:1;text-align:left;background:transparent;border:0;display:flex;gap:.7rem;align-items:center;padding:.35rem 0}.open b{font-family:ui-monospace,monospace}.open small{display:block;color:var(--quiet);font-size:.82rem}.blank{width:2rem;flex:none}.empty{padding:1rem;color:var(--quiet)}.actions{flex-wrap:wrap}.toolbar{justify-content:space-between;background:#dceae4;border-radius:.6rem;padding:.65rem .9rem}.toolbar span{font-weight:650}.detail{padding:1.25rem;display:grid;gap:1rem;position:sticky;top:.75rem}.detail h2{font:600 1.75rem Georgia,serif}.detail section{border-top:1px solid var(--line);padding-top:.9rem;display:grid;gap:.6rem}.score{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.side{background:#f3f6f4;padding:.65rem .75rem;border-radius:.4rem}.side b{display:block;font:600 2rem Georgia,serif}.side.red{border-left:4px solid #bb444b}.side.white{border-left:4px solid #a3b8b0}form{display:grid;gap:.7rem}form label{display:grid;gap:.2rem;font-weight:600;font-size:.9rem}input,select{min-width:0;max-width:100%}ol{margin:0;padding-left:1.3rem}li+li{margin-top:.35rem}dialog{max-width:min(30rem,92vw);width:100%;border:1px solid var(--line);border-radius:.7rem;padding:1.4rem;color:var(--ink)}dialog::backdrop{background:#122c2680}dialog h2{margin-bottom:.7rem}.notice{min-height:2rem;padding-top:.5rem;color:var(--green)}footer{padding:1rem 0 2rem;font-size:.9rem;color:var(--quiet)}[hidden]{display:none!important}
 @media(max-width:800px){.layout{grid-template-columns:1fr}.detail{position:static}.head{padding-top:1.3rem}.court-head,.row{padding-left:.7rem;padding-right:.7rem}.open{gap:.45rem}}
+.marks{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;margin:.4rem 0}.mark{display:inline-grid;place-items:center;min-width:1.65em;height:1.65em;font-weight:700}.mark.first{border:2px solid currentColor;border-radius:50%}.keys{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}.keys button{flex:1;padding:.5rem .35rem}.on-deck{background:var(--mint);padding:.65rem 1rem}.on-deck strong{display:block;font-size:1.15rem}.clock{font:700 1.7rem ui-monospace,monospace}
 </style>
 </head>
 <body>
@@ -22,6 +24,7 @@
 <footer>Practice draft · Changes last until this page is reloaded.</footer>
 </main>
 <dialog id="handoff"><h2>Move pending bouts</h2><form id="move-form"><p id="summary"></p><label>Destination court<select id="destination"></select></label><label>Volunteer initials<input id="mover" type="text" required maxlength="12" pattern=".*[^ ].*" autocomplete="off"></label><p class="meta">This practice floor simulates the source court’s acknowledgement.</p><div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Confirm move</button></div></form></dialog>
+<script src="scoring.js"></script>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -33,7 +36,11 @@ const bouts = [
  {id:'S2',court:'C',names:['Winner of Q3','Winner of Q4'],state:'Waiting for quarterfinals',points:[],moves:[]}
 ];
 const selected = new Set();
-let current=bouts.find(b=>b.id==='Q2');
+let current=bouts[0];
+let kana=false;
+let operator='';
+let paperIndex=0;
+const clocks=new Map();
 function node(tag,text,className){
  const el=document.createElement(tag);
  if(text!==undefined) el.textContent=text;
@@ -76,6 +83,12 @@ function renderBoard(){
   const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.id==='S2')?'Later semifinal':'Free';
   bar.append(name,node('span',status,'status'+(behind?' behind':'')));
   card.append(bar);
+  const next=group.find(b=>b.state==='Pending');
+  if(next){
+   const call=node('div',undefined,'on-deck');
+   call.append(node('span','Next at Court '+court+' · '+next.id),node('strong',next.names.join(' vs ')));
+   card.append(call);
+  }
   if(!group.length)card.append(node('p','No bouts assigned.','empty'));
   group.forEach(b=>{
    const row=node('div',undefined,'row'+(current===b?' active':''));
@@ -109,7 +122,68 @@ function initialsField(form){
  const input=node('input');input.type='text';input.required=true;input.maxLength=12;input.pattern='.*[^ ].*';
  label.append(input);form.append(label);return input;
 }
-const targets=[['men','Men · head'],['kote','Kote · wrist'],['do','Do · torso'],['tsuki','Tsuki · throat']];
+const targets=['men','kote','do','tsuki','hansoku'];
+function nameOf(type){return type[0].toUpperCase()+type.slice(1);}
+function symbol(type){return DraftScoring.symbol(type,kana);}
+function strikeButtons(record){
+ const group=node('div',undefined,'keys');
+ for(const type of targets)group.append(action(nameOf(type)+' '+symbol(type),()=>record(type)));
+ return group;
+}
+function scoreCard(b){
+ const events=b.points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
+ const marks=DraftScoring.marks(events);
+ const scores=node('div',undefined,'score');
+ for(const [i,name] of b.names.entries()){
+  const color=i?'white':'red';
+  const side=node('div',undefined,'side '+color);
+  const symbols=node('div',undefined,'marks');
+  let total=0;
+  for(const [index,p] of events.entries()){
+   if(p.voided)continue;
+   const m=marks[index];
+   const own=p.side===color;
+   if(!own && m.awardSide!==color)continue;
+   const type=own?p.type:'penalty';
+   const first=own?m.first:m.awardFirst;
+   if(type!=='hansoku')total++;
+   const mark=node('span',symbol(type),'mark'+(first?' first':''));
+   mark.title=(type==='penalty'?'Point from opposing hansoku':nameOf(type))+(first?' · first point':'');
+   mark.setAttribute('aria-label',mark.title);
+   symbols.append(mark);
+  }
+  side.append(node('small',i?'White':'Red'),node('b',b.id==='S2'?'—':total),node('strong',name),symbols);
+  scores.append(side);
+ }
+ return scores;
+}
+function clockPanel(b){
+ if(!clocks.has(b.id))clocks.set(b.id,DraftScoring.clock());
+ const clock=clocks.get(b.id);
+ const controls=node('div',undefined,'actions');
+ const display=node('output',DraftScoring.formatTime(clock.remaining()),'clock');
+ display.id='clock';display.setAttribute('aria-live','off');
+ const button=action('',()=>{if(clock.running())clock.stop();else clock.start();refreshClock();});
+ button.id='clock-toggle';
+ const state=node('span');state.id='clock-state';
+ const flag=node('span',undefined,'time-flag');flag.id='clock-flag';flag.setAttribute('aria-hidden','true');
+ controls.append(node('span','Bout timer'),display,button,flag,state);
+ return controls;
+}
+function refreshClock(){
+ const display=byId('clock');
+ if(!display)return;
+ const clock=clocks.get(current.id);
+ const remaining=clock.remaining();
+ display.textContent=DraftScoring.formatTime(remaining);
+ const button=byId('clock-toggle');
+ const status=DraftScoring.clockStatus(clock);
+ byId('clock-state').textContent=status==='Time expired'?status+' · signal shushin':status;
+ byId('clock-flag').hidden=status!=='Clock stopped' && status!=='Time expired';
+ button.textContent=status==='Running'?'Stop':status==='Ready'?'Start':'Resume';
+ button.disabled=remaining===0;
+ if(button.disabled)button.textContent='Expired';
+}
 function changed(message){
  render();byId('detail-title').focus();byId('notice').textContent=message;
 }
@@ -119,34 +193,59 @@ function renderDetail(){
  const title=node('h2',b.id+' · '+(b.id==='S2'?'Semifinal':'Quarterfinal'));
  title.id='detail-title';title.tabIndex=-1;
  panel.replaceChildren(node('p','Court '+b.court+' · '+b.state,'meta'),title);
- const scores=node('div',undefined,'score');
- b.names.forEach((name,i)=>{
-  const side=node('div',undefined,'side');
-  side.append(node('small',i?'White':'Red'),node('b',b.id==='S2'?'—':b.points.filter(p=>p.side===i&&!p.off).length),node('span',name));
-  scores.append(side);
- });
- panel.append(scores);
+ const notation=node('label','Score notation ');
+ const style=node('select');
+ style.add(new Option('Canada · Latin','ca'));style.add(new Option('Japan · kana','jp'));style.value=kana?'jp':'ca';
+ style.onchange=()=>{kana=style.value==='jp';renderDetail();refreshClock();};
+ notation.append(style);
+ panel.append(notation,scoreCard(b));
  if(b.id==='S2'){
   panel.append(node('p','Both quarterfinal winners report to Court C.','meta'));return;
  }
  if(b.id==='Q2'){
   const history=section('Score history');
-  history.append(list(['Live card · Aki Mori scored kote on Court A.',...b.revisions.map(r=>'Paper correction · '+r.by+' changed '+r.from+' to '+r.to+'.')]));
+  history.append(list(['Live card · Aki Mori · Kote',...b.revisions]));
   panel.append(history);
   const edit=section('Check against paper');
   const form=node('form');
-  form.append(node('p','Official Q2 sheet · Aki Mori scored men (head) and won 1–0.'));
-  const target=selectField(form,'Strike on the paper sheet',targets);
-  target.value=b.points[0].target;
+  form.onsubmit=e=>e.preventDefault();
+  form.append(node('p','Official Q2 sheet · Aki Mori scored Men and won 1–0.'));
   const initials=initialsField(form);
-  const save=node('button','Save paper correction','primary');form.append(save);
-  form.onsubmit=e=>{
-   e.preventDefault();
-   if(target.value===b.points[0].target){target.setCustomValidity('Choose the corrected strike.');target.reportValidity();return;}
-   b.revisions.push({from:b.points[0].target,to:target.value,by:initials.value.trim()});
-   b.points[0].target=target.value;changed('Paper correction saved for '+b.id+'.');
-  };
-  target.onchange=()=>target.setCustomValidity('');
+  initials.value=operator;initials.oninput=()=>{operator=initials.value;};
+  const choices=node('div',undefined,'actions');
+  function choose(index){paperIndex=index;renderDetail();}
+  function choice(label,index){
+   const button=action(label,()=>choose(index));
+   button.setAttribute('aria-pressed',String(paperIndex===index));choices.append(button);
+  }
+  const label=p=>b.names[p.side]+' · '+nameOf(p.target);
+  b.points.forEach((p,i)=>{if(!p.off)choice('Edit '+(i+1)+' · '+label(p),i);});
+  choice('Add mark',null);
+  form.append(choices,node('p',paperIndex===null?'Adding a mark':'Editing mark '+(paperIndex+1),'meta'));
+  function log(note){
+   b.revisions.push('Paper correction · '+initials.value.trim()+' · '+note);
+   changed('Paper correction saved for '+b.id+'.');
+  }
+  b.names.forEach((name,i)=>{
+   const controls=node('div',undefined,'side '+(i?'white':'red'));
+   controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+name);
+   controls.append(node('strong',(i?'White · ':'Red · ')+name),strikeButtons(type=>{
+    if(!form.reportValidity())return;
+    const next={side:i,target:type,off:false,by:initials.value.trim()};
+    if(paperIndex===null){
+     b.points.push(next);log('Added '+label(next));return;
+    }
+    const prev=b.points[paperIndex];
+    if(prev.side===i && prev.target===type)return;
+    b.points[paperIndex]=next;log(label(prev)+' → '+label(next));
+   }));
+   form.append(controls);
+  });
+  if(paperIndex!==null)form.append(action('Wave off mark '+(paperIndex+1),()=>{
+   if(!form.reportValidity())return;
+   const p=b.points[paperIndex];p.off=true;paperIndex=null;
+   log('Waved off '+label(p));
+  }));
   edit.append(form);panel.append(edit);
  }else if(b.state==='Pending'){
   const live=bouts.find(other=>other.court===b.court && other.state==='In progress');
@@ -159,14 +258,20 @@ function renderDetail(){
   const live=b.state==='In progress';
   if(live){
    const form=node('form');
-   const side=selectField(form,'Competitor',b.names.map((n,i)=>[String(i),n]));
-   const target=selectField(form,'Strike',targets);
    const initials=initialsField(form);
-   form.append(node('button','Record point','primary'));
-   form.onsubmit=e=>{
-    e.preventDefault();b.points.push({side:Number(side.value),target:target.value,off:false,by:initials.value.trim()});
-    changed('Point recorded for '+b.names[Number(side.value)]+'.');
-   };
+   initials.value=operator;initials.oninput=()=>{operator=initials.value;};
+   form.onsubmit=e=>e.preventDefault();
+   b.names.forEach((name,i)=>{
+    const controls=node('div',undefined,'side '+(i?'white':'red'));
+   controls.setAttribute('role','group');controls.setAttribute('aria-label',(i?'White · ':'Red · ')+name);
+    controls.append(node('strong',(i?'White · ':'Red · ')+name),strikeButtons(type=>{
+     if(!form.reportValidity())return;
+     b.points.push({side:i,target:type,off:false,by:initials.value.trim()});
+     changed(name+' · '+nameOf(type)+' recorded.');
+    }));
+    form.append(controls);
+   });
+   scoring.append(clockPanel(b));
    scoring.append(form);
   }
   const describe=(p,i)=>'Mark '+(i+1)+' · '+b.names[p.side]+' · '+p.target;
@@ -190,7 +295,7 @@ function renderDetail(){
    const initials=initialsField(finish);
    finish.append(node('button','Confirm result'));
    finish.onsubmit=e=>{
-    e.preventDefault();b.state='Completed';b.decision=decision.value;b.confirmedBy=initials.value.trim();
+    e.preventDefault();clocks.get(b.id)?.stop();b.state='Completed';b.decision=decision.value;b.confirmedBy=initials.value.trim();
     changed('Result confirmed for '+b.id+'.');
    };
    scoring.append(finish);
@@ -201,7 +306,8 @@ function renderDetail(){
   const moves=section('Court moves');moves.append(list(b.moves));panel.append(moves);
  }
 }
-function render(){renderBoard();renderDetail();}
+function render(){renderBoard();renderDetail();refreshClock();}
+setInterval(refreshClock,250);
 byId('move').onclick=()=>{
  const chosen=bouts.filter(b=>selected.has(b.id));
  const from=new Set(chosen.map(b=>b.court));
