@@ -30,12 +30,13 @@
 const byId = id => document.getElementById(id);
 const bouts = [
  {id:'Q1',court:'A',names:['Nao Sato','Emi Kato'],state:'In progress',points:[],moves:[]},
- {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:'Completed',points:[{side:0,target:'kote',off:false}],revisions:[],moves:[]},
+ {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:'Completed',finished:1,points:[{side:0,target:'kote',off:false}],revisions:[],moves:[]},
  {id:'Q3',court:'A',names:['Yui Noda','Haru Ono'],state:'Pending',points:[],moves:[]},
  {id:'Q4',court:'A',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
  {id:'S2',court:'C',names:['Winner of Q3','Winner of Q4'],state:'Waiting for quarterfinals',points:[],moves:[]}
 ];
 const selected = new Set();
+let finishOrder=1;
 let current=bouts[0];
 let kana=false;
 let operator='';
@@ -67,6 +68,33 @@ function updateCount(){
  byId('count').textContent=selected.size+' bout'+(selected.size===1?'':'s')+' selected';
  byId('move').disabled=selected.size===0;
 }
+function eventsOf(b){
+ return b.points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
+}
+function totalsOf(b){
+ const totals=[0,0];
+ const events=eventsOf(b);
+ DraftScoring.marks(events).forEach((mark,i)=>{
+  const event=events[i];
+  if(!event.voided && event.type!=='hansoku')totals[event.side==='red'?0:1]++;
+  if(mark.awardSide)totals[mark.awardSide==='red'?0:1]++;
+ });
+ return totals;
+}
+function winnerOf(b){
+ if(b.state!=='Completed')return null;
+ if(b.decision)return b.decision==='Draw'?null:b.decision;
+ const [red,white]=totalsOf(b);
+ return red===white?null:b.names[red>white?0:1];
+}
+function updateSemifinal(){
+ const semi=bouts.find(b=>b.id==='S2');
+ if(semi.state==='In progress' || semi.state==='Completed')return;
+ const feeders=['Q3','Q4'].map(id=>bouts.find(b=>b.id===id));
+ const winners=feeders.map(winnerOf);
+ semi.names=winners.map((name,i)=>name || 'Winner of '+feeders[i].id);
+ semi.state=winners.every(Boolean)?'Pending':'Waiting for quarterfinals';
+}
 function renderBoard(){
  const queues=byId('queues');
  queues.replaceChildren();
@@ -80,13 +108,27 @@ function renderBoard(){
   name.append(letter,node('h2','Court '+court));
   const pending=group.filter(b=>b.state==='Pending').length;
   const behind=court==='A' && pending>=2;
-  const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.id==='S2')?'Later semifinal':'Free';
+  const status=behind?'Behind · '+pending+' pending':group.some(b=>b.state==='In progress')?'Scoring':pending?pending+' pending':group.some(b=>b.state==='Waiting for quarterfinals')?'Later semifinal':'Free';
   bar.append(name,node('span',status,'status'+(behind?' behind':'')));
   card.append(bar);
+  const previous=group.filter(b=>b.state==='Completed').sort((a,b)=>b.finished-a.finished)[0];
+  if(previous){
+   const summary=node('div',undefined,'on-deck');
+   const winner=winnerOf(previous);
+   const result=winner?winner+' won':previous.decision==='Draw'?'Draw':'Winner unconfirmed';
+   summary.append(node('span','Previous · Court '+court+' · '+previous.id),node('strong',previous.names.join(' vs ')),node('span',result+' · '+totalsOf(previous).join('–')));
+   card.append(summary);
+  }
   const next=group.find(b=>b.state==='Pending');
   if(next){
    const call=node('div',undefined,'on-deck');
-   call.append(node('span','Next at Court '+court+' · '+next.id),node('strong',next.names.join(' vs ')));
+   call.append(node('span','On deck · Court '+court+' · '+next.id),node('strong',next.names.join(' vs ')));
+   card.append(call);
+  }
+  else{
+   const waiting=group.find(b=>b.state==='Waiting for quarterfinals');
+   const call=node('div',undefined,'on-deck');
+   call.append(node('span','On deck · Court '+court),node('strong',waiting?waiting.names.join(' vs '):'No bout queued'));
    card.append(call);
   }
   if(!group.length)card.append(node('p','No bouts assigned.','empty'));
@@ -131,7 +173,7 @@ function strikeButtons(record){
  return group;
 }
 function scoreCard(b){
- const events=b.points.map(p=>({side:p.side?'white':'red',type:p.target,voided:p.off}));
+ const events=eventsOf(b);
  const marks=DraftScoring.marks(events);
  const scores=node('div',undefined,'score');
  for(const [i,name] of b.names.entries()){
@@ -152,7 +194,7 @@ function scoreCard(b){
    mark.setAttribute('aria-label',mark.title);
    symbols.append(mark);
   }
-  side.append(node('small',i?'White':'Red'),node('b',b.id==='S2'?'—':total),node('strong',name),symbols);
+  side.append(node('small',i?'White':'Red'),node('b',b.state==='Waiting for quarterfinals'?'—':total),node('strong',name),symbols);
   scores.append(side);
  }
  return scores;
@@ -178,7 +220,7 @@ function refreshClock(){
  display.textContent=DraftScoring.formatTime(remaining);
  const button=byId('clock-toggle');
  const status=DraftScoring.clockStatus(clock);
- byId('clock-state').textContent=status==='Time expired'?status+' · signal shushin':status;
+ byId('clock-state').textContent=status==='Time expired'?status+' · Raise the flag and call “TIME!”':status;
  byId('clock-flag').hidden=status!=='Clock stopped' && status!=='Time expired';
  button.textContent=status==='Running'?'Stop':status==='Ready'?'Start':'Resume';
  button.disabled=remaining===0;
@@ -199,8 +241,8 @@ function renderDetail(){
  style.onchange=()=>{kana=style.value==='jp';renderDetail();refreshClock();};
  notation.append(style);
  panel.append(notation,scoreCard(b));
- if(b.id==='S2'){
-  panel.append(node('p','Both quarterfinal winners report to Court C.','meta'));return;
+ if(b.state==='Waiting for quarterfinals'){
+  panel.append(node('p','Both quarterfinal winners report to Court '+b.court+' once their results are confirmed.','meta'));return;
  }
  if(b.id==='Q2'){
   const history=section('Score history');
@@ -295,7 +337,7 @@ function renderDetail(){
    const initials=initialsField(finish);
    finish.append(node('button','Confirm result'));
    finish.onsubmit=e=>{
-    e.preventDefault();clocks.get(b.id)?.stop();b.state='Completed';b.decision=decision.value;b.confirmedBy=initials.value.trim();
+    e.preventDefault();clocks.get(b.id)?.stop();b.state='Completed';b.finished=++finishOrder;b.decision=decision.value;b.confirmedBy=initials.value.trim();
     changed('Result confirmed for '+b.id+'.');
    };
    scoring.append(finish);
@@ -306,7 +348,7 @@ function renderDetail(){
   const moves=section('Court moves');moves.append(list(b.moves));panel.append(moves);
  }
 }
-function render(){renderBoard();renderDetail();refreshClock();}
+function render(){updateSemifinal();renderBoard();renderDetail();refreshClock();}
 setInterval(refreshClock,250);
 byId('move').onclick=()=>{
  const chosen=bouts.filter(b=>selected.has(b.id));
