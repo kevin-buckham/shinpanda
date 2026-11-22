@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 require('./ladder.js');
-const { matches } = globalThis.DraftLadder;
+const { matches, dojoCode, displayName } = globalThis.DraftLadder;
 const byId = overrides => Object.fromEntries(matches(overrides).map(b => [b.id, b]));
 
 test('sixteen distinct entrants fill eight opening bouts and feed all four quarterfinals', () => {
@@ -14,6 +14,21 @@ test('sixteen distinct entrants fill eight opening bouts and feed all four quart
   ]);
   assert.deepEqual(bouts[12].names, [null, 'Aki Mori']);
   assert.equal(bouts.at(-1).id, 'F');
+});
+
+test('dojo codes follow the competitor while results retain their original names', () => {
+  const bouts = byId({Q1:{state:'done',winner:'Nao Sato'}});
+  for (const bout of Object.values(bouts).slice(0, 8)) {
+    for (const name of bout.names) assert.match(dojoCode(name), /^(RNB|STV|UVIC)$/);
+  }
+  assert.equal(bouts.S1.names[0], 'Nao Sato');
+  assert.equal(displayName(bouts.S1.names[0]), 'Nao Sato (UVIC)');
+  assert.equal(displayName(bouts.S1.names[1]), 'Aki Mori (RNB)');
+  assert.equal(displayName('Ren Ito'), 'Ren Ito (STV)');
+  for (const name of ['Winner of Q3', 'Unknown', 'Aki Mori (RNB)']) {
+    assert.equal(dojoCode(name), '');
+    assert.equal(displayName(name), name);
+  }
 });
 
 test('the new pairing assigns ribbons by slot irrespective of the previous side', () => {
@@ -79,12 +94,15 @@ test('orientation, progress styling and scroll position survive draw updates', (
   const view = open(storage), host = element('section');
   view.render(host);
   const [bar, panel] = host.children;
+  assert.ok(panel.all().some(el => el.textContent === 'Aki Mori (RNB) won · 1–0'));
+  assert.ok(panel.all().some(el => el.textContent === 'Winner of Q3'));
   const [report, bracket, direction] = bar.children;
   const [select] = direction.children;
   assert.equal(direction.hidden, true);
   assert.equal(panel.all().filter(e => e.className.includes('dl-unresolved')).length, 5);
   bracket.onclick();
   assert.equal(direction.hidden, false);
+  assert.ok(panel.all().some(el => el.textContent === 'Nao Sato (UVIC)'));
   let scroll = panel.querySelector('.dl-scroll');
   assert.match(scroll.attrs['aria-label'], /final on the right/);
   assert.equal(scroll.scrollLeft, 0);

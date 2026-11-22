@@ -1,12 +1,19 @@
 // The two views share one draw. A feeder contributes a name only after a confirmed win.
 globalThis.DraftLadder = (() => {
   const rounds = ['Round of 16', 'Quarterfinals', 'Semifinals', 'Final'];
-  const entrants = [
-    ['Nao Sato', 'Rei Hara'], ['Aya Kubo', 'Emi Kato'],
-    ['Tomoe Imai', 'Aki Mori'], ['Ren Ito', 'Riku Seki'],
-    ['Yui Noda', 'Rin Hori'], ['Mao Ota', 'Haru Ono'],
-    ['Sora Abe', 'Tomo Arai'], ['Yuki Mita', 'Kai Ueda'],
+  const openingPairs = [
+    [['Nao Sato','UVIC'], ['Rei Hara','RNB']], [['Aya Kubo','STV'], ['Emi Kato','RNB']],
+    [['Tomoe Imai','UVIC'], ['Aki Mori','RNB']], [['Ren Ito','STV'], ['Riku Seki','UVIC']],
+    [['Yui Noda','RNB'], ['Rin Hori','STV']], [['Mao Ota','UVIC'], ['Haru Ono','STV']],
+    [['Sora Abe','UVIC'], ['Tomo Arai','RNB']], [['Yuki Mita','STV'], ['Kai Ueda','RNB']],
   ];
+  const entrants = openingPairs.map(pair => pair.map(([name]) => name));
+  const dojos = new Map(openingPairs.flat());
+  function dojoCode(name) { return dojos.get(name) || ''; }
+  function displayName(name) {
+    const code = dojoCode(name);
+    return code ? name + ' (' + code + ')' : name;
+  }
   const firstWinners = [0, 1, 1, 0, 0, 1, 0, 1];
   const views = new WeakMap();
   const directionKey = 'shinpanda.ladder.finalSide';
@@ -73,7 +80,7 @@ globalThis.DraftLadder = (() => {
   }
 
   function participant(bout, side) {
-    return bout.names[side] || 'Winner of ' + bout.feeds[side];
+    return displayName(bout.names[side]) || 'Winner of ' + bout.feeds[side];
   }
 
   function fighterRow(bout, side) {
@@ -86,7 +93,7 @@ globalThis.DraftLadder = (() => {
 
   function summary(bout) {
     if (bout.state === 'done') {
-      const result = bout.winner ? bout.winner + ' won' : 'No confirmed winner';
+      const result = bout.winner ? displayName(bout.winner) + ' won' : 'No confirmed winner';
       return bout.score ? result + ' · ' + bout.score : result;
     }
     return bout.score || '';
@@ -211,5 +218,5 @@ globalThis.DraftLadder = (() => {
     }
   }
 
-  return { matches, render };
+  return { matches, render, dojoCode, displayName };
 })();
