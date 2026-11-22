@@ -78,7 +78,7 @@ func (s *TournamentState) confirmTeamForfeits(e Event) error {
 		outcome := RecordedOutcome{Kind: OutcomeFusen, Affected: affected}
 		rules := entry.Rules
 		result := DeriveResult(b.RedID, b.WhiteID, BoutScore{}, outcome, rules)
-		s.Matches[b.ID] = Match{ID: b.ID, StageID: d.StageID, CourtID: d.CourtID, Round: d.Round, RedID: b.RedID, WhiteID: b.WhiteID, Called: s.TeamCalls[b.ID], Rules: &rules, RulesRecorded: true, ResultEvent: e.ID, Result: &result, Outcome: &outcome}
+		s.setMatch(Match{ID: b.ID, StageID: d.StageID, CourtID: d.CourtID, Round: d.Round, RedID: b.RedID, WhiteID: b.WhiteID, Called: s.TeamCalls[b.ID], Rules: &rules, RulesRecorded: true, ResultEvent: e.ID, Result: &result, Outcome: &outcome})
 	}
 	s.freezeConsumedTeamForfeits(d.ID)
 	s.refreshSchedule(e.ID)

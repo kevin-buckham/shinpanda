@@ -9,10 +9,10 @@ import (
 // FoldTournament replays only accepted events. The identity supplied for the main table
 // is a trust anchor established when opening the log, independent of event payloads.
 func FoldTournament(log *Log, main DeviceID) TournamentState {
-	return replayTournament(log, main, appliedRequests{})
+	return replayTournament(log, main, appliedRequests{}, fieldHistory{})
 }
 
-func replayTournament(log *Log, main DeviceID, receipts appliedRequests) TournamentState {
+func replayTournament(log *Log, main DeviceID, receipts appliedRequests, edits fieldHistory) TournamentState {
 	state := TournamentState{
 		Authority:       TableAuthority{Main: main},
 		Clearances:      make(map[EntityID]EventID),
@@ -33,7 +33,6 @@ func replayTournament(log *Log, main DeviceID, receipts appliedRequests) Tournam
 		Teams:           make(map[EntityID]Team),
 		Matches:         make(map[EntityID]Match),
 	}
-	edits := fieldHistory{}
 	for _, event := range log.Ordered() {
 		duplicate, err := receipts.duplicate(event)
 		if !duplicate {
@@ -262,7 +261,11 @@ func (s *TournamentState) structure(e Event) error {
 		if s.Courts[p.CourtID].ID == "" {
 			return fmt.Errorf("match needs an owning court")
 		}
-		return setNew(s.Matches, p.ID, Match{ID: p.ID, PoolID: p.PoolID, StageID: p.StageID, CourtID: p.CourtID, RedID: p.RedID, WhiteID: p.WhiteID, Round: p.Round})
+		if !p.ID.Valid() {
+			return fmt.Errorf("invalid entity ID %q", p.ID)
+		}
+		s.setMatch(Match{ID: p.ID, PoolID: p.PoolID, StageID: p.StageID, CourtID: p.CourtID, RedID: p.RedID, WhiteID: p.WhiteID, Round: p.Round})
+		return nil
 	case DivisionRulesChanged:
 		p, err := decode[DivisionRuleChange](e)
 		if err != nil {

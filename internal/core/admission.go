@@ -8,14 +8,21 @@ import (
 // PrepareTournamentEvent freezes the court's local context before signing a
 // new match entry. Other domain and club entries use their ordinary payloads.
 func PrepareTournamentEvent(log *Log, bootstrap DeviceID, t EventType, payload any, initials string, supersedes *EventID) (any, error) {
+	if needsMatchContext(t) {
+		return FoldTournament(log, bootstrap).PrepareMatchPayload(t, payload, initials, supersedes)
+	}
+	return payload, nil
+}
+
+func needsMatchContext(t EventType) bool {
 	// Only match entries need additional author-time context.
 	//exhaustive:ignore
 	switch t {
 	case MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided,
 		MatchEnded, Fusen, Kiken, ResultVoided, ScorecardCorrected, ResultCorrected:
-		return FoldTournament(log, bootstrap).PrepareMatchPayload(t, payload, initials, supersedes)
+		return true
 	default:
-		return payload, nil
+		return false
 	}
 }
 
@@ -23,6 +30,18 @@ func PrepareTournamentEvent(log *Log, bootstrap DeviceID, t EventType, payload a
 // Imports use Log.Add, retaining authentic out-of-authority reports for review.
 // A valid out-of-rules match decision applies and may produce advisory diagnostics.
 func AdmitTournamentEvent(log *Log, bootstrap DeviceID, e Event) error {
+	if err := validateLocalEnvelope(log, bootstrap, e, log.MaxHLC()); err != nil {
+		return err
+	}
+	if isClubHistory(log, bootstrap) || (e.Type == ClubCreated && FoldTournament(log, bootstrap).Tournament.ID == "") {
+		club := FoldClub(log, bootstrap)
+		return club.apply(e, club.Authority.Main, log.keys)
+	}
+	state := FoldTournament(log, bootstrap)
+	return state.applyVerified(e, state.Authority.Main, fieldHistory{}, log.keys)
+}
+
+func validateLocalEnvelope(log *Log, bootstrap DeviceID, e Event, maximum HLC) error {
 	if bootstrap == "" || !e.ID.Valid() {
 		return errors.New("missing bootstrap identity or invalid proposed ID")
 	}
@@ -35,7 +54,7 @@ func AdmitTournamentEvent(log *Log, bootstrap DeviceID, e Event) error {
 	if _, ok := log.quarantined[e.ID]; ok {
 		return ErrIDConflict
 	}
-	if log.Len() > 0 && e.HLC.Compare(log.MaxHLC()) <= 0 {
+	if log.Len() > 0 && e.HLC.Compare(maximum) <= 0 {
 		return errors.New("local entry must follow accepted history")
 	}
 	// Validate local role changes against the locally enrolled public identities.
@@ -72,10 +91,5 @@ func AdmitTournamentEvent(log *Log, bootstrap DeviceID, e Event) error {
 	if target != "" && log.keys[target] == nil {
 		return fmt.Errorf("device %q must be enrolled before assigning authority", target)
 	}
-	if isClubHistory(log, bootstrap) || (e.Type == ClubCreated && FoldTournament(log, bootstrap).Tournament.ID == "") {
-		club := FoldClub(log, bootstrap)
-		return club.apply(e, club.Authority.Main, log.keys)
-	}
-	state := FoldTournament(log, bootstrap)
-	return state.applyVerified(e, state.Authority.Main, fieldHistory{}, log.keys)
+	return nil
 }

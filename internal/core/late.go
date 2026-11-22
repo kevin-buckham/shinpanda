@@ -243,7 +243,7 @@ func (s *TournamentState) placeLate(e Event) error {
 		}
 		for i, other := range pool.CompetitorIDs {
 			id := p.NewMatchIDs[i]
-			s.Matches[id] = Match{ID: id, StageID: stage.ID, PoolID: pool.ID, CourtID: court, RedID: p.CompetitorID, WhiteID: other}
+			s.setMatch(Match{ID: id, StageID: stage.ID, PoolID: pool.ID, CourtID: court, RedID: p.CompetitorID, WhiteID: other})
 		}
 		pool.CompetitorIDs = append(pool.CompetitorIDs, p.CompetitorID)
 		s.Pools[pool.ID] = pool
@@ -287,7 +287,7 @@ func (s *TournamentState) placeLate(e Event) error {
 			stage.CompetitorIDs = append(stage.CompetitorIDs, other.ID)
 		}
 		id := p.NewMatchIDs[0]
-		s.Matches[id] = Match{ID: id, StageID: stage.ID, CourtID: court, RedID: p.CompetitorID, WhiteID: other.ID}
+		s.setMatch(Match{ID: id, StageID: stage.ID, CourtID: court, RedID: p.CompetitorID, WhiteID: other.ID})
 	}
 	if (len(stage.CompetitorIDs) > 0 || p.Kind == LateConsolation) && !slices.Contains(stage.CompetitorIDs, p.CompetitorID) {
 		stage.CompetitorIDs = append(stage.CompetitorIDs, p.CompetitorID)
@@ -386,7 +386,7 @@ func (s *TournamentState) placeLateGroup(p LatePlacement, event EventID) error {
 	pool := Pool{ID: p.PoolID, StageID: stage.ID, CourtID: s.Divisions[stage.DivisionID].CourtID, CompetitorIDs: group}
 	s.Pools[pool.ID] = pool
 	for _, m := range poolDrawMatches(pool) {
-		s.Matches[m.ID] = m
+		s.setMatch(m)
 	}
 	if len(stage.CompetitorIDs) > 0 {
 		for _, id := range group {

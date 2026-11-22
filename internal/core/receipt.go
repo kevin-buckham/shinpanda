@@ -41,7 +41,7 @@ func AppliedRequest(log *Log, bootstrap DeviceID, id string) (Event, bool) {
 	if isClubHistory(log, bootstrap) {
 		replayClub(log, bootstrap, seen)
 	} else {
-		replayTournament(log, bootstrap, seen)
+		replayTournament(log, bootstrap, seen, fieldHistory{})
 	}
 	e, ok := seen[id]
 	return e, ok

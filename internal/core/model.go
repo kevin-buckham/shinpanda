@@ -211,6 +211,7 @@ type Match struct {
 
 // TournamentState contains tournament entities and event diagnostics in canonical order.
 type TournamentState struct {
+	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.
 	Clearances      map[EntityID]EventID
 	Encounters      map[EntityID]TeamEncounterDefinition
 	Representatives map[EntityID][]BoutParticipants

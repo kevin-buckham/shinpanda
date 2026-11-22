@@ -212,7 +212,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		s.freezePriorTeamForfeits(m.ID)
 		s.flagTeamPairing(m, e.ID)
 	}
-	s.Matches[m.ID] = m
+	s.setMatch(m)
 	if encounter := s.TeamBouts[m.ID]; encounter != "" {
 		s.freezeConsumedTeamForfeits(encounter)
 	}

@@ -151,7 +151,7 @@ func (s *TournamentState) generateDraw(d DrawDefinition, typ EventType) error {
 			s.Pools[p.ID] = p
 		}
 		for _, m := range bouts {
-			s.Matches[m.ID] = m
+			s.setMatch(m)
 		}
 	default:
 		return fmt.Errorf("draw type, pool count or stage format inconsistent")
