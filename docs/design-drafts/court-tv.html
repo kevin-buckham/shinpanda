@@ -17,9 +17,10 @@
 <label>On deck <select id="assignment"><option value="A">Court A</option><option value="B">Moved to B</option><option value="waiting">Awaiting pairing</option></select></label>
 <label>Marks <select id="notation"><option value="latin">M K D T</option><option value="kana">メ コ ド ツ</option></select></label>
 <label>Timer <select id="timing"><option value="external">External timer</option><option value="desk">Desk countdown</option></select></label>
-<button id="timer" hidden>Start timer</button>
+<button id="timer" hidden>Start timer</button><button id="reset" hidden>Reset timer</button>
 <button id="hide" title="Toggle presenter controls with P">Hide controls (P)</button></header>
 <button class="restore" id="restore" hidden>Show presenter controls (P)</button><main id="stage" class="stage"></main>
+<dialog id="resetDialog" aria-labelledby="resetTitle"><form method="dialog"><h2 id="resetTitle">Reset the bout timer?</h2><p id="resetPrompt"></p><button value="cancel" id="resetCancel" autofocus>Cancel</button> <button value="confirm" id="resetConfirm">Reset timer</button></form></dialog>
 <script src="scoring.js"></script>
 <script>
 'use strict';
@@ -48,6 +49,8 @@ function timingDisplay(){
 function updateTime(){
  const {clock,timing}=fixture(), button=$('timer');
  button.hidden=timing==='external';
+ $('reset').hidden=button.hidden;
+ $('reset').disabled=clock.running()||!clock.used();
  button.disabled=!clock.remaining();
  button.textContent=clock.running()?'Stop timer':!clock.remaining()?'Time elapsed':clock.used()?'Resume timer':'Start timer';
  const display=timingDisplay(), box=$('timebox');
@@ -99,7 +102,7 @@ function draw(){
 for(const id of inputs)$(id).onchange=save;
 function toggle(){hidden=!hidden;save();if(!hidden)$('hide').focus()}
 $('hide').onclick=toggle;$('restore').onclick=toggle;
-document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){e.preventDefault();toggle()}});
+document.addEventListener('keydown',e=>{if(!$('resetDialog').open && e.key.toLowerCase()==='p'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){e.preventDefault();toggle()}});
 $('timing').onchange=()=>{
  const f=fixture();
  f.timing=$('timing').value;
@@ -111,6 +114,14 @@ $('timer').onclick=()=>{
  if(timing==='external')return;
  if(clock.running())clock.stop();else clock.start();
  updateTime();
+};
+$('reset').onclick=()=>{
+ const {clock,timing}=fixture();
+ if(timing==='external'||clock.running()||!clock.used())return;
+ $('resetPrompt').textContent='Return the '+$('mode').value+' clock to '+DraftScoring.formatTime(clock.initialSeconds)+' and leave it stopped.';
+ $('resetConfirm').onclick=()=>{clock.reset();updateTime()};
+ $('resetDialog').showModal();
+ $('resetCancel').focus();
 };
 setInterval(updateTime,250);
 window.addEventListener('resize',draw);window.addEventListener('popstate',load);load();
