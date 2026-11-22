@@ -40,13 +40,9 @@ globalThis.DraftLadder = (() => {
           score = firstWinners[index] === 0 ? '2–0' : '0–2';
         } else if (id === 'Q1') {
           state = 'live';
-        } else if (id === 'Q2') {
-          state = 'done';
-          winner = 'Aki Mori';
-          score = '1–0';
         }
         state = data.state ?? state;
-        if ((state === 'live' || state === 'done') && Array.isArray(data.names) &&
+        if ((state === 'live' || state === 'done' || data.parked) && Array.isArray(data.names) &&
             data.names.length === 2 && data.names.every(name => typeof name === 'string' && name.trim())) {
           names = data.names.slice();
         }
@@ -55,9 +51,10 @@ globalThis.DraftLadder = (() => {
           winner = data.winner;
         }
         if (state !== 'done' || !names.every(Boolean) || !names.includes(winner)) winner = null;
-        if (state !== 'done' || (id === 'Q2' && !winner)) score = '';
+        if (state !== 'done') score = '';
         const bout = { id, round, index, court, state, winner, score: data.score ?? score,
-          names, feeds: feeds.map(bout => bout.id) };
+          names, feeds: feeds.map(bout => bout.id),
+          queuePosition: data.queuePosition, parked: Boolean(data.parked) };
         current.push(bout);
         result.push(bout);
       }
@@ -75,8 +72,10 @@ globalThis.DraftLadder = (() => {
 
   function status(bout) {
     if (bout.state === 'done') return 'Completed';
-    if (bout.state === 'live') return 'Fighting';
-    return bout.names.every(Boolean) ? 'Ready' : 'Awaiting pairing';
+    if (bout.state === 'live') return 'In progress';
+    if (!bout.names.every(Boolean)) return 'Awaiting pairing';
+    const place = bout.queuePosition === 1 ? 'On deck' : bout.queuePosition ? 'Queue ' + bout.queuePosition : 'Ready';
+    return bout.parked ? place + ' · Paused' : place;
   }
 
   function participant(bout, side) {
@@ -99,19 +98,43 @@ globalThis.DraftLadder = (() => {
     return bout.score || '';
   }
 
-  function reporting(bouts) {
+  // The caller supplies only the remaining eligible bouts of one court and round.
+  function callFrom(order, chosenId) {
+    const start = order.indexOf(chosenId);
+    return start < 0 ? [] : order.slice(start).concat(order.slice(0, start));
+  }
+
+  function reportingOrder(round) {
+    if (!round.some(b => b.queuePosition)) return round;
+    function rank(b) {
+      if (b.state === 'done') return -2;
+      if (b.state === 'live') return -1;
+      return b.queuePosition ?? Infinity;
+    }
+    return round.slice().sort((a,b) => a.court.localeCompare(b.court) || rank(a)-rank(b) || a.index-b.index);
+  }
+
+  function reporting(bouts, ui) {
     const list = node('div', 'dl-report');
     rounds.forEach((round, index) => {
       const group = node('section');
       group.append(node('h4', '', round));
       const entries = node('ol');
-      for (const bout of bouts.filter(b => b.round === index)) {
+      for (const bout of reportingOrder(bouts.filter(b => b.round === index))) {
         const li = node('li');
         const pair = node('span', 'dl-pair');
         pair.append(fighterRow(bout, 0), fighterRow(bout, 1));
         li.append(node('b', 'dl-id', bout.id), pair,
           node('span', 'dl-meta', 'Court ' + bout.court + ' · ' + status(bout)));
         if (summary(bout)) li.append(node('small', 'dl-result', summary(bout)));
+        const action = ui.actions.get(bout.id);
+        if (action) {
+          const button = node('button', 'dl-call', action.label);
+          button.type = 'button';
+          button.setAttribute('aria-label', action.label + ' · ' + bout.id + ' · Court ' + bout.court);
+          button.onclick = () => ui.actions.get(bout.id)?.run();
+          li.append(button);
+        }
         entries.append(li);
       }
       group.append(entries);
@@ -193,7 +216,12 @@ globalThis.DraftLadder = (() => {
       container.replaceChildren(bar, panel);
     }
     const bouts = matches(overrides);
-    const signature = JSON.stringify(bouts);
+    ui.actions = new Map();
+    for (const bout of bouts) {
+      const action = options.actionFor?.(bout);
+      if (action) ui.actions.set(bout.id, action);
+    }
+    const signature = JSON.stringify([bouts, Array.from(ui.actions, ([id, action]) => [id, action.label])]);
     if (ui.signature === signature) return;
     ui.bouts = bouts;
     ui.signature = signature;
@@ -208,7 +236,7 @@ globalThis.DraftLadder = (() => {
     ui.direction.hidden = ui.view !== 'ladder';
     for (const [key, button] of Object.entries(ui.buttons)) button.setAttribute('aria-pressed', String(key === ui.view));
     if (ui.view === 'reporting') {
-      ui.panel.replaceChildren(reporting(ui.bouts));
+      ui.panel.replaceChildren(reporting(ui.bouts, ui));
     } else {
       const scroll = ladder(ui.bouts, ui.finalSide);
       ui.panel.replaceChildren(scroll);
@@ -218,5 +246,5 @@ globalThis.DraftLadder = (() => {
     }
   }
 
-  return { matches, render, dojoCode, displayName };
+  return { matches, render, dojoCode, displayName, callFrom, reportingOrder };
 })();

@@ -12,12 +12,13 @@ test('sixteen distinct entrants fill eight opening bouts and feed all four quart
     ['Nao Sato', 'Emi Kato'], ['Aki Mori', 'Ren Ito'],
     ['Yui Noda', 'Haru Ono'], ['Sora Abe', 'Kai Ueda'],
   ]);
-  assert.deepEqual(bouts[12].names, [null, 'Aki Mori']);
+  assert.deepEqual(bouts.slice(8, 12).map(b => [b.id,b.state]), [['Q1','live'],['Q2','pending'],['Q3','pending'],['Q4','pending']]);
+  assert.deepEqual(bouts[12].names, [null, null]);
   assert.equal(bouts.at(-1).id, 'F');
 });
 
 test('dojo codes follow the competitor while results retain their original names', () => {
-  const bouts = byId({Q1:{state:'done',winner:'Nao Sato'}});
+  const bouts = byId({Q1:{state:'done',winner:'Nao Sato'},Q2:{state:'done',winner:'Aki Mori'}});
   for (const bout of Object.values(bouts).slice(0, 8)) {
     for (const name of bout.names) assert.ok(dojoCode(name));
   }
@@ -38,14 +39,14 @@ test('dojo codes follow the competitor while results retain their original names
 test('the new pairing assigns ribbons by slot irrespective of the previous side', () => {
   const bouts = byId({Q1:{state:'done', winner:'Emi Kato'}});
   assert.equal(bouts.Q1.names[1], 'Emi Kato');
-  assert.deepEqual(bouts.S1.names, ['Emi Kato', 'Aki Mori']);
+  assert.deepEqual(bouts.S1.names, ['Emi Kato', null]);
   assert.equal(bouts.R3.names[1], bouts.Q2.names[0]);
 });
 
 test('moves, draws and corrections flow through both sides of the final', () => {
   const overrides = {
     Q1:{state:'done',winner:'Nao Sato'}, Q3:{court:'B',state:'done',winner:'Yui Noda'},
-    Q4:{state:'done',winner:'Kai Ueda'}, S1:{state:'done',winner:'Aki Mori'},
+    Q2:{state:'done',winner:'Aki Mori'}, Q4:{state:'done',winner:'Kai Ueda'}, S1:{state:'done',winner:'Aki Mori'},
     S2:{state:'done',winner:'Yui Noda'},
   };
   const bouts = byId(overrides);
@@ -96,7 +97,8 @@ test('orientation, progress styling and scroll position survive draw updates', (
   let saved;
   const storage = {getItem:()=>saved, setItem:(_key,value)=>{saved=value}};
   const view = open(storage), host = element('section');
-  view.render(host);
+  const completedQ2 = {Q2:{state:'done',winner:'Aki Mori',score:'1–0'}};
+  view.render(host, completedQ2);
   const [bar, panel] = host.children;
   assert.ok(panel.all().some(el => el.textContent === 'Aki Mori (RNB) won · 1–0'));
   assert.ok(panel.all().some(el => el.textContent === 'Winner of Q3'));
@@ -119,7 +121,7 @@ test('orientation, progress styling and scroll position survive draw updates', (
   assert.equal(panel.querySelector('.dl-heading').style.gridColumn, 4);
   scroll.scrollLeft = 110;
   report.onclick(); bracket.onclick();
-  view.render(host, {Q1:{state:'done',winner:'Emi Kato'}});
+  view.render(host, {...completedQ2,Q1:{state:'done',winner:'Emi Kato'}});
   assert.equal(panel.querySelector('.dl-scroll').scrollLeft, 110);
   assert.equal(panel.all().filter(e => e.className.includes('dl-incomplete')).length, 2);
   assert.equal(saved, 'left');
@@ -131,4 +133,22 @@ test('orientation, progress styling and scroll position survive draw updates', (
   const localSelect = restricted.querySelector('.dl-direction').children[0];
   localSelect.value = 'left'; localSelect.onchange();
   assert.ok(restricted.querySelector('.dl-final-left'));
+});
+
+test('calling from the middle wraps the skipped bouts in their original order', () => {
+  const order = Object.freeze(['Q1', 'Q2', 'Q3', 'Q4']);
+  assert.deepEqual(DraftLadder.callFrom(order, 'Q3'), ['Q3','Q4','Q1','Q2']);
+  assert.deepEqual(DraftLadder.callFrom(order, 'Q1'), order);
+  assert.deepEqual(DraftLadder.callFrom(order, 'unknown'), []);
+});
+
+test('reporting orders a court’s pending rows while the ladder preserves the draw', () => {
+  const all = matches({
+    Q1:{state:'pending',court:'A',parked:true,score:'1–0',queuePosition:2,names:['Nao Sato','Emi Kato']},
+    Q2:{queuePosition:3}, Q3:{state:'live'}, Q4:{queuePosition:1},
+  });
+  const quarters=all.filter(b=>b.round===1);
+  assert.deepEqual(DraftLadder.reportingOrder(quarters).map(b=>b.id),['Q3','Q4','Q1','Q2']);
+  assert.deepEqual(quarters.map(b=>b.id),['Q1','Q2','Q3','Q4']);
+  assert.equal(quarters[0].parked,true);
 });

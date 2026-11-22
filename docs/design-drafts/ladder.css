@@ -35,3 +35,5 @@
 .dl-unresolved .dl-side {font-style:normal;font-weight:400}
 .dl-unresolved .dl-side::before {border-color:#89918d}
 .dl-unresolved .dl-red::before {background:#bc9599}
+
+.dl-report .dl-call {grid-column:2;justify-self:start;margin-top:.25rem}
