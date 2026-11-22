@@ -7,7 +7,6 @@ import (
 	"flag"
 	"io"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/kevin-buckham/shinpanda/internal/sim"
@@ -21,7 +20,7 @@ const recordingSeed = 42
 
 func loadRecordedTournament(t *testing.T) sim.Recording {
 	t.Helper()
-	path := filepath.Join("testdata", "phase1d-300.json.gz")
+	const path = "testdata/phase1d-300.json.gz"
 	if *updateTournamentRecording {
 		generated, err := sim.Generate(recordingSeed)
 		if err != nil {

@@ -30,10 +30,10 @@ Goal: the domain model and log, with no UI, proven by tests.
 - [x] Golden-file tests: 37-person bracket with byes, team match with daihyosen, club red/white with uneven teams
 - [x] Property tests: accepted event ordering and log convergence under shuffle, duplication, and partition (Invariants to test)
 - [x] Property tests: individual tournament and pool standings converge after partition and replay from SQLite
-- [ ] Property tests: full tournament replay including draws, brackets and team progression (Phase 1d)
-- [ ] Basic tournament simulator (drives tests now, practice mode later)
+- [x] Property tests: full tournament replay including draws, brackets and team progression (Phase 1d)
+- [x] Basic tournament simulator (drives tests now, practice mode later)
 
-**Gate:** a recorded 300-competitor tournament replays deterministically from the log.
+**Gate passed.** The archived 300-competitor tournament reproduces its results after a court outage, reordered and duplicate deliveries, and a SQLite restart. See the [Phase 1d verification and measurements](plans/2026-11-21-phase-1d-tournament-replay.md).
 
 ## Phase 2: Single-laptop club session (first release)
 

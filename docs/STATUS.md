@@ -21,6 +21,7 @@ Last updated: 2026-11-21.
 - Post-1b core supports recorded rule snapshots, scheduled entrants and actual bouts, independent team lineups, editable paper scorecards with attributed history, durable idempotent writes, portable public trust, and temporal main/court roles. See D30–D32. The operator UI, account sign-in and verification of external approval receipts are future work.
 - Phase 1c adds seeded pool and elimination draws, manual seeds and dojo separation. Winner, loser, pool rank and eligible first-loss feeds follow corrections. The 37-person fixture plays six rounds with 27 byes and 36 actual results. A durable SQLite test changes a semifinal before and after a final was fought.
 - Team encounters support point match, kachinuki, daihyosen and repeated lineup positions. A doctor’s clearance is recorded against the injury, even when an opponent’s foul made the injured competitor the winner. Late arrivals can enter an active or new pool, take an open bye, fight a play-in, or join an organizer-selected consolation or friendly activity.
+- Phase 1d passed using a checked-in fictional tournament with 300 entrants, four courts, 32 completed pools, a 32-person elimination ladder and a team representative bout. The replay gate reads 1,652 signed events, verifies the pool standings, champion and paper edit, reconciles disconnected courts and reopens SQLite with its stored trust data. The simulator also generates smaller seeded practice events.
 - Manual backups sync their snapshot before publishing it at the requested path. Automatic backup scheduling remains in Phase 2.
 - Device identities and signing keys are scoped to each log (D29). Enrollment tooling will provision these identities. Club member and tournament UUIDs provide links across logs.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
@@ -37,14 +38,14 @@ Last updated: 2026-11-21.
 
 ## Next steps
 
-Phase 1 is split into four plans: **1a event log**, 1b tournament model, 1c brackets and teams, 1d simulator and the Phase 1 gate.
+Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournament-replay.md) for the recorded fixture, replay command and timing methodology.
 
-1. **Write and execute plan 1d.** Build the tournament simulator and run the Phase 1 gate. Record a 300-competitor tournament with pools, elimination, team bouts and paper corrections. Verify equivalent projections after reordered and duplicated delivery and SQLite restart. Measure durable write latency at tournament size.
-2. **Then Phase 2.** Build the single-laptop club session, including results export to Excel, CSV and PDF (D27). Decide the UI framework at the start of Phase 2.
+1. **Start Phase 2 with the single-laptop club session.** Decide between Svelte and React for the embedded UI. Use the roadmap's first club workflow to connect quick entry, match scoring and paper corrections to the existing durable writer.
+2. Deliver practice mode and day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
 
 ## Still open
 
-- Benchmark durable writes at the 300-person simulator gate. The correctness-first path replays signed history inside the write transaction. Partitioned retries referring to a discarded duplicate score event can require human review.
+- Check scoring responsiveness on a club laptop in Phase 2. The current durable writer re-verifies signed history and folds it inside the write transaction. The Phase 1d measurements give the baseline for evaluating changes. Partitioned retries referring to a discarded duplicate score event can require human review.
 - Phase 5 arbitration must let the main table adopt a flagged non-owner report when a match has no accepted result. Phase 1b supports main-table corrections to an existing confirmed result.
 - Japan: required results paperwork (unconfirmed; export templates are the plan).
 - Backup link outside Wi-Fi bands: prototype powerline, Wi-Fi HaLow, and SX1262 at a real venue (Phase 3+).
