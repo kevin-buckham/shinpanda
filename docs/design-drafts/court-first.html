@@ -52,7 +52,7 @@ const bouts=consolationScenario?DraftLadder.matches({R8:{state:'live'}},{consola
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',status:'waiting',marks:[]}))
 ];
 const targets={men:'Men',kote:'Kote',do:'Do',tsuki:'Tsuki',hansoku:'Hansoku'};
-const division=DraftScoring.divisions.find(item=>item.id==='open');
+const division=DraftScoring.divisions.find(item=>item.id===(consolationScenario?'junior':'open'));
 const clocks=new Map();
 function boutClock(b){
  if(!clocks.has(b.id))clocks.set(b.id,division.createClock());
@@ -131,7 +131,7 @@ function renderDraw(){
   else if(state!=='pending' || b.paused){
    const {red,white}=scorecard(b).totals;score=red+'–'+white;
   }
-  return [b.id,{court:b.court,state,parked:!!b.paused,held:held(b),names:[b.red,b.white],queuePosition:b.status==='ready' && !held(b)?ready(b.court).indexOf(b)+1:undefined,winner:b.winner || null,score}];
+  return [b.id,{court:b.court,state,parked:!!b.paused,held:held(b),scheduledDeck:b===nextConsolation(b.court),names:[b.red,b.white],queuePosition:b.status==='ready' && !held(b)?ready(b.court).indexOf(b)+1:undefined,winner:b.winner || null,score}];
  });
  DraftLadder.render(el('division-draw'),Object.fromEntries(entries),{view:initialDrawView,consolation:consolationScenario,actionFor:row=>callAction(bouts.find(b=>b.id===row.id))});
 }
@@ -152,10 +152,15 @@ el('notation').onchange=()=>{kana=el('notation').value==='kana';render();};
 const active=()=>bouts.find(b=>b.court===court && b.status==='live');
 function held(b){
  if(!consolationScenario || b.status==='done' || b.status==='live')return false;
- const stages='RCQSF';
- return bouts.some(x=>stages.indexOf(x.id[0])<stages.indexOf(b.id[0]) && x.status!=='done');
+ const before={C:'R',Q:'RC'}[b.id[0]];
+ return !!before && bouts.some(x=>before.includes(x.id[0]) && x.status!=='done');
 }
 const ready=c=>bouts.filter(b=>b.court===c && b.status==='ready' && !held(b)).sort((a,b)=>queueOrder.get(a.id)-queueOrder.get(b.id));
+function nextConsolation(owner){
+ if(!consolationScenario || ready(owner).length)return null;
+ if(!bouts.some(x=>x.court===owner && x.id.startsWith('R') && x.status==='live'))return null;
+ return bouts.find(x=>x.court===owner && x.id.startsWith('C') && x.status==='ready');
+}
 const pair=b=>displayName(b.red)+' / '+displayName(b.white);
 const callPair=b=>'<span class="call-pair">'+['red','white'].map((side,i)=>'<span class="call-side '+side+(b.unresolved?.[i]?' dl-unresolved':'')+'">'+(side==='red'?'Red':'White')+' · '+displayName(b[side])+'</span>').join('')+'</span>';
 function say(message){el('notice').textContent=message}
@@ -166,10 +171,10 @@ function render(){
  updateFeeds();
  renderDraw();
  el('courts').innerHTML=['A','B','C'].map(c=>{const live=bouts.some(b=>b.court===c && b.status==='live'),n=ready(c).length;
- let status=live?(n>1?'Behind · '+n+' waiting':'Bout in progress'):n?n+' ready':bouts.some(x=>x.court===c && x.status==='waiting' || x.court===c && held(x))?'Waiting for earlier bouts':'Free now';
+ let status=live?(n>1?'Behind · '+n+' waiting':'Bout in progress'):n?n+' ready':bouts.some(x=>x.court===c && (x.status==='waiting' || held(x)))?'Waiting for earlier bouts':'Free now';
  return '<button class="court" aria-pressed="'+(court===c)+'" data-court="'+c+'"><strong>Court '+c+'</strong><span>'+status+'</span></button>'}).join('');
  const b=active(),waiting=ready(court),up=b||waiting[0];
- let card='<div class="row spread"><p class="eyebrow">Court '+court+' / '+(b?'On court':up?'Up next':'No bout')+'</p><span class="badge '+(b?'live':'')+'">'+(b?'In progress':up?'Ready':'Court free')+'</span></div>';
+ let card='<div class="row spread"><p class="eyebrow">Court '+court+' · '+division.label+' / '+(b?'On court':up?'Up next':'No bout')+'</p><span class="badge '+(b?'live':'')+'">'+(b?'In progress':up?'Ready':'Court free')+'</span></div>';
  if(b){
  const last=b.marks.findLastIndex(mark=>!mark.voided);
  const undo='<button data-wave="'+last+'" '+(last<0?'disabled':'')+'>Undo last entry</button>';
@@ -190,9 +195,11 @@ function render(){
   DraftScoring.paintClock(el('clock-panel'),boutClock(b));
   attachTimerSettings(b);
  }
- const q=(bout,rank)=>'<div class="queueitem '+(rank==='On deck' || (!b && rank==='Up now')?'on-deck':'')+'"><p class="eyebrow">'+rank+(bout.paused?' · Paused':'')+' · Report to Court '+bout.court+'</p><strong><span class="num">'+bout.id+'</span> '+callPair(bout)+'</strong>'+((b || bout!==waiting[0]) && callAction(bout)?'<button data-call-next="'+bout.id+'">'+(bout.paused?'Resume now':'Start now')+'</button>':'')+'</div>';
+ const q=(bout,rank)=>'<div class="queueitem '+(rank==='On deck' || (!b && rank==='Up now')?'on-deck':'')+'"><p class="eyebrow">'+rank+(bout.paused?' · Paused':'')+' · '+division.label+' · Report to Court '+bout.court+'</p><strong><span class="num">'+bout.id+'</span> '+callPair(bout)+'</strong>'+((b || bout!==waiting[0]) && callAction(bout)?'<button data-call-next="'+bout.id+'">'+(bout.paused?'Resume now':'Start now')+'</button>':'')+'</div>';
  let queue='<h2>Reporting order</h2><p class="caption">Court '+court+'</p>';
- if(b && !waiting.length)queue+='<p class="caption">No other pair is waiting on Court '+court+'.</p>';
+ const nextStage=nextConsolation(court);
+ if(nextStage)queue+=q(nextStage,'On deck')+'<p class="caption">Starts after the opening round.</p>';
+ if(b && !waiting.length && !nextStage)queue+='<p class="caption">No other pair is waiting on Court '+court+'.</p>';
  if(up && !b)queue+=q(up,'Up now');
  waiting.filter(x=>x!==up).forEach((x,i)=>{queue+=q(x,i?'Then':'On deck')});
  if(!up)queue+='<p class="caption">No competitors to call.</p>';

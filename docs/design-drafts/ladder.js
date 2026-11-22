@@ -57,7 +57,7 @@ globalThis.DraftLadder = (() => {
         if (state !== 'done') score = '';
         const bout = { id, round, index, court, state, winner, score: data.score ?? score,
           names, feeds: feeds.map(bout => bout.id),
-          held: data.held, queuePosition: data.queuePosition, parked: Boolean(data.parked) };
+          held: data.held, scheduledDeck: data.scheduledDeck, queuePosition: data.queuePosition, parked: Boolean(data.parked) };
         current.push(bout);
         result.push(bout);
       }
@@ -82,6 +82,7 @@ globalThis.DraftLadder = (() => {
     if (bout.state === 'done') return 'Completed';
     if (bout.state === 'live') return 'In progress';
     if (!bout.names.every(Boolean)) return 'Awaiting pairing';
+    if (bout.scheduledDeck) return 'On deck after the opening round';
     if (bout.held) return 'Scheduled later';
     const place = bout.queuePosition === 1 ? 'On deck' : bout.queuePosition ? 'Queue ' + bout.queuePosition : 'Ready';
     return bout.parked ? place + ' · Paused' : place;
