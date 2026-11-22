@@ -123,3 +123,6 @@ A late placement names the proposed slot or pool so replay can verify it is stil
 
 **D34. Keep a court’s queue and a bout’s scorecard separately identifiable** (Nov 21)
 A court tracks what is on the floor and what it can call next. A bout keeps its identity, feeder relationships, scorecard and result as its assignment changes. This lets a spare court take pending quarterfinals while the semifinal and final keep their own destinations. Save the current scorecard and confirmed result locally with each signed update so volunteers can resume scoring or reconcile an earlier bout from paper.
+
+**D35. Trust volunteers to initiate routine court moves** (Nov 21)
+A volunteer at any table can act on a verbal instruction from the court shunin, head table, a senior sensei or the head organizer. The volunteer records their own initials and may note who directed the move. A separate formal sign-off is a possible future tournament setting. The source court’s acknowledgment records when it released the bouts so the destination knows when to call them.

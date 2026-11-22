@@ -40,7 +40,7 @@ Last updated: 2026-11-21.
 
 Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournament-replay.md) for the recorded fixture, replay command and timing methodology.
 
-1. **Start Phase 2 with the single-laptop club session.** Decide between Svelte and React for the embedded UI. Use the roadmap's first club workflow to connect quick entry, match scoring and paper corrections to the durable writer. D34 calls for saving current bout scorecards and confirmed results with signed writes. Keep court queues keyed by bout ID so Phase 5 can reassign pending work, including whole rounds.
+1. **Start Phase 2 with the single-laptop club session.** Decide between Svelte and React for the embedded UI. Use the roadmap's first club workflow to connect quick entry, match scoring and paper corrections to the durable writer. D34 calls for saving current bout scorecards and confirmed results with signed writes. Keep court queues keyed by bout ID so Phase 5 can reassign pending work, including whole rounds. D35 allows any table to initiate a routine move and leaves formal sign-off to a future tournament setting.
 2. Deliver practice mode and day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
 
 ## Still open

@@ -390,7 +390,7 @@ Because it needs no sync or draws, Paper mode ships in the first release (the si
 
 ## Main table operations
 
-The main table owns structure (divisions, draws, court assignments) and resolves anything flagged; courts own results.
+The main table sets up divisions, draws and initial court assignments, and resolves flags. Volunteers at any table can initiate routine court moves. Each court records results for the matches it owns.
 
 ### Registration
 
@@ -436,9 +436,9 @@ Each court has a current bout and a queue. Each bout has a stable identity, a pl
 
 The bracket, court queues and competitor lookup use the same bout assignment and feeder results. Before both quarterfinals finish, B can show “Semifinal 1 — waiting for the winner of quarterfinal 2.” Once the pairing is known and the competitors are available, B can call it by name. The main table can see which bouts are ready to move, where each competitor should report, and which court recorded a completed result.
 
-Ownership transfers can cover a division, pool, bracket section, round or single pending match.
+A volunteer at the head table or any court table can select one or more pending matches and assign them to a destination court. A division, pool, bracket section or round can be selected together. Record the volunteer’s initials, the selected bouts and their source and destination courts. If useful, the volunteer can also note who gave the instruction. A tournament may later choose to require a designated person’s sign-off for this action. For ordinary moves, the volunteer’s entry is sufficient to start the handoff.
 
-1. Main table issues OwnershipTransferRequested (e.g. Women 1–3 dan pending matches: court A → court C).
+1. The initiating table records OwnershipTransferRequested for the selected bouts, for example two pending quarterfinals moving from A to C.
 2. Court A receives it, finishes any match in progress, and acks. Its queue drops those matches.
 3. Court C picks them up after the ack. Matches already played stay recorded as played on A.
 4. If A is offline, the transfer waits. The main table can force it (OwnershipForced), with a warning to confirm A is not running those matches. A force travels to A by sync or USB pack and stops A's queue.
