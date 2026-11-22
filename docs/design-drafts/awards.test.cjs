@@ -35,6 +35,6 @@ test('confirmed third-place playoff replaces shared bronze',()=>{
 });
 test('a recorded semifinal bye advances the entrant and leaves no bronze recipient',()=>{
   const division=structuredClone(fixtures[0]);
-  Object.assign(division.semis[0],{names:['Aya Kuri',null],bye:true});
-  assert.deepEqual(places(division),{status:'Ready',medals:['Ren Hino','Aya Kuri','Mao Kita']});
+  Object.assign(division.semis[0],{names:['Joanne Leung',null],bye:true});
+  assert.deepEqual(places(division),{status:'Ready',medals:['Jae-won Seo','Joanne Leung','Blair Vincent']});
 });

@@ -2,10 +2,10 @@
 globalThis.DraftLadder = (() => {
   const rounds = ['Round of 16', 'Quarterfinals', 'Semifinals', 'Final'];
   const openingPairs = [
-    [['Nao Sato','UVIC'], ['Rei Hara','RNF']], [['Aya Kubo','TOZ'], ['Emi Kato','RNB']],
-    [['Tomoe Imai','LAN'], ['Aki Mori','RNB']], [['Ren Ito','STV'], ['Riku Seki','MK']],
-    [['Yui Noda','UBC'], ['Rin Hori','STV']], [['Mao Ota','UVIC'], ['Haru Ono','SFU']],
-    [['Sora Abe','VAN'], ['Tomo Arai','RNB']], [['Yuki Mita','STV'], ['Kai Ueda','YOU']],
+    [['Mara Chen','UVIC'], ['Robin Ellis','RNF']], [['Priya Bains','TOZ'], ['Emi Kato','RNB']],
+    [['Tomoe Imai','LAN'], ['Avery Tsang','RNB']], [['Min-jae Park','STV'], ['Ellis Wong','MK']],
+    [['Clara Kim','UBC'], ['Rin Hori','STV']], [['Hye-jin Lim','UVIC'], ['Haru Ono','SFU']],
+    [['Rowan Fraser','VAN'], ['Tomo Arai','RNB']], [['Jamie Lau','STV'], ['Kai Ueda','YOU']],
   ];
   const entrants = openingPairs.map(pair => pair.map(([name]) => name));
   const dojos = new Map(openingPairs.flat());

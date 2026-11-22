@@ -60,20 +60,20 @@ const scenario=new URLSearchParams(location.search).get('scenario');
 const paperScenario=scenario==='paper';
 const singleCourtExercise=paperScenario || scenario==='free-court';
 const poolCourts=[
- {court:'C',divisionId:'dan3',pairs:[['Ao Inui','Kyo Hama'],['Mei Oki','Jun Kishi']]},
- {court:'D',divisionId:'womens',pairs:[['Ena Arai','Rei Imai'],['Mio Oka','Rin Hara']]},
- {court:'E',divisionId:'dan4plus',pairs:[['Kei Nasu','Yu Kumi'],['Aoi Kaji','Noa Sawa']]},
- {court:'F',divisionId:'junior',pairs:[['Rio Seki','Tomo Asa'],['Aki Sone','Haru Ogi']]},
- {court:'G',divisionId:'nonbogu',pairs:[['Sei Maki','Tae Ota'],['Rui Hiki','Miki Kasa']]}
+ {court:'C',divisionId:'dan3',pairs:[['Morgan Chan','Kyo Hama'],['Sophie Ma','Dev Sethi']]},
+ {court:'D',divisionId:'womens',pairs:[['Lara Yoon','Hannah Reid'],['Mio Oka','Ji-eun Cho']]},
+ {court:'E',divisionId:'dan4plus',pairs:[['Owen Wu','Alex Gill'],['Aoi Kaji','Hyun-woo Han']]},
+ {court:'F',divisionId:'junior',pairs:[['Jules Tang','Anika Grewal'],['Aki Sone','Cameron Wells']]},
+ {court:'G',divisionId:'nonbogu',pairs:[['Reese Lam','Soo-min Choi'],['Tessa Hart','Miki Kasa']]}
 ];
 const scheduledPools=singleCourtExercise?[]:scenario==='seven-courts'?poolCourts:poolCourts.slice(0,2);
 const courtIds=singleCourtExercise?['A','B','C']:['A','B',...scheduledPools.map(pool=>pool.court)];
 const byId = id => document.getElementById(id);
 const drawBouts = [
- {id:'Q1',court:'A',names:['Nao Sato','Emi Kato'],state:'In progress',points:[],moves:[]},
- {id:'Q2',court:'A',names:['Aki Mori','Ren Ito'],state:paperScenario?'Completed':'Pending',finished:paperScenario?1:0,points:paperScenario?[{side:0,target:'kote',off:false}]:[],paperSample:paperScenario,revisions:[],moves:[]},
- {id:'Q3',court:singleCourtExercise?'A':'B',names:['Yui Noda','Haru Ono'],state:singleCourtExercise?'Pending':'In progress',points:[],moves:[]},
- {id:'Q4',court:singleCourtExercise?'A':'B',names:['Sora Abe','Kai Ueda'],state:'Pending',points:[],moves:[]},
+ {id:'Q1',court:'A',names:['Mara Chen','Emi Kato'],state:'In progress',points:[],moves:[]},
+ {id:'Q2',court:'A',names:['Avery Tsang','Min-jae Park'],state:paperScenario?'Completed':'Pending',finished:paperScenario?1:0,points:paperScenario?[{side:0,target:'kote',off:false}]:[],paperSample:paperScenario,revisions:[],moves:[]},
+ {id:'Q3',court:singleCourtExercise?'A':'B',names:['Clara Kim','Haru Ono'],state:singleCourtExercise?'Pending':'In progress',points:[],moves:[]},
+ {id:'Q4',court:singleCourtExercise?'A':'B',names:['Rowan Fraser','Kai Ueda'],state:'Pending',points:[],moves:[]},
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:singleCourtExercise?'C':'A',names:[],state:'Awaiting pairing',points:[],moves:[]}))
 ].map(b=>({...b,divisionId:'open',round:b.id==='F'?'Final':b.id.startsWith('S')?'Semifinal':'Quarterfinal'}));
 // These fictional entrants use the event's printed dojo abbreviations.

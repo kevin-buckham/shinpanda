@@ -7,8 +7,8 @@ const DraftAwards=(()=>{
   }
   const fixtures=[
     {id:'masters',label:'Masters individual',semis:[
-      result('Aya Kuri','Yori Fusa','Aya Kuri'),result('Ren Hino','Mao Kita','Ren Hino')],
-      final:result('Aya Kuri','Ren Hino','Ren Hino')},
+      result('Joanne Leung','Yori Fusa','Joanne Leung'),result('Jae-won Seo','Blair Vincent','Jae-won Seo')],
+      final:result('Joanne Leung','Jae-won Seo','Jae-won Seo')},
     {id:'junior-teams',label:'Junior teams',team:true,semis:[
       result('Cedar Juniors','Maple Juniors','Cedar Juniors'),result('Harbour Juniors','Inlet Juniors','Inlet Juniors')],
       final:result('Cedar Juniors','Inlet Juniors','Cedar Juniors')},

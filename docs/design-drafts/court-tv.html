@@ -65,11 +65,11 @@ function fixture(){
  return fixtures.get(key);
 }
 const teamFighters=[
- {side:'red',name:'Mori',full:'Aki Mori',teamName:'West Bay'},
- {side:'white',name:'Ito',full:'Ren Ito',teamName:'Cedar Hill'}
+ {side:'red',name:'Tsang',full:'Avery Tsang',teamName:'West Bay'},
+ {side:'white',name:'Park',full:'Min-jae Park',teamName:'Cedar Hill'}
 ];
 const individualFighters=[
- {side:'red',name:'Sato',full:'Nao Sato'},
+ {side:'red',name:'Chen',full:'Mara Chen'},
  {side:'white',name:'Kato',full:'Emi Kato'}
 ];
 function timingDisplay(){
@@ -121,7 +121,7 @@ function draw(){
  $('sample').parentElement.hidden=fresh;
  const events=currentFixture.events, kana=$('notation').value==='kana', annotations=DraftScoring.marks(events);
  const fighters=team?teamFighters:isFinal()?[individualFighters[0],{side:'white',name:'Ueda',full:'Kai Ueda'}]:fresh?[
-  {side:'red',name:'Noda',full:'Yui Noda'}, {side:'white',name:'Ono',full:'Haru Ono'}
+  {side:'red',name:'Kim',full:'Clara Kim'}, {side:'white',name:'Ono',full:'Haru Ono'}
  ]:individualFighters;
  const card=f=>{
   let score=0, marks='';
@@ -149,8 +149,8 @@ function draw(){
  else if(fresh)order=DraftLadder.callFrom(scheduled,'Q3');
  else if($('order').value==='q4-first')order=['Q1','Q4','Q2','Q3'];
  const queue=team?[
-  {label:'Position 4 of 5',names:['Yui Noda','Haru Ono'],court:'A'},
-  {label:'Position 5 of 5',names:['Sora Abe','Kai Ueda'],court:'A'}
+  {label:'Position 4 of 5',names:['Clara Kim','Haru Ono'],court:'A'},
+  {label:'Position 5 of 5',names:['Rowan Fraser','Kai Ueda'],court:'A'}
  ]:order.slice(1,4).map(id=>{
   const bout=quarters.find(b=>b.id===id);
   return {label:'Quarterfinal '+(bout.index+1),names:bout.names,court:bout.court};

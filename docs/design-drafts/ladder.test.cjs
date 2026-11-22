@@ -9,8 +9,8 @@ test('sixteen distinct entrants fill eight opening bouts and feed all four quart
   assert.equal(bouts.length, 15);
   assert.equal(new Set(bouts.slice(0, 8).flatMap(b => b.names)).size, 16);
   assert.deepEqual(bouts.slice(8, 12).map(b => b.names), [
-    ['Nao Sato', 'Emi Kato'], ['Aki Mori', 'Ren Ito'],
-    ['Yui Noda', 'Haru Ono'], ['Sora Abe', 'Kai Ueda'],
+    ['Mara Chen', 'Emi Kato'], ['Avery Tsang', 'Min-jae Park'],
+    ['Clara Kim', 'Haru Ono'], ['Rowan Fraser', 'Kai Ueda'],
   ]);
   assert.deepEqual(bouts.slice(8, 12).map(b => [b.id,b.state]), [['Q1','live'],['Q2','pending'],['Q3','pending'],['Q4','pending']]);
   assert.deepEqual(bouts[12].names, [null, null]);
@@ -18,19 +18,19 @@ test('sixteen distinct entrants fill eight opening bouts and feed all four quart
 });
 
 test('dojo codes follow the competitor while results retain their original names', () => {
-  const bouts = byId({Q1:{state:'done',winner:'Nao Sato'},Q2:{state:'done',winner:'Aki Mori'}});
+  const bouts = byId({Q1:{state:'done',winner:'Mara Chen'},Q2:{state:'done',winner:'Avery Tsang'}});
   for (const bout of Object.values(bouts).slice(0, 8)) {
     for (const name of bout.names) assert.ok(dojoCode(name));
   }
-  assert.equal(bouts.S1.names[0], 'Nao Sato');
-  assert.equal(displayName(bouts.S1.names[0]), 'Nao Sato (UVIC)');
-  assert.equal(displayName(bouts.S1.names[1]), 'Aki Mori (RNB)');
-  assert.equal(displayName('Ren Ito'), 'Ren Ito (STV)');
+  assert.equal(bouts.S1.names[0], 'Mara Chen');
+  assert.equal(displayName(bouts.S1.names[0]), 'Mara Chen (UVIC)');
+  assert.equal(displayName(bouts.S1.names[1]), 'Avery Tsang (RNB)');
+  assert.equal(displayName('Min-jae Park'), 'Min-jae Park (STV)');
   assert.deepEqual(bouts.Q3.names.map(dojoCode), ['UBC','SFU']);
   assert.deepEqual(bouts.Q4.names.map(dojoCode), ['VAN','YOU']);
   const openingCodes = Object.values(bouts).slice(0, 8).flatMap(b => b.names.map(dojoCode));
   for (const code of ['RNF','TOZ','LAN','MK']) assert.ok(openingCodes.includes(code));
-  for (const name of ['Winner of Q3', 'Unknown', 'Aki Mori (RNB)']) {
+  for (const name of ['Winner of Q3', 'Unknown', 'Avery Tsang (RNB)']) {
     assert.equal(dojoCode(name), '');
     assert.equal(displayName(name), name);
   }
@@ -45,16 +45,16 @@ test('the new pairing assigns ribbons by slot irrespective of the previous side'
 
 test('moves, draws and corrections flow through both sides of the final', () => {
   const overrides = {
-    Q1:{state:'done',winner:'Nao Sato'}, Q3:{court:'B',state:'done',winner:'Yui Noda'},
-    Q2:{state:'done',winner:'Aki Mori'}, Q4:{state:'done',winner:'Kai Ueda'}, S1:{state:'done',winner:'Aki Mori'},
-    S2:{state:'done',winner:'Yui Noda'},
+    Q1:{state:'done',winner:'Mara Chen'}, Q3:{court:'B',state:'done',winner:'Clara Kim'},
+    Q2:{state:'done',winner:'Avery Tsang'}, Q4:{state:'done',winner:'Kai Ueda'}, S1:{state:'done',winner:'Avery Tsang'},
+    S2:{state:'done',winner:'Clara Kim'},
   };
   const bouts = byId(overrides);
-  assert.deepEqual(bouts.F.names, ['Aki Mori','Yui Noda']);
+  assert.deepEqual(bouts.F.names, ['Avery Tsang','Clara Kim']);
   assert.equal(bouts.Q3.court, 'B');
   assert.equal(bouts.S2.court, 'C');
   overrides.Q3.winner = null;
-  assert.deepEqual(byId(overrides).F.names, ['Aki Mori',null]);
+  assert.deepEqual(byId(overrides).F.names, ['Avery Tsang',null]);
   overrides.Q3.winner = 'Haru Ono';
   assert.deepEqual(byId(overrides).S2.names, ['Haru Ono','Kai Ueda']);
   assert.equal(byId(overrides).F.names[1], null);
@@ -62,15 +62,15 @@ test('moves, draws and corrections flow through both sides of the final', () => 
 
 test('a late correction changes pending pairings while started bouts keep actual contestants', () => {
   const overrides = {
-    Q1:{state:'done',winner:'Emi Kato'}, Q2:{state:'done',winner:'Ren Ito'},
-    S1:{state:'pending',names:['Emi Kato','Aki Mori']},
+    Q1:{state:'done',winner:'Emi Kato'}, Q2:{state:'done',winner:'Min-jae Park'},
+    S1:{state:'pending',names:['Emi Kato','Avery Tsang']},
   };
-  assert.deepEqual(byId(overrides).S1.names, ['Emi Kato','Ren Ito']);
+  assert.deepEqual(byId(overrides).S1.names, ['Emi Kato','Min-jae Park']);
   overrides.S1.state = 'live';
-  assert.deepEqual(byId(overrides).S1.names, ['Emi Kato','Aki Mori']);
+  assert.deepEqual(byId(overrides).S1.names, ['Emi Kato','Avery Tsang']);
   overrides.S1.state = 'done';
-  overrides.S1.winner = 'Aki Mori';
-  assert.equal(byId(overrides).F.names[0], 'Aki Mori');
+  overrides.S1.winner = 'Avery Tsang';
+  assert.equal(byId(overrides).F.names[0], 'Avery Tsang');
 });
 
 test('orientation, progress styling and scroll position survive draw updates', () => {
@@ -97,10 +97,10 @@ test('orientation, progress styling and scroll position survive draw updates', (
   let saved;
   const storage = {getItem:()=>saved, setItem:(_key,value)=>{saved=value}};
   const view = open(storage), host = element('section');
-  const completedQ2 = {Q2:{state:'done',winner:'Aki Mori',score:'1–0'}};
+  const completedQ2 = {Q2:{state:'done',winner:'Avery Tsang',score:'1–0'}};
   view.render(host, completedQ2);
   const [bar, panel] = host.children;
-  assert.ok(panel.all().some(el => el.textContent === 'Aki Mori (RNB) won · 1–0'));
+  assert.ok(panel.all().some(el => el.textContent === 'Avery Tsang (RNB) won · 1–0'));
   assert.ok(panel.all().some(el => el.textContent === 'Winner of Q3'));
   const [report, bracket, direction] = bar.children;
   const [select] = direction.children;
@@ -108,7 +108,7 @@ test('orientation, progress styling and scroll position survive draw updates', (
   assert.equal(panel.all().filter(e => e.className.includes('dl-unresolved')).length, 5);
   bracket.onclick();
   assert.equal(direction.hidden, false);
-  assert.ok(panel.all().some(el => el.textContent === 'Nao Sato (UVIC)'));
+  assert.ok(panel.all().some(el => el.textContent === 'Mara Chen (UVIC)'));
   let scroll = panel.querySelector('.dl-scroll');
   assert.match(scroll.attrs['aria-label'], /final on the right/);
   assert.equal(scroll.scrollLeft, 0);
@@ -144,7 +144,7 @@ test('calling from the middle wraps the skipped bouts in their original order', 
 
 test('reporting orders a court’s pending rows while the ladder preserves the draw', () => {
   const all = matches({
-    Q1:{state:'pending',court:'A',parked:true,score:'1–0',queuePosition:2,names:['Nao Sato','Emi Kato']},
+    Q1:{state:'pending',court:'A',parked:true,score:'1–0',queuePosition:2,names:['Mara Chen','Emi Kato']},
     Q2:{queuePosition:3}, Q3:{state:'live'}, Q4:{queuePosition:1},
   });
   const quarters=all.filter(b=>b.round===1);
@@ -158,7 +158,7 @@ test('consolation slots take the confirmed loser of their assigned opening bout'
   const slot = (overrides, id) => field(overrides).find(b => b.id === id);
   assert.equal(field({}).length, 19);
   assert.deepEqual(slot({R8:{state:'live'}}, 'C4').names, ['Tomo Arai', null]);
-  assert.deepEqual(slot({R8:{winner:'Yuki Mita'}}, 'C4').names, ['Tomo Arai','Kai Ueda']);
-  const fought = {state:'live',names:['Tomo Arai','Yuki Mita']};
-  assert.deepEqual(slot({R8:{winner:'Yuki Mita'}, C4:fought}, 'C4').names, fought.names);
+  assert.deepEqual(slot({R8:{winner:'Jamie Lau'}}, 'C4').names, ['Tomo Arai','Kai Ueda']);
+  const fought = {state:'live',names:['Tomo Arai','Jamie Lau']};
+  assert.deepEqual(slot({R8:{winner:'Jamie Lau'}, C4:fought}, 'C4').names, fought.names);
 });

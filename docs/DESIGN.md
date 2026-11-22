@@ -494,7 +494,7 @@ Displays are read-only browser pages fed live from any enrolled device; HDMI fro
 
 A volunteer at the microphone gets a queue of short, editable scripts they can read aloud or copy. Court and match calls use the same confirmed pairing, public names and reporting court as the on-deck display. For a team match, name the next two individual competitors and their teams. The operator can also call finalists to assemble, page a missing player to a specific table, or enter a hall-wide notice such as a lunch break and restart time.
 
-For example, “On deck for Court B. Yui Noda in red and Haru Ono in white, please report to Court B.” If the bout moves while that call is queued, flag the old script and offer the updated call once the move is acknowledged. If the call has already gone out, offer a follow-up that names both courts so people already walking know to change direction.
+For example, “On deck for Court B. Clara Kim in red and Haru Ono in white, please report to Court B.” If the bout moves while that call is queued, flag the old script and offer the updated call once the move is acknowledged. If the call has already gone out, offer a follow-up that names both courts so people already walking know to change direction.
 
 A later option could play the reviewed script through the venue PA using an offline voice on the announcer’s laptop. The announcer chooses when to speak, can preview name pronunciation and can repeat or skip a call. The TV can keep its brief on-deck wording while the announcer reads a full sentence.
 

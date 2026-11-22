@@ -44,10 +44,10 @@ const bouts=consolationScenario?DraftLadder.matches({R8:{state:'live'}},{consola
   feeds:row.feeds.length?row.feeds:null,winner:row.winner,confirmedBy:done?'AM':null,
   marks:done?[{type:'men',side},{type:'kote',side}]:[]};
 }):[
- {id:'Q1',red:'Nao Sato',white:'Emi Kato',court:'A',status:'live',marks:[]},
- {id:'Q2',red:'Aki Mori',white:'Ren Ito',court:'A',status:paperScenario?'done':'ready',winner:paperScenario?'Aki Mori':null,marks:[],paperSample:paperScenario},
- {id:'Q3',red:'Yui Noda',white:'Haru Ono',court:'A',status:'ready',marks:[]},
- {id:'Q4',red:'Sora Abe',white:'Kai Ueda',court:'A',status:'ready',marks:[]},
+ {id:'Q1',red:'Mara Chen',white:'Emi Kato',court:'A',status:'live',marks:[]},
+ {id:'Q2',red:'Avery Tsang',white:'Min-jae Park',court:'A',status:paperScenario?'done':'ready',winner:paperScenario?'Avery Tsang':null,marks:[],paperSample:paperScenario},
+ {id:'Q3',red:'Clara Kim',white:'Haru Ono',court:'A',status:'ready',marks:[]},
+ {id:'Q4',red:'Rowan Fraser',white:'Kai Ueda',court:'A',status:'ready',marks:[]},
  ...[['S1','Q1','Q2'],['S2','Q3','Q4'],['F','S1','S2']].map(([id,...feeds])=>({id,feeds,court:'C',status:'waiting',marks:[]}))
 ];
 const targets={men:'Men',kote:'Kote',do:'Do',tsuki:'Tsuki',hansoku:'Hansoku'};
@@ -316,7 +316,7 @@ document.addEventListener('click',e=>{
  }
  if(d.act==='paper' && paperScenario){
  const paper=bouts.find(x=>x.id==='Q2');
- modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows Aki scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
+ modal('Correct Q2 from paper','<p>'+pair(paper)+' · Court A</p><p class="caption">The paper sheet shows '+displayName(paper.red)+' scored Men.</p><fieldset><legend>Confirmed strike for '+displayName(paper.red)+'</legend><div class="choices">'+Object.entries(targets).filter(([type])=>type!=='hansoku').map(([type,label])=>'<label class="choice"><input type="radio" name="corrected" value="'+type+'" required '+(type===revisions.at(-1).strike?'disabled':'')+'> '+label+'</label>').join('')+'</div></fieldset><label for="initials">Your initials (required)</label><input id="initials" type="text" maxlength="8" required autocomplete="off" pattern="[A-Za-zÀ-ÖØ-öø-ÿ]{1,8}" title="Enter one to eight letters" placeholder="e.g. AM">','Save correction',()=>{
  const corrected=el('form').querySelector('[name="corrected"]:checked');
  revisions.push({strike:corrected.value,initials:el('initials').value.toUpperCase()});say('Q2 corrected from paper. The original live card is in its history.')})
  }

@@ -143,7 +143,7 @@ el("preference-division").textContent=division.label;
 const paperScenario=new URLSearchParams(location.search).get("scenario")==="paper";
 const previousBout=paperScenario?"Q2":"R8";
 let timer=division.createClock(), live="Q1", previous=previousBout;
-const names={R8:DraftLadder.matches().find(bout=>bout.id==="R8").names,Q1:["Nao Sato","Emi Kato"],Q2:["Aki Mori","Ren Ito"],Q3:["Yui Noda","Haru Ono"],Q4:["Sora Abe","Kai Ueda"]};
+const names={R8:DraftLadder.matches().find(bout=>bout.id==="R8").names,Q1:["Mara Chen","Emi Kato"],Q2:["Avery Tsang","Min-jae Park"],Q3:["Clara Kim","Haru Ono"],Q4:["Rowan Fraser","Kai Ueda"]};
 const displayName=name=>DraftLadder.displayName(name);
 const pairName=id=>names[id].map(displayName).join(" / ");
 function resultLabel(result){
