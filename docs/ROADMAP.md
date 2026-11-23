@@ -46,11 +46,11 @@ Use a 10–15-person roster for personal walkthroughs. For the real UVic trial, 
 App shell (D22):
 - [x] `cmd/shinpanda`: local server on 127.0.0.1, opens the existing browser, "Shinpanda is running" status page with Quit
 - [x] Optional startup check with available memory, disk space, small durable saves and a disposable scoring rehearsal (D36)
-- [ ] UI framework chosen (Svelte or React), embedded with `go:embed`
+- [x] React UI bundled locally and embedded with `go:embed`
 - [ ] Builds for macOS, Linux, and Windows; signed macOS build
 
 Roster (Quick entry, Late arrivals, D4, D12):
-- [ ] Quick entry: type, Enter, next; paste a list; names shown as typed
+- [x] Quick entry: type, Enter, next; paste a list; names shown as typed
 - [ ] Duplicate-name hint and "(2)" display
 - [ ] Right-click for details, withdraw, remove
 - [ ] "Not here yet" and late arrivals with proposed placement
@@ -59,14 +59,14 @@ Roster (Quick entry, Late arrivals, D4, D12):
 Activities (Club sessions, D3, D13):
 - [ ] Round robin on any subset, with match count and time estimate
 - [ ] Red/white team match: team builder suggestions, balance indicator, shuffle, drag to swap, uneven teams (someone fights twice); point match default, kachinuki option
-- [ ] Bracket
+- [x] Single elimination and opening-round split with a consolation bracket
 - [ ] Free matches: "Next match" box and "Random pair"
 - [ ] Quick rule presets (Normal, Short, Lightning, custom), changeable mid-activity
 
 Scoring (Match flow):
 - [ ] Score screen: M/K/D/T, hansoku, undo; encho and hantei per tie policy; out-of-rules outcomes with confirmation
-- [ ] Final-result-only entry as smooth as live scoring
-- [ ] Optional timer using the current match length
+- [x] Final-result-only entry from the court, reporting order or draw, including winner-only paper sheets
+- [x] Optional court timer using the saved match length
 - [ ] Optional shinpan record per match
 
 Results and export (D27):
@@ -83,7 +83,7 @@ Registration (Registration, D18):
 Other:
 - [ ] Automatic backup scheduling (Failure modes and recovery)
 - [x] Interactive Whiteboard design draft for practice walkthroughs with roster paste, format and time comparisons, brackets, scoring and optional team activities.
-- [ ] Whiteboard mode for the UVic trial: open a blank bout row, enter red and white, and score immediately. Reuse names on later rows. Offer roster paste and tournament organization during the session.
+- [x] Whiteboard mode for the UVic walkthrough: open a blank bout row, enter red and white, and score immediately. Reuse names on later rows. Offer roster paste and tournament organization during the session.
 - [ ] Practice mode: sample club tournament, sandbox marking, one-button reset, guided tour, fast-forward (D5)
 - [ ] Newcomer UX: kendo terms with plain-language explanations, in-app glossary
 

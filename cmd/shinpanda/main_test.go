@@ -26,26 +26,26 @@ func TestStartupCheckRunsOnceAndWarningsReachStatusPage(t *testing.T) {
 		t.Fatalf("scanned %q", got)
 	}
 	quit := false
-	h := statusHandler(s, "127.0.0.1:54321", filepath.Join(dir, "settings.json"), defaultSettings(), nil, func() { quit = true })
+	h := testStatusHandler(s, "127.0.0.1:54321", filepath.Join(dir, "settings.json"), defaultSettings(), nil, func() { quit = true })
 	request := func(method, path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://127.0.0.1:54321"+path, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w
 	}
-	early := request("GET", "/")
+	early := request("GET", "/status")
 	if early.Code != 200 || early.Header().Get("Refresh") == "" {
 		t.Fatal("startup blocked on storage check")
 	}
 	s.started = time.Now().Add(-3 * time.Second)
-	slow := request("GET", "/")
+	slow := request("GET", "/status")
 	if slow.Header().Get("Refresh") != "" || !strings.Contains(slow.Body.String(), "Check again") {
 		t.Fatal("slow check keeps reloading the operator window")
 	}
 	close(release)
 	<-s.done
 	for range 2 {
-		page := request("GET", "/")
+		page := request("GET", "/status")
 		for _, v := range []string{"Available memory", "3.0 GiB", "Disk space available", "10.0 ms", "Test disk warning"} {
 			if !strings.Contains(page.Body.String(), v) {
 				t.Fatalf("status omitted %q", v)
@@ -79,7 +79,7 @@ func TestDisabledScanAndAppToggle(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "settings.json")
 	s := startCheck(dir, false, func(string) startupcheck.Report { panic("disabled scan invoked") })
-	h := statusHandler(s, "127.0.0.1:54321", path, settings{}, nil, func() {})
+	h := testStatusHandler(s, "127.0.0.1:54321", path, settings{}, nil, func() {})
 	post := func(v string) int {
 		r := httptest.NewRequest("POST", "http://127.0.0.1:54321/settings", strings.NewReader(url.Values{"enabled": {v}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -99,4 +99,10 @@ func TestDisabledScanAndAppToggle(t *testing.T) {
 	if got := post("bogus"); got != 400 {
 		t.Fatalf("invalid setting accepted: %d", got)
 	}
+}
+
+func testStatusHandler(s *scan, host, path string, prefs settings, err error, quit func()) http.Handler {
+	mux := http.NewServeMux()
+	mountStatus(mux, s, path, prefs, err, quit)
+	return protectLocal(host, mux)
 }

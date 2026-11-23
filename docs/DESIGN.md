@@ -389,7 +389,9 @@ Whiteboard mode is a zero-setup, fully independent scoring sheet: type two names
 
 ### How it works
 
-- **Start:** open the app and choose Whiteboard mode. No tournament, enrollment, divisions, or draws needed.
+Welcome lists saved club sessions and their progress. Continue opens Preparation before play and Court after a bout has begun. The roster, reporting order, ladder and results all refer to one bout ID. At a ready pairing, the volunteer can score live or enter a result from paper while another bout is on court.
+
+- **Start:** choose Start a club session from Welcome. No tournament, enrollment, divisions, or draws needed.
 - **First bout at the club:** the opening row has Red and White name fields. Type the pair and use the Court Desk controls on that row’s bout to score or start its optional clock. A volunteer can also record the final result directly in the row. Offer roster paste and tournament organization whenever the volunteer wants them.
 - **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
 - **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
@@ -615,7 +617,7 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 | App shell | None: the executable opens the existing browser (Edge/Chrome `--app` window where available, otherwise a normal tab) and shows a small "Shinpanda is running" status page with a Quit button, so closing a tab never leaves a hidden server running. Wails v3 (Go, multi-window, stable since Oct 2026) is the fallback if browser window control proves too fragile for TVs |
 | Builds | `CGO_ENABLED=0` cross-compiles for Windows, macOS, and Linux from any machine; CI produces unsigned artifacts |
 | Signing | Locally: Windows with jsign and the hardware token (one signature per exe), macOS signed and notarized |
-| UI | Svelte or React, embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
+| UI | React, bundled locally and embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
 | TV kiosk app | Minimal Android WebView app with mDNS lookup and pairing code (Fire TV, Google TV) |
 | Raspberry Pi | Chromium kiosk image pointing at discovered server |
 

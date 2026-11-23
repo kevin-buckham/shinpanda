@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kevin-buckham/shinpanda/internal/session"
 	"github.com/kevin-buckham/shinpanda/internal/startupcheck"
 )
 
@@ -78,10 +79,9 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	},
 }).Parse(statusHTML))
 
-func statusHandler(s *scan, host, path string, prefs settings, configErr error, quit func()) http.Handler {
-	mux := http.NewServeMux()
+func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, configErr error, quit func()) {
 	var mu sync.Mutex
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		mu.Lock()
 		v, err := prefs, configErr
 		mu.Unlock()
@@ -130,13 +130,16 @@ func statusHandler(s *scan, host, path string, prefs settings, configErr error, 
 		}
 		configErr = err
 		mu.Unlock()
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, "/status", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintln(w, "Shinpanda has closed. You can close this tab.")
 		quit()
 	})
+}
+
+func protectLocal(host string, mux http.Handler) http.Handler {
 	protected := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
@@ -145,7 +148,7 @@ func statusHandler(s *scan, host, path string, prefs settings, configErr error, 
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		protected.ServeHTTP(w, r)
 	})
 }
@@ -221,7 +224,17 @@ func run() error {
 	ctx, quit := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer quit()
 	s := startCheck(*data, configErr == nil && prefs.StartupCheckEnabled, startupcheck.Check)
-	srv := http.Server{Handler: statusHandler(s, host, *config, prefs, configErr, quit), ReadHeaderTimeout: 5 * time.Second}
+	service, err := session.Open(*data)
+	if err != nil {
+		_ = ln.Close()
+		return fmt.Errorf("open club sessions: %w", err)
+	}
+	defer func() {
+		if err := service.Close(); err != nil {
+			log.Printf("close club sessions: %v", err)
+		}
+	}()
+	srv := http.Server{Handler: appHandler(s, host, *config, prefs, configErr, quit, service), ReadHeaderTimeout: 5 * time.Second}
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Serve(ln) }()
 	url := "http://" + host + "/"
