@@ -39,6 +39,8 @@ Goal: the domain model and log, with no UI, proven by tests.
 
 Goal: run a UVic Kendo in-house practice day on one laptop with no TV, usable by people new to kendo (D2–D5).
 
+Use 15 competitors for the first volunteer walkthrough. A suggested one-court format is three round-robin pools of five, giving each competitor four bouts and the desk 30 results to record. For a 10-person practice, two pools of five give 20 bouts. Let the organizer choose the format after seeing the bout count.
+
 App shell (D22):
 - [x] `cmd/shinpanda`: local server on 127.0.0.1, opens the existing browser, "Shinpanda is running" status page with Quit
 - [x] Optional startup check with available memory, disk space, small durable saves and a disposable scoring rehearsal (D36)
