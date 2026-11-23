@@ -29,6 +29,46 @@ var ErrRequestConflict = errors.New("request ID already used for different input
 // commit together. Request IDs are stable across operators' retries and log
 // recovery. The physical timestamp is sampled again on each attempt.
 func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID string, draft EventDraft, physical int64) (core.Event, error) {
+	events, err := s.WriteBatch(device, key, []WriteRequest{{ID: requestID, Draft: draft}}, physical)
+	if err != nil {
+		return core.Event{}, err
+	}
+	return events[0], nil
+}
+
+// WriteRequest binds a stable retry ID to one event in an operator action.
+type WriteRequest struct {
+	ID    string
+	Draft EventDraft
+}
+
+// WriteBatch commits all signed events, receipts and bout projections together.
+// A later draft in the command sees the earlier drafts' tentative state.
+func (s *Store) WriteBatch(device core.DeviceID, key ed25519.PrivateKey, requests []WriteRequest, physical int64) ([]core.Event, error) {
+	s.reducerMu.Lock()
+	defer s.reducerMu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("begin durable write: %w", err)
+	}
+	defer rollback(tx)
+	events := make([]core.Event, 0, len(requests))
+	for _, r := range requests {
+		event, err := s.writeTx(tx, device, key, r.ID, r.Draft, physical)
+		if err != nil {
+			s.reducer = nil
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	if err := commit(tx); err != nil {
+		s.reducer = nil
+		return nil, err
+	}
+	return events, nil
+}
+
+func (s *Store) writeTx(tx *sql.Tx, device core.DeviceID, key ed25519.PrivateKey, requestID string, draft EventDraft, physical int64) (core.Event, error) {
 	if strings.TrimSpace(requestID) == "" {
 		return core.Event{}, errors.New("empty request ID")
 	}
@@ -40,13 +80,6 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 		return core.Event{}, fmt.Errorf("encode intent: %w", err)
 	}
 	digest := sha256.Sum256(intent)
-	s.reducerMu.Lock()
-	defer s.reducerMu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return core.Event{}, fmt.Errorf("begin durable write: %w", err)
-	}
-	defer rollback(tx)
 	var active sql.NullString
 	if err := tx.QueryRow("SELECT active_writer FROM log_config").Scan(&active); err != nil {
 		return core.Event{}, fmt.Errorf("read active writer: %w", err)
@@ -125,7 +158,7 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 	}
 	event.Request = &core.RequestReceipt{ID: requestID, Digest: digest}
 	event = core.Sign(event, key)
-	// Admission mutates the reducer. Publish it again only after commit.
+	// Admission mutates the reducer. The batch owns it until commit and discards it on rollback.
 	s.reducer = nil
 	if err := reducer.Admit(event); err != nil {
 		return core.Event{}, fmt.Errorf("admit event: %w", err)
@@ -137,9 +170,6 @@ func (s *Store) Write(device core.DeviceID, key ed25519.PrivateKey, requestID st
 		return core.Event{}, fmt.Errorf("persist receipt: %w", err)
 	}
 	if err := saveBouts(tx, reducer, saved != revision); err != nil {
-		return core.Event{}, err
-	}
-	if err := commit(tx); err != nil {
 		return core.Event{}, err
 	}
 	s.reducer = reducer

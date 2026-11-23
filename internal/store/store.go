@@ -26,10 +26,20 @@ type Store struct {
 }
 
 // Open opens or creates an event database.
-func Open(path string) (*Store, error) {
+func Open(path string) (*Store, error) { return openDatabase(path, false) }
+
+// OpenExisting opens a previously created event log, failing if its file was lost.
+func OpenExisting(path string) (*Store, error) { return openDatabase(path, true) }
+
+func openDatabase(path string, existing bool) (*Store, error) {
 	uri, err := databaseURI(path)
 	if err != nil {
 		return nil, err
+	}
+	if existing {
+		q := uri.Query()
+		q.Set("mode", "rw")
+		uri.RawQuery = q.Encode()
 	}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
