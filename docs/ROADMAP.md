@@ -39,7 +39,7 @@ Goal: the domain model and log, with no UI, proven by tests.
 
 Goal: run a UVic Kendo in-house practice day on one laptop with no TV, usable by people new to kendo (D2–D5).
 
-Use a 10–15-person roster for personal walkthroughs. For the real UVic trial, start in Paper mode and let the organizer set up the tournament and enter the actual players at the desk.
+Use a 10–15-person roster for personal walkthroughs. For the real UVic trial, start in Paper mode. A volunteer can enter the first pair and start scoring immediately.
 
 App shell (D22):
 - [x] `cmd/shinpanda`: local server on 127.0.0.1, opens the existing browser, "Shinpanda is running" status page with Quit
@@ -80,7 +80,7 @@ Registration (Registration, D18):
 
 Other:
 - [ ] Automatic backup scheduling (Failure modes and recovery)
-- [ ] Paper mode for the UVic trial: quickly configure a tournament, type or paste its roster, and add players as they arrive. Immediate freeform score entry stays available.
+- [ ] Paper mode for the UVic trial: open a blank bout row, enter red and white, and score immediately. Reuse names on later rows. Offer roster paste and tournament organization during the session.
 - [ ] Practice mode: sample club tournament, sandbox marking, one-button reset, guided tour, fast-forward (D5)
 - [ ] Newcomer UX: kendo terms with plain-language explanations, in-app glossary
 
