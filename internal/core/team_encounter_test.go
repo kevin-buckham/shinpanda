@@ -315,3 +315,26 @@ func TestFinalKachinukiDrawRetainsAvailableBench(t *testing.T) {
 		t.Fatalf("later withdrawal changed completed match: %+v", got)
 	}
 }
+
+func TestTeamUnreportedScoresOnlyBlockIpponTiebreak(t *testing.T) {
+	for _, tied := range []bool{true, false} {
+		f := encounterSetup(t, PointMatch, []int{1, 2}, []int{3, 4})
+		b := f.encounter().Bouts[0]
+		p := ResultPayload{MatchID: b.ID, Source: "paper", ScoreUnreported: true, Outcome: RecordedOutcome{Kind: OutcomePoints, Winner: b.RedID}}
+		raw, err := f.state().PrepareMatchPayload(MatchEnded, p, "AB", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.add(f.court, MatchEnded, raw, nil)
+		next := f.encounter().Bouts[1]
+		if tied {
+			f.result(next, 0, 1)
+		} else {
+			f.result(next, 1, 0)
+		}
+		got := f.encounter()
+		if !got.ScoreUnreported || got.NeedsScore != tied || got.NeedsRepresentatives || (got.Winner == "") != tied {
+			t.Fatalf("tied %v: %+v", tied, got)
+		}
+	}
+}

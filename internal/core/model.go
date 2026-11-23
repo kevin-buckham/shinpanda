@@ -115,6 +115,10 @@ type Court struct {
 
 // Competitor is one tournament registration, optionally linked to a club member.
 type Competitor struct {
+	PracticeOrder int    `json:"practice_order,omitempty"`
+	PracticeGroup string `json:"practice_group,omitempty"`
+	NotReady      bool   `json:"not_ready,omitempty"`
+
 	ID           EntityID     `json:"id"`
 	Name         Name         `json:"name"`
 	DojoID       EntityID     `json:"dojo_id,omitempty"`
@@ -193,6 +197,8 @@ type MatchDefinition struct {
 
 // Match combines the scheduled pairing, live tally and confirmed decision.
 type Match struct {
+	StartEvent EventID
+
 	ResultSource                                 string      // Reported source of the current official score.
 	RulesRecorded                                bool        // The court signed its effective rules for this bout.
 	Scorecard                                    []ScoreMark // Live marks in scoring order, including waved-off points.
@@ -213,6 +219,12 @@ type Match struct {
 
 // TournamentState contains tournament entities and event diagnostics in canonical order.
 type TournamentState struct {
+	PlayoffDecisions       []PoolPlayoff
+	PracticeOmitted        map[EntityID]bool
+	PracticePoolExclusions map[EntityID][]EntityID
+	PracticeActivities     []PracticeActivity
+	PracticeTiming         *PracticeTiming
+
 	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.
 	Clearances      map[EntityID]EventID
 	Encounters      map[EntityID]TeamEncounterDefinition
@@ -287,12 +299,13 @@ type StageRuleChange struct {
 
 // ResultPayload confirms a decision using the supplied score or the live tally.
 type ResultPayload struct {
-	Source    string          `json:"source,omitempty"`
-	Note      string          `json:"note,omitempty"`
-	Scorecard *[]ScoreMark    `json:"scorecard,omitempty"`
-	MatchID   EntityID        `json:"match_id"`
-	Outcome   RecordedOutcome `json:"outcome"`
-	Score     *BoutScore      `json:"score,omitempty"`
+	ScoreUnreported bool            `json:"score_unreported,omitempty"`
+	Source          string          `json:"source,omitempty"`
+	Note            string          `json:"note,omitempty"`
+	Scorecard       *[]ScoreMark    `json:"scorecard,omitempty"`
+	MatchID         EntityID        `json:"match_id"`
+	Outcome         RecordedOutcome `json:"outcome"`
+	Score           *BoutScore      `json:"score,omitempty"`
 }
 
 // ScoreAction identifies the competitor receiving a point or committing a foul.

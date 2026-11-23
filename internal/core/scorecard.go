@@ -137,9 +137,10 @@ func (p ScorecardEdit) editedMarks(m Match, event EventID) ([]ScoreMark, error) 
 
 // ScoreRevision records the marks, totals and decision at one point in the audit.
 type ScoreRevision struct {
-	Marks   []ScoreMark
-	Score   BoutScore
-	Outcome *RecordedOutcome
+	ScoreUnreported bool `json:",omitempty"`
+	Marks           []ScoreMark
+	Score           BoutScore
+	Outcome         *RecordedOutcome
 }
 
 // ScoreCorrection shows the signed author and both sides of an accepted edit.
@@ -158,7 +159,7 @@ func (m Match) revision() ScoreRevision {
 	if m.Result != nil {
 		marks = m.OfficialScorecard
 	}
-	return ScoreRevision{slices.Clone(marks), m.Score, m.Outcome}
+	return ScoreRevision{Marks: slices.Clone(marks), Score: m.Score, Outcome: m.Outcome, ScoreUnreported: m.Result != nil && m.Result.ScoreUnreported}
 }
 
 func tallyCard(m Match, marks []ScoreMark, newOrigin EventID) (BoutScore, error) {

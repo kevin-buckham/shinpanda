@@ -36,8 +36,9 @@ type TeamRepresentativeSelection struct {
 
 // TeamBout retains the court's actual pair alongside the pair expected by the lineup.
 type TeamBout struct {
-	ID       EntityID
-	Expected BoutParticipants
+	ScoreUnreported bool `json:",omitempty"`
+	ID              EntityID
+	Expected        BoutParticipants
 	BoutParticipants
 	RedIppon, WhiteIppon                                   int
 	WinningTeam                                            EntityID
@@ -53,6 +54,8 @@ type TeamEncounterResult struct {
 	RedIppon, WhiteIppon *big.Int
 	Winner               EntityID
 	NeedsRepresentatives bool
+	NeedsScore           bool `json:",omitempty"`
+	ScoreUnreported      bool `json:",omitempty"`
 	// Provisional marks a projection that includes unconfirmed automatic forfeits.
 	Provisional bool
 	remainder   TeamRemainder
@@ -155,6 +158,7 @@ func (s *TournamentState) encounterBout(d TeamEncounterDefinition, id EntityID, 
 		b.ParticipantConflict = b.Expected != b.BoutParticipants
 		if m.Result != nil {
 			b.Complete = true
+			b.ScoreUnreported = m.Result.ScoreUnreported
 			b.Forfeit = m.Result.Kind == OutcomeFusen
 			b.RedIppon = m.Result.RedIppon
 			b.WhiteIppon = m.Result.WhiteIppon
@@ -220,8 +224,12 @@ func (s *TournamentState) TeamEncounter(id EntityID) (TeamEncounterResult, error
 		if !b.Complete {
 			break
 		}
-		result.RedIppon.Add(result.RedIppon, big.NewInt(int64(b.RedIppon)))
-		result.WhiteIppon.Add(result.WhiteIppon, big.NewInt(int64(b.WhiteIppon)))
+		if b.ScoreUnreported {
+			result.ScoreUnreported = true
+		} else {
+			result.RedIppon.Add(result.RedIppon, big.NewInt(int64(b.RedIppon)))
+			result.WhiteIppon.Add(result.WhiteIppon, big.NewInt(int64(b.WhiteIppon)))
+		}
 		survivor = BoutParticipants{}
 		if b.WinningTeam == red.TeamID {
 			result.RedWins++
@@ -275,7 +283,9 @@ func (s *TournamentState) TeamEncounter(id EntityID) (TeamEncounterResult, error
 			}
 		} else {
 			lead = cmp.Compare(result.RedWins, result.WhiteWins)
-			if lead == 0 {
+			if lead == 0 && result.ScoreUnreported {
+				result.NeedsScore = true
+			} else if lead == 0 {
 				lead = result.RedIppon.Cmp(result.WhiteIppon)
 			}
 		}
@@ -285,6 +295,9 @@ func (s *TournamentState) TeamEncounter(id EntityID) (TeamEncounterResult, error
 		case 1:
 			result.Winner = red.TeamID
 		default:
+			if result.NeedsScore {
+				break
+			}
 			result.NeedsRepresentatives = true
 			for i, pair := range s.Representatives[id] {
 				b := s.encounterBout(d, teamBoutID(id, true, i), pair, true)

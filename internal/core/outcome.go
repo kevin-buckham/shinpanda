@@ -115,6 +115,7 @@ func (o RecordedOutcome) ValidateScore(red, white EntityID, score BoutScore, rul
 
 // MatchResult is a confirmed decision with its standings contributions and advisories.
 type MatchResult struct {
+	ScoreUnreported      bool `json:",omitempty"`
 	Kind                 OutcomeKind
 	Winner               EntityID
 	RedIppon, WhiteIppon int      // Pool totals including any configured decision award.
@@ -124,7 +125,11 @@ type MatchResult struct {
 
 // DeriveResult applies a structurally valid decision to a match under its captured rules.
 func DeriveResult(red, white EntityID, score BoutScore, o RecordedOutcome, rules MatchRules) MatchResult {
-	result := MatchResult{Kind: o.Kind, RedIppon: score.RedIppon + score.WhiteHansoku/2, WhiteIppon: score.WhiteIppon + score.RedHansoku/2}
+	return deriveResult(red, white, score, o, rules, false)
+}
+
+func deriveResult(red, white EntityID, score BoutScore, o RecordedOutcome, rules MatchRules, unreported bool) MatchResult {
+	result := MatchResult{ScoreUnreported: unreported, Kind: o.Kind, RedIppon: score.RedIppon + score.WhiteHansoku/2, WhiteIppon: score.WhiteIppon + score.RedHansoku/2}
 	r, w := result.RedIppon, result.WhiteIppon
 	if r > rules.IpponToWin || w > rules.IpponToWin || (r == rules.IpponToWin && w == rules.IpponToWin) {
 		result.Flags = append(result.Flags, "Score exceeds the match's ippon limit.")
@@ -134,7 +139,9 @@ func DeriveResult(red, white EntityID, score BoutScore, o RecordedOutcome, rules
 	}
 	switch o.Kind {
 	case OutcomePoints:
-		if r > w {
+		if unreported {
+			result.Winner = o.Winner
+		} else if r > w {
 			result.Winner = red
 		} else if w > r {
 			result.Winner = white
@@ -142,12 +149,12 @@ func DeriveResult(red, white EntityID, score BoutScore, o RecordedOutcome, rules
 			result.Flags = append(result.Flags, "Points are level at the recorded decision.")
 		}
 	case OutcomeHikiwake:
-		if !rules.Tie.AllowHikiwake || r != w || (rules.Tie.AfterEncho == OutcomeHikiwake && score.Encho < rules.Tie.EnchoLimit) {
+		if !rules.Tie.AllowHikiwake || r != w || (!unreported && rules.Tie.AfterEncho == OutcomeHikiwake && score.Encho < rules.Tie.EnchoLimit) {
 			result.Flags = append(result.Flags, "Draw outside the match rules.")
 		}
 	case OutcomeHantei:
 		result.Winner = o.Winner
-		if r != w || rules.Tie.EnchoLimit != score.Encho || rules.Tie.AfterEncho != OutcomeHantei {
+		if r != w || (!unreported && rules.Tie.EnchoLimit != score.Encho) || rules.Tie.AfterEncho != OutcomeHantei {
 			result.Flags = append(result.Flags, "Referee decision outside the tie policy.")
 		}
 	case OutcomeKiken, OutcomeFusen:

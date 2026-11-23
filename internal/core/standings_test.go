@@ -195,3 +195,22 @@ func TestPoolTotalsOverflow(t *testing.T) {
 		})
 	}
 }
+
+func TestUnreportedScoresOnlyBlockIpponTiebreak(t *testing.T) {
+	s := poolTestState("a", "b", "c")
+	addPoolTestResult(s, "a", "b", "a", 0, 0)
+	s.Matches["a-b"].Result.ScoreUnreported = true
+	addPoolTestResult(s, "a", "c", "a", 1, 0)
+	addPoolTestResult(s, "b", "c", "b", 1, 0)
+	rows, err := s.PoolStandings("pool")
+	if err != nil || rows[0].NeedsScore || rows[0].Rank != 1 || !rows[0].ScoreUnreported {
+		t.Fatalf("decided by wins: %+v %v", rows, err)
+	}
+	addPoolTestResult(s, "a", "c", "c", 0, 2)
+	rows, err = s.PoolStandings("pool")
+	for _, row := range rows {
+		if err != nil || !row.NeedsScore || row.Rank != 1 || row.NeedsPlayoff {
+			t.Fatalf("ippon tiebreak: %+v %v", rows, err)
+		}
+	}
+}

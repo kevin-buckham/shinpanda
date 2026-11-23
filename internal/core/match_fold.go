@@ -16,6 +16,9 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	if err != nil {
 		return err
 	}
+	if s.PracticeOmitted[ref.MatchID] {
+		return fmt.Errorf("this assignment was closed after a withdrawal")
+	}
 	m, ok := s.Matches[ref.MatchID]
 	if !ok {
 		m, err = s.scheduledBout(ref.MatchID, e)
@@ -94,6 +97,9 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		}
 		m.Called = true
 	case MatchStarted:
+		if !m.Started {
+			m.StartEvent = e.ID
+		}
 		m.Started = true
 	case ScorecardCorrected:
 		p, err := decode[ScorecardEdit](e)
@@ -144,7 +150,14 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			m.Score = before.Score
 			m.OfficialScorecard = before.Marks
 		}
-		if p.Scorecard != nil {
+		unreported := p.ScoreUnreported || (resultEdit && p.Scorecard == nil && p.Score == nil && before.ScoreUnreported)
+		if unreported {
+			if p.Score != nil || p.Scorecard != nil {
+				return fmt.Errorf("unreported score conflicts with supplied totals or marks")
+			}
+			m.Score = BoutScore{}
+			m.OfficialScorecard = nil
+		} else if p.Scorecard != nil {
 			score, err := tallyCard(m, *p.Scorecard, EventID{})
 			if err != nil {
 				return err
@@ -165,8 +178,8 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		if err := p.Outcome.ValidateScore(m.RedID, m.WhiteID, m.Score, *m.Rules); err != nil {
 			return err
 		}
-		result := DeriveResult(m.RedID, m.WhiteID, m.Score, p.Outcome, *m.Rules)
-		if !resultEdit || p.Source != "" || m.Score != before.Score || !slices.Equal(m.OfficialScorecard, before.Marks) {
+		result := deriveResult(m.RedID, m.WhiteID, m.Score, p.Outcome, *m.Rules, unreported)
+		if !resultEdit || p.Source != "" || unreported != before.ScoreUnreported || m.Score != before.Score || !slices.Equal(m.OfficialScorecard, before.Marks) {
 			m.ResultSource = p.Source
 		}
 		m.Result = &result

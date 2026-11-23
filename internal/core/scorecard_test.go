@@ -227,3 +227,33 @@ func TestInitialPaperResultSource(t *testing.T) {
 		t.Fatal("void preserved result source")
 	}
 }
+
+func TestUnreportedPaperCorrection(t *testing.T) {
+	s := scorecardFixture()
+	p := ResultPayload{MatchID: "bout", Source: "paper", Outcome: RecordedOutcome{Kind: OutcomePoints, Winner: "red"}, ScoreUnreported: true}
+	for i := range 3 {
+		typ := MatchEnded
+		var prev *EventID
+		if i > 0 {
+			typ = ResultCorrected
+			id := s.Matches["bout"].ResultEvent
+			prev = &id
+			p.ScoreUnreported = false
+		}
+		if i == 2 {
+			p.Score = &BoutScore{}
+			p.Outcome = RecordedOutcome{Kind: OutcomeHikiwake}
+		}
+		body, _ := json.Marshal(p)
+		if err := s.matchEvent(Event{ID: EventID{"owner", uint64(i + 1)}, Type: typ, Payload: body, Operator: "AA", Supersedes: prev}, "main"); err != nil {
+			t.Fatal(err)
+		}
+		m := s.Matches["bout"]
+		if m.Result.ScoreUnreported != (i < 2) || (i < 2 && (m.Result.Winner != "red" || len(m.Result.Flags) > 0)) {
+			t.Fatalf("step %d: %+v", i, m.Result)
+		}
+		if i == 2 && !m.Corrections[1].Before.ScoreUnreported {
+			t.Fatal("lost unreported score history")
+		}
+	}
+}

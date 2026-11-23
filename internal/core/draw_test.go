@@ -316,3 +316,45 @@ func TestEmptyConsolationBranchAdvancesRemainingEntrant(t *testing.T) {
 		t.Fatal("bypassed an actual bout awaiting its result")
 	}
 }
+
+func TestReviewedByeFollowsOpeningResultRevision(t *testing.T) {
+	for _, reassigned := range []bool{false, true} {
+		s := lateFixture(Elimination)
+		stage := lateID(7)
+		source, semi, final := lateID(30), lateID(31), lateID(32)
+		first, other, third := lateID(1), lateID(2), lateID(3)
+		s.Matches[source] = Match{ID: source, StageID: stage, Round: 1, RedID: first, WhiteID: other, ResultEvent: EventID{"court", 1}, Outcome: &RecordedOutcome{Kind: OutcomeFusen, Affected: other}, Result: &MatchResult{Kind: OutcomeFusen, Winner: first}}
+		s.Schedule[semi] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: semi, StageID: stage, Round: 2, Red: ScheduleSlot{FirstLossOf: source}, White: ScheduleSlot{CompetitorID: first}}}
+		s.Schedule[final] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: final, StageID: stage, Round: 3, Red: ScheduleSlot{WinnerOf: semi}, White: ScheduleSlot{CompetitorID: third}}}
+		err := s.defineFeed(FeedChange{ScheduleSlotChange: ScheduleSlotChange{MatchID: semi, Side: "red", Slot: ScheduleSlot{Bye: true}}, CloseFirstLoss: &FirstLossClosure{SourceID: source, ResultEvent: s.Matches[source].ResultEvent}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.refreshSchedule(EventID{})
+		if reassigned {
+			change := ScheduleSlotChange{MatchID: semi, Side: "red", Slot: ScheduleSlot{CompetitorID: other}}
+			raw, err := json.Marshal(change)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.scheduleEvent(Event{Type: ScheduleSlotChanged, Payload: raw}); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			s.Matches[final] = Match{ID: final, RedID: first, WhiteID: third, Started: true}
+		}
+		m := s.Matches[source]
+		m.ResultEvent = EventID{"court", 2}
+		m.Outcome = &RecordedOutcome{Kind: OutcomePoints, Winner: first}
+		m.Result = &MatchResult{Kind: OutcomePoints, Winner: first}
+		s.Matches[source] = m
+		s.refreshSchedule(m.ResultEvent)
+		if reassigned {
+			if s.Schedule[semi].Red.CompetitorID != other {
+				t.Fatal("restored old feed over organizer replacement")
+			}
+		} else if s.Schedule[semi].Red.FirstLossOf != source || s.Schedule[semi].RedID != other || !s.Schedule[final].ParticipantConflict || s.Matches[final].RedID != first {
+			t.Fatalf("stale bye survived correction; semi %+v final %+v", s.Schedule[semi], s.Schedule[final])
+		}
+	}
+}

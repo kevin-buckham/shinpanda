@@ -243,6 +243,11 @@ func (s *TournamentState) defineFeed(p FeedChange) error {
 			actual.Result == nil || actual.Result.Winner == "" || s.firstLossLoser(closure.SourceID) != "" {
 			return fmt.Errorf("bye requires the reviewed first-loss result and an ineligible loser")
 		}
+		if p.Side == "red" {
+			m.RedClosure = closure
+		} else {
+			m.WhiteClosure = closure
+		}
 		*slot = p.Slot
 		s.Schedule[m.ID] = m
 		return nil

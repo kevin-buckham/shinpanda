@@ -53,6 +53,9 @@ type BoutParticipants struct {
 
 // ScheduledMatch retains both the slot sources and their current resolution.
 type ScheduledMatch struct {
+	// A reviewed bye remains binding for the signed result the organizer saw.
+	RedClosure, WhiteClosure *FirstLossClosure `json:",omitempty"`
+
 	ScheduledMatchDefinition
 	BoutParticipants
 	Called              bool
@@ -228,6 +231,8 @@ func (s *TournamentState) refreshSchedule(event EventID) {
 		}
 		visited[id] = true
 		p := s.Schedule[id]
+		s.revalidateClosure(&p.Red, &p.RedClosure)
+		s.revalidateClosure(&p.White, &p.WhiteClosure)
 		// First-loss eligibility can depend on a bye several rounds upstream.
 		// Resolve its current entrants before reading the consolation feed.
 		for _, slot := range []ScheduleSlot{p.Red, p.White} {
@@ -249,5 +254,22 @@ func (s *TournamentState) refreshSchedule(event EventID) {
 	}
 	for _, id := range slices.Sorted(maps.Keys(s.Schedule)) {
 		resolveMatch(id)
+	}
+}
+
+// Replacing a closed slot with another feed or a late entrant supersedes the
+// closure. A correction to the reviewed result reopens an unchanged closed slot.
+func (s *TournamentState) revalidateClosure(slot *ScheduleSlot, reviewed **FirstLossClosure) {
+	closure := *reviewed
+	if closure == nil {
+		return
+	}
+	if !slot.Bye {
+		*reviewed = nil
+		return
+	}
+	if s.Matches[closure.SourceID].ResultEvent != closure.ResultEvent {
+		*slot = ScheduleSlot{FirstLossOf: closure.SourceID}
+		*reviewed = nil
 	}
 }

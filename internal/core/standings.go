@@ -59,6 +59,8 @@ type Standing struct {
 	Points                 int
 	IpponFor, IpponAgainst int
 	NeedsPlayoff           bool
+	ScoreUnreported        bool `json:",omitempty"`
+	NeedsScore             bool `json:",omitempty"`
 }
 
 type poolPair struct{ first, second EntityID }
@@ -78,7 +80,7 @@ func (s TournamentState) PoolStandings(poolID EntityID) ([]Standing, error) {
 	return rows, err
 }
 
-func (s TournamentState) poolStandings(poolID EntityID) ([]Standing, bool, error) {
+func (s TournamentState) rawPoolStandings(poolID EntityID) ([]Standing, bool, error) {
 	pool, ok := s.Pools[poolID]
 	if !ok {
 		return nil, false, fmt.Errorf("pool %q unavailable", poolID)
@@ -104,6 +106,9 @@ func (s TournamentState) poolStandings(poolID EntityID) ([]Standing, bool, error
 	}
 	entries := make(map[EntityID]*Standing, len(pool.CompetitorIDs))
 	for _, id := range pool.CompetitorIDs {
+		if slices.Contains(s.PracticePoolExclusions[poolID], id) {
+			continue
+		}
 		if _, ok := entries[id]; ok {
 			return nil, false, fmt.Errorf("duplicate competitor %q in pool %q", id, poolID)
 		}
@@ -112,7 +117,7 @@ func (s TournamentState) poolStandings(poolID EntityID) ([]Standing, bool, error
 	duels := make(map[poolPair]int)
 	played := make(map[poolPair]bool)
 	for _, m := range s.Matches {
-		if m.PoolID != poolID || m.Result == nil {
+		if m.PoolID != poolID || m.Result == nil || slices.Contains(s.PracticePoolExclusions[poolID], m.RedID) || slices.Contains(s.PracticePoolExclusions[poolID], m.WhiteID) {
 			continue
 		}
 		result := m.Result
@@ -124,7 +129,10 @@ func (s TournamentState) poolStandings(poolID EntityID) ([]Standing, bool, error
 			return nil, false, fmt.Errorf("pool %q has a result with invalid participants", poolID)
 		}
 		played[poolPair{min(m.RedID, m.WhiteID), max(m.RedID, m.WhiteID)}] = true
-		if !addPoolTotal(&red.IpponFor, result.RedIppon) || !addPoolTotal(&red.IpponAgainst, result.WhiteIppon) ||
+		if result.ScoreUnreported {
+			red.ScoreUnreported = true
+			white.ScoreUnreported = true
+		} else if !addPoolTotal(&red.IpponFor, result.RedIppon) || !addPoolTotal(&red.IpponAgainst, result.WhiteIppon) ||
 			!addPoolTotal(&white.IpponFor, result.WhiteIppon) || !addPoolTotal(&white.IpponAgainst, result.RedIppon) {
 			return nil, false, fmt.Errorf("pool %q standings totals out of range", poolID)
 		}
@@ -175,6 +183,13 @@ func rankPoolGroup(group []Standing, rank int, order []Tiebreak, duels map[poolP
 		return
 	}
 	criterion := order[0]
+	if (criterion == TiebreakIpponFor || criterion == TiebreakIpponAgainst) && slices.ContainsFunc(group, func(r Standing) bool { return r.ScoreUnreported }) {
+		for i := range group {
+			group[i].Rank = rank
+			group[i].NeedsScore = true
+		}
+		return
+	}
 	if criterion == TiebreakHeadToHead && len(group) != 2 {
 		rankPoolGroup(group, rank, order[1:], duels, complete)
 		return
