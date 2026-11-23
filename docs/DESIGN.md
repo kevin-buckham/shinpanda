@@ -389,6 +389,7 @@ Paper mode is a zero-setup, fully independent scoring sheet: type two names, rec
 ### How it works
 
 - **Start:** open the app and choose Paper mode. No tournament, enrollment, divisions, or draws needed.
+- **Quick tournament setup for the UVic trial:** the organizer can name the tournament, paste a roster or type one competitor per line, and choose an activity. Keep adding players from the sheet as they arrive. Quick setup is optional for freeform scoring.
 - **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
 - **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
 - **Keyboard first:** Tab between cells, Enter for a new row. A fast operator never touches the mouse.

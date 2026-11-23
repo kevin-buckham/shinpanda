@@ -42,7 +42,7 @@ Last updated: 2026-11-23.
 
 Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournament-replay.md) for the recorded fixture, replay command and timing methodology.
 
-Plan the first Phase 2 walkthrough around a 15-person UVic roster, with a 10-person example for a smaller practice. Start by pasting the whole roster, scoring a bout and reopening the saved session.
+The 15-person walkthrough is a personal sandbox with separate junior and adult rounds and fixed-lineup team practice. Before a real UVic trial, deliver Paper mode with quick tournament setup, roster entry by typing or pasting, and the ability to add players during the session.
 
 1. **Continue Phase 2 with the single-laptop club session.** Try the [competing desk and court TV drafts](design-drafts/index.html) with a scorer and a waiting competitor. Decide between Svelte and React for the embedded UI. Use the roadmap's first club workflow to connect quick entry, match scoring and paper corrections to the durable writer. Keep court queues keyed by bout ID so Phase 5 can reassign pending work, including whole rounds. D35 allows any table to initiate a routine move and leaves formal sign-off to a future tournament setting.
 2. Deliver practice mode and day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
