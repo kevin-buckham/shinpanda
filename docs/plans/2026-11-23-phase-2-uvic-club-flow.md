@@ -1,0 +1,46 @@
+# Phase 2 implementation plan for the UVic club flow
+
+**First milestone.** A volunteer can prepare a one-court practice on Friday, reopen it on Sunday, run a different ready bout when someone is late, score live or enter the official paper result, and hand the laptop to another volunteer. The next volunteer can see who is up, what happened, and who corrected it. Use one laptop, its existing browser, and fictional competitors during development.
+
+Build in the order the volunteer encounters the screens. Carry one real bout through the first step, then expand each screen. Use the [Whiteboard](../design-drafts/whiteboard.html) for roster and format interactions, the [Court Desk](../design-drafts/court-first.html) for live scoring, and the [scoresheet](../design-drafts/scoresheet.html) for compact result entry. In the app these are views of the same session and bout. The personal schedule and the browser-local drafts remain design references.
+
+## 1. Welcome, start and continue
+
+- [ ] Extend the loopback app in `cmd/shinpanda`. Choose Svelte or React for the embedded UI in this first slice, based on an offline build, keyboard use and the two-name entry form. Keep the startup check, settings and Quit accessible from Welcome.
+- [ ] On a fresh laptop, show **Start a club session**. With local sessions, lead with **Continue [session name]**, date, court and progress. Continue opens the roster and prepared draw before play, or Court once play has begun. Allow an older session to be reopened. **Join a tournament** and **Open from file or USB** may appear as labelled previews. A future setup file creates a new event, a saved tournament resumes its identity, and joining a running event attaches a station. The existing app settings file holds laptop preferences.
+- [ ] Create one local session and court through the existing Go model. Keep the per-log writer identity recoverable across app restarts. Use stable IDs for sessions, entrants, scheduled matches and actual bouts. Offer the first red/white name fields immediately. Route this pair through a minimal court card, save a mark and a confirmed result with initials, and show it again from Continue.
+- [ ] **Acceptance:** start with an empty data directory. Quit mid-bout and resume the same pairing and marks. Confirm, quit the process again, and reopen with browser storage cleared. The result, initials and progress survive. Retrying the same save after a lost response creates one entry. Starting another session leaves the first accessible.
+
+## 2. Roster and activities
+
+- [ ] Support type-and-Enter and multiline paste, separate junior/adult groups, optional dojo, and distinguishing labels for people with identical names. Reuse entrants across activities. Renaming or moving someone leaves their recorded bouts attached to their ID. A session can also grow from the first two names without a roster wizard.
+- [ ] Let the organizer choose an activity for each group before accepting the draw. For the walkthrough, run juniors first as a round robin and adults as opening pairs feeding separate championship and consolation ladders. Show the bout count, court time and editable allowance for setup, rotations, delays and discussion before accepting the draw. Save the chosen draw. Two optional fixed-order five-a-side training encounters may reuse players, record individual results and award no team winner.
+- [ ] Distinguish **Not ready** (skip temporarily), **Withdrawn** (revise remaining assignments), and a referee-awarded result such as fusen. After play begins, preview the affected *future* pairings and time before accepting a roster change. Offer pool additions, a suitable bye, play-in or friendly according to the activity. Preserve completed and underway bouts.
+- [ ] **Acceptance:** with five juniors and ten adults, expect 10 junior and 13 adult bouts. At two minutes plus one for changeover and 45 minutes reserved, the estimate is 114 minutes. A sixth junior adds five bouts and 15 minutes. Enabling one five-position encounter adds another five bouts. Reopen Friday’s saved draw on Sunday and verify the original pairings and later changes. Mark one entrant Not ready, skip the bout, mark them Ready and call the original pairing. Withdraw another entrant and verify that the organizer can revise the schedule without awarding a fusen.
+
+## 3. Court, reporting order and draw
+
+- [ ] Make **Court** the landing view for active play. Show division, current pairing, tasuki sides, and up to three upcoming pairings. Offer the full reporting order and a ladder with finals on the right and muted unresolved slots. Keep junior and adult blocks distinct. Schedule first-loss consolation between opening and subsequent main rounds. If eligibility after a bye depends on a later main bout, call that feeder first, then return to consolation (D37).
+- [ ] Give every ready individual bout and team position both **Score live** and **Enter result**. Show the position name in team encounters. The ladder, reporting order and team lineup open the same bout ID. Starting a later ready pairing rotates the remaining calls in that round. Skipped bouts remain due before the next round. Opening a scorecard for inspection leaves the running order alone.
+- [ ] Reuse the live desk controls for M/K/D/T, hansoku, undo and torikeshi, an optional division timer with start/stop and guarded reset, and confirmation with the displayed outcome preselected where decidable. When entering from paper, accept winner or draw and initials, with optional totals or marks. Preserve the richer attribution structure for later use.
+- [ ] **Acceptance:** start Q3 with Q1 and Q2 waiting and see Q4, Q1, Q2 next. Score one bout live and enter a different one from paper. Open a team position through the lineup, then the scoresheet, and verify both show the same history. Close and reopen during a call and verify the current bout and next three.
+
+## 4. Previous results, corrections and awards
+
+- [ ] Show one row per completed bout. Open it to review the original marks and outcome or append a correction against the official sheet with the correcting volunteer’s initials. Recompute affected pending pairings, standings and placements. If a downstream bout has started or finished, retain its actual contestants and flag the discrepancy for the table.
+- [ ] Display pool standings, championship and consolation winners, and shared third where the division awards it. Distinguish settled placements from places awaiting a tiebreak, missing score or review. Training encounters show five individual results. A paper entry with an unreported score can settle a winner-based feed while leaving an ippon-dependent tiebreak pending.
+- [ ] **Acceptance:** correct kote to men and verify the winner stays the same and both initials remain visible. Then correct an opening winner, once before and once after the downstream bout starts. Check the bracket, reporting order, awards and actual scorecards after restarting the app.
+
+## Implementation and review
+
+Start each slice with its failing acceptance or integration test, run it, implement the smallest working change, rerun and commit. Use Astra implementation subagents for distinct code areas and an independent devil’s-advocate review at the first durable bout and before the walkthrough. Review the live/paper result contract jointly before splitting UI and core work.
+
+- Use `internal/store`’s `Store.Write` for signed, retryable writes and `CurrentBout` for saved current state. Keep court assignment separate from bout identity (D34). Read the current state on ordinary navigation. Exercise replay as a recovery and validation check. Persist enough queue state to resume after the Go process exits.
+- Test winner-only entry early. `ResultPayload.Score` is optional, and the current result fold starts from `m.LiveScore` when confirming. An untouched live card has zero counters. Give winner-only paper entry an explicit representation through the reducer, projection and standings so “score unreported” survives a round trip distinctly from a recorded 0–0. Keep earlier known totals readable. Verify that a team or pool tiebreak only requests the missing evidence when it affects the decision.
+- Use fictional fixtures in version control. Test two same-name entrants, a duplicate submission, and recovery after quitting between session creation and first score. Use the normal browser entry point and the production SQLite writer for the rehearsal. Run the existing Go and draft tests, vet, lint, formatting and no-cgo cross-build checks where applicable.
+
+## Handoff rehearsal
+
+Give a second volunteer the laptop after the late arrival and a signed paper correction. From Welcome they should be able to continue, identify the current and next pairings, find the corrected sheet and initials, and read the division placements. Compare the reconstructed results with the paper record. Record where they needed prompting.
+
+This rehearsal is the first milestone within [Phase 2](../ROADMAP.md#phase-2-single-laptop-club-session-first-release). The wider Phase 2 gate still includes practice mode, exports and an in-house run by a first-time operator. Network joining, USB update packs, multi-court operation and TV displays have later roadmap phases.

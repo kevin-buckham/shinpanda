@@ -44,7 +44,7 @@ Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournamen
 
 The [Whiteboard prototype](design-drafts/whiteboard.html) has immediate two-name scoring, an editable practice roster, timed format comparisons, adult ladders, junior standings and two optional fixed-order five-a-side training encounters. Example rosters are fictional. The maintainer’s personal practice entry point lives in the ignored local-practice directory. Scorecards are browser-local. The UVic trial still needs the production UI backed by the signed SQLite writer. See D40.
 
-1. **Continue Phase 2 with the single-laptop club session.** Try the [competing desk and court TV drafts](design-drafts/index.html) with a scorer and a waiting competitor. Decide between Svelte and React for the embedded UI. Use the roadmap's first club workflow to connect quick entry, match scoring and paper corrections to the durable writer. Keep court queues keyed by bout ID so Phase 5 can reassign pending work, including whole rounds. D35 allows any table to initiate a routine move and leaves formal sign-off to a future tournament setting.
+1. **Start step 1 of the [UVic club flow plan](plans/2026-11-23-phase-2-uvic-club-flow.md).** Welcome, two names, one durable bout, then quit and continue in the existing browser. Choose the embedded UI framework in this slice. The subsequent steps add the prepared roster, shared live and paper scoring, corrections and awards. Use the personal sandbox for discussion and a fictional roster for integration tests.
 2. Deliver practice mode and day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
 
 ## Still open

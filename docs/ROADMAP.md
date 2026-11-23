@@ -39,6 +39,8 @@ Goal: the domain model and log, with no UI, proven by tests.
 
 Goal: run a UVic Kendo in-house practice day on one laptop with no TV, usable by people new to kendo (D2–D5).
 
+The [UVic club flow implementation plan](plans/2026-11-23-phase-2-uvic-club-flow.md) sequences the first working session from Welcome through results and awards.
+
 Use a 10–15-person roster for personal walkthroughs. For the real UVic trial, start in Whiteboard mode. A volunteer can enter the first pair and start scoring immediately.
 
 App shell (D22):
