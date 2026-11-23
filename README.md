@@ -39,6 +39,8 @@ go run ./cmd/shinpanda -data-dir ./tournament-data -config ./settings.json -no-b
 
 ## Compare the UI drafts
 
+Try the [club Whiteboard](docs/design-drafts/whiteboard.html) to plan a practice, follow a bracket, or score an impromptu bout.
+
 Open [the design drafts](docs/design-drafts/index.html) from a local checkout in your browser to try three volunteer workflows and two court TV layouts with fictional bouts.
 
 Shinpanda is licensed under [Apache 2.0](LICENSE).

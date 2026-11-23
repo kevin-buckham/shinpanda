@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whiteboard · Shinpanda</title>
+<link rel="icon" href="branding/favicon.png"><link rel="stylesheet" href="branding/brand.css">
+<link rel="stylesheet" href="scoring.css"><link rel="stylesheet" href="whiteboard.css"><link rel="stylesheet" href="whiteboard-desk.css"><link rel="stylesheet" href="whiteboard-teams.css"><link rel="stylesheet" href="ladder.css"><link rel="stylesheet" href="whiteboard-ladder.css">
+</head>
+<body>
+<header class="wb-mast"><div class="wb-wrap"><span class="shinpanda-sign"><img class="shinpanda-mark" src="branding/shinpanda-referee.png" alt="" width="196" height="150">Shinpanda</span><a href="index.html">Compare drafts</a></div></header>
+<main class="wb-wrap wb">
+<div class="wb-heading"><div><h1>Whiteboard</h1><p>One court · Club practice</p></div><button class="wb-primary" id="quick">Start a bout</button></div>
+<div class="wb-layout">
+<section class="wb-panel wb-board"><div class="wb-section"><h2>Practice board</h2><a href="#rosters">Edit names</a></div>
+<div id="board"></div></section>
+<aside class="wb-side">
+<section class="wb-panel wb-budget"><h2>Session time</h2><p id="balance" role="status"></p><div class="wb-track" aria-hidden="true"><i id="bar"></i></div><p id="timing"></p>
+<details><summary>Adjust timing</summary><div class="wb-inputs" id="times"></div></details></section>
+<section class="wb-panel"><h2>Compare adult formats</h2><p>Each total includes juniors, selected team practice and reserved time. Encho and extra pool tiebreaks can add time.</p><div id="formats"></div>
+<details id="pool-settings"><summary>Pool settings</summary><div class="wb-inputs"><label>Number of pools<input type="number" id="pool-count" min="1"></label><label>Advance per pool<select id="qualifiers"><option>1</option><option>2</option></select></label></div></details></section>
+<section class="wb-panel"><details><summary>How does a loss affect placement?</summary>
+<p><strong>Consolation.</strong> Opening winners play for the championship. Opening losers play for a separate consolation award. Even the eventual champion’s first opponent can finish only in consolation after that loss.</p>
+<p><strong>Pools.</strong> Everyone meets their pool opponents. Advance two per pool to give a runner-up a route to the final against the pool winner. The 19th World Championships advanced one from each individual pool. Canadian junior nationals have also used straight round robin and groups followed by finals. <a href="https://www.kendo-fik.org/wp-content/uploads/2024/06/e-Revised-19WKC-Program-Regulations-20240524.pdf">FIK rules §9</a> · <a href="https://kendo-canada.com/kendo-national-championships/">Canadian junior draws</a></p>
+<p><strong>Double elimination.</strong> A competitor with one loss can still win the championship. Budget for a possible second final.</p>
+<p><strong>Teams.</strong> The practice lineups play five fixed positions. Kachinuki is another team format where the winner stays on. UBC has held a three-a-side event with this format. <a href="https://ubckendo.wixsite.com/website/2025-ubc-taikai">UBC Kachinuki Taikai</a></p>
+</details></section></aside></div>
+<section class="wb-panel" id="wb-teams"></section>
+<details class="wb-panel wb-archive"><summary>Recorded bouts <span id="archive-count"></span></summary><div id="archive"></div></details>
+<section class="wb-panel wb-rosters" id="rosters"><h2>Practice roster</h2><p>Paste one name per line. Leave a group empty to skip its round.</p><div class="wb-roster-grid"><label>Juniors<textarea id="juniors" rows="6" spellcheck="false"></textarea></label><label>Adults<textarea id="adults" rows="6" spellcheck="false"></textarea></label></div></section>
+</main>
+<script src="scoring.js"></script><script src="whiteboard-desk.js"></script><script src="whiteboard-double.js"></script><script src="whiteboard-formats.js"></script><script src="whiteboard-projection.js"></script><script src="whiteboard-teams.js"></script><script src="whiteboard-ladder.js"></script><script src="whiteboard.js"></script>
+</body></html>

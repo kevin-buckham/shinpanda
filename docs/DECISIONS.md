@@ -142,3 +142,7 @@ A court may use a separate physical timer. Displaying the remaining time to spec
 **D39. Give each bout one row on the court scoresheet** (Nov 22)
 
 Volunteers often reconcile several bouts against the official paper sheet. Keep the names, dojo codes and marks for adjacent bouts visible together. Give the selected bout one set of entry and correction controls. Preserve the order of awarded points and reserve the centre × for a confirmed draw so a live 1–1 reads correctly. Court TVs use the same marks and ordering. The presenter can reverse both sides to match the hall, and the event chooses its first-point circling convention.
+
+**D40. Plan club practice in Whiteboard mode** (Nov 23)
+
+“Whiteboard” describes how quickly a volunteer can start. A practice can begin with two names or with groups prepared the night before. Compare one-court time estimates before choosing a format. Keep first-loss consolation as a separate award. For a title path after an opening loss, offer double elimination or a pool stage with sufficient qualifying places. The practice draft keeps signed-off scorecards accessible when the roster changes. Connecting the draft to durable tournament identities and the signed event log remains Phase 2 work.

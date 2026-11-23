@@ -8,7 +8,7 @@ An offline-first kendo tournament system: every court runs its own copy, results
 
 Design principles:
 
-- **Fails like paper.** No single machine or network failure stops a court. Any court can drop to Paper mode, a fully independent "almost paper" sheet: type names, record results, keep going. The same mode runs a small event on one laptop with no setup at all.
+- **Fails like paper.** No single machine or network failure stops a court. Any court can drop to Whiteboard mode, a fully independent "almost paper" sheet: type names, record results, keep going. The same mode runs a small event on one laptop with no setup at all.
 - **Just works.** One signed executable per OS with nothing to install, no IP addresses, no accounts, no config files. Devices find each other automatically.
 - **Easy for newcomers.** Users may be new to kendo as well as to the software: a guided step-by-step flow, plain-language explanations alongside kendo terms ("Men (head strike)"), sensible defaults pre-chosen, undo everywhere, and no internal jargon in the simple flow.
 - **Nothing is overwritten.** All changes are appended events. Corrections supersede; history is always recoverable and auditable.
@@ -245,7 +245,8 @@ A division is a graph of stages connected by feed rules, which covers pools, eli
 
 - **Pools (round robin):** standings use a tiebreak order the organizer chooses per division, with built-in guidance. Default: wins (draws scored if the tie policy allows hikiwake), then head-to-head when exactly two are tied, then ippon scored, then ippon conceded, then a play-off match. A hantei win counts as a win but adds no ippon to the tiebreak totals by default (organizer setting).
 - **Elimination ladder:** single elimination with byes placed to standard seeding.
-- **Consolation ladder:** a separate bracket fed by first-match losers.
+- **Consolation ladder:** a separate bracket fed by first-match losers. It awards its own winner. A division that allows a competitor to win the championship after an elimination-bracket loss uses double elimination. In that format an undefeated finalist who loses the grand final plays a deciding bout.
+- **Pools then knockout:** choose the pool count and how many advance before play. With two qualifiers per pool, put the winner and runner-up in opposite halves so they can meet again in the final. For example, the 19th World Championships advanced the winner from each individual pool. Its ranking used three points for a win, one for a draw and total ippon to break a tie on points. Organizers settle remaining qualifying ties before the next pairing is called. [FIK event regulations, section 9](https://www.kendo-fik.org/wp-content/uploads/2024/06/e-Revised-19WKC-Program-Regulations-20240524.pdf)
 - **Third-place match** or shared third, per division.
 
 ### Feed rules
@@ -274,7 +275,7 @@ A club day is not one pre-planned tournament but a sequence of activities chosen
   - **Round robin:** tap to pick who's in (everyone or a subset). Shows cost before starting: "6 people, 15 matches, ~45 min".
   - **Red/white team match (kohaku-sen):** two teams, any size (default 5). Point match by default; kachinuki available as an option.
   - **Bracket:** when there isn't time for a round robin.
-  - **Free matches:** pick any two people and record the result (the whiteboard with no structure; same as Paper mode).
+  - **Free matches:** pick any two people and record the result (the whiteboard with no structure; same as Whiteboard mode).
 - **Team builder:** suggests evenly matched teams; the organizer always has the final say.
   - Strength estimate from whatever is known: rank if entered, today's results, and history from previous club days. Unknown competitors start as beginners; right-click sets a quick level.
   - Balances bout by bout (position against position), not just team totals.
@@ -382,13 +383,13 @@ The organizer can select paper or electronic as the official record at tournamen
 - Keyboard shortcuts for fast operators.
 - Optional: cheap USB numpad or game controller as a dedicated scoring keypad.
 
-## Paper mode
+## Whiteboard mode
 
-Paper mode is a zero-setup, fully independent scoring sheet: type two names, record the result, next row. It runs a 12-person club shiai on one laptop and is the fallback for any court that loses contact with everything else.
+Whiteboard mode is a zero-setup, fully independent scoring sheet: type two names, record the result, next row. It runs a 12-person club shiai on one laptop and is the fallback for any court that loses contact with everything else.
 
 ### How it works
 
-- **Start:** open the app and choose Paper mode. No tournament, enrollment, divisions, or draws needed.
+- **Start:** open the app and choose Whiteboard mode. No tournament, enrollment, divisions, or draws needed.
 - **First bout at the club:** the opening row has Red and White name fields. Type the pair and use the Court Desk controls on that row’s bout to score or start its optional clock. A volunteer can also record the final result directly in the row. Offer roster paste and tournament organization whenever the volunteer wants them.
 - **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
 - **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
@@ -397,12 +398,18 @@ Paper mode is a zero-setup, fully independent scoring sheet: type two names, rec
 - **TV output:** the court view shows the current row and the next few rows over HDMI, with no network required.
 - **Print and export:** the sheet prints cleanly and exports to CSV or PDF.
 
+### Planning a practice
+
+The volunteer can paste separate groups the night before and still start any ready pairing at the table. Compare the number of junior, adult and optional team bouts on one court. Multiply bouts by regulation plus changeover and reserve minutes for setup, rotations, delays and discussion. Show a range for conditional bouts. Encho and extra pool tiebreaks can extend the estimate.
+
+The practice opening split pairs everyone before a bye can occur. With an odd field, three people form an opening pool. Its winner enters the main draw and its other two enter consolation. This is a club preset alongside the formal first-loss eligibility policy in D37. Five-a-side fixed-order training records all five bouts without declaring a winning team.
+
 ### Still safe underneath
 
 - Every entry is an event in a local log, so undo works and nothing is lost on a crash or power blip.
-- **Attach later:** a paper-mode sheet can be attached to a full tournament. Typed names are matched to registered competitors with confirmation, and rows become results for that court. This is how a court that fell back mid-event rejoins.
+- **Attach later:** a Whiteboard sheet can be attached to a full tournament. Typed names are matched to registered competitors with confirmation, and rows become results for that court. This is how a court that fell back mid-event rejoins.
 
-Because it needs no sync or draws, Paper mode ships in the first release (the single-laptop club tournament, see MVP scope) alongside the guided flow.
+Because it needs no sync or draws, Whiteboard mode ships in the first release (the single-laptop club tournament, see MVP scope) alongside the guided flow.
 
 ## Main table operations
 
