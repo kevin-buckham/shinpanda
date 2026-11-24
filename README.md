@@ -29,7 +29,9 @@ golangci-lint run
 go run ./cmd/shinpanda
 ```
 
-The app opens Welcome in the laptop’s browser. Choose **Start a club session**. Enter red and white to start immediately, or paste names into **Preparation** and accept a draw. **Continue** reopens a saved session and its signed scorecards. Use **Court**, **Reporting order**, **Draw** and **Results** to score live, enter a paper sheet or review a correction. Session data is saved on the laptop in SQLite.
+Choose **Start a club session**. In **Competitors**, choose a division and use **Add one** or **Paste a list**. Check the preview before adding a batch. **Divisions** shows the number of bouts and estimated court time for each format and lets you create the draw. Use **Session settings** for the date, court name and time budget.
+
+To score a pair straight away, choose **Start a bout**. **Continue** reopens a saved session and its signed scorecards. Use **Court**, **Reporting order**, **Draw** and **Results** to score live, enter a paper sheet or review a correction. Session data is saved on the laptop in SQLite.
 
 **Laptop status** shows the startup check for available RAM, free disk space and small durable writes. It saves a fictional live point and a paper correction in a temporary subdirectory of the data folder, reopens the database to verify the result, and removes the scratch directory. The page shows the measured times and any warnings.
 

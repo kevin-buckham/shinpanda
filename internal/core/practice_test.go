@@ -29,3 +29,39 @@ func TestPracticeOpeningSplitProducesThirteenBouts(t *testing.T) {
 		t.Fatal("opening losers missing from reporting order")
 	}
 }
+
+func TestPracticeDivisionDurationPreservesOtherDivisions(t *testing.T) {
+	formalSeconds := 300
+	s := TournamentState{
+		Divisions: map[EntityID]Division{
+			"formal":   {ID: "formal", Rules: RuleOverride{DurationSeconds: &formalSeconds}},
+			"activity": {ID: "activity"},
+		},
+		PracticeActivities: []PracticeActivity{{ID: "activity", Group: "Kyu"}},
+	}
+	e := Event{Type: PracticeDivisionChanged, Payload: []byte(`{"group":"Kyu","minutes":4}`)}
+	if err := s.practiceEvent(e); err != nil {
+		t.Fatal(err)
+	}
+	if got := *s.Divisions["formal"].Rules.DurationSeconds; got != 300 {
+		t.Fatalf("formal duration = %d", got)
+	}
+	if got := *s.Divisions["activity"].Rules.DurationSeconds; got != 240 {
+		t.Fatalf("practice duration = %d", got)
+	}
+}
+
+func TestPracticeSettingsPreserveFormalDivisionRules(t *testing.T) {
+	seconds := 300
+	s := TournamentState{Divisions: map[EntityID]Division{"formal": {ID: "formal", Rules: RuleOverride{DurationSeconds: &seconds}}, "quick": {ID: "quick"}}, Courts: map[EntityID]Court{"court": {ID: "court"}}}
+	e := Event{Type: PracticeSettingsChanged, Payload: []byte(`{"courtID":"court","quickDivisionID":"quick","date":"2026-11-23","name":"Weekend","court":"West","timing":{"minutes":3,"budget":60}}`)}
+	if err := s.practiceEvent(e); err != nil {
+		t.Fatal(err)
+	}
+	if got := *s.Divisions["formal"].Rules.DurationSeconds; got != 300 {
+		t.Fatalf("formal duration = %d", got)
+	}
+	if got := *s.Divisions["quick"].Rules.DurationSeconds; got != 180 {
+		t.Fatalf("quick duration = %d", got)
+	}
+}

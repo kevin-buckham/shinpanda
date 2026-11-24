@@ -186,7 +186,35 @@ small {
   justify-content: space-between;
 }
 .tabs {
-  margin: 1.2rem 0;
+  margin: 0.75rem 0 1.2rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid #ccc7b9;
+  column-gap: 0.2rem;
+  row-gap: 0.15rem;
+}
+.tabs button,
+.session-settings {
+  background: transparent;
+  border-color: transparent;
+}
+.tabs button[aria-current],
+.session-settings[aria-current] {
+  background: #e1e9dc;
+  border-color: #aab7ab;
+}
+.session-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.session-tools .back {
+  margin: 0;
+}
+.session-settings {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 .back {
   border: 0;

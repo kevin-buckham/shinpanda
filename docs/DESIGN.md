@@ -389,10 +389,10 @@ Whiteboard mode is a zero-setup, fully independent scoring sheet: type two names
 
 ### How it works
 
-Welcome lists saved club sessions and their progress. Continue opens Preparation before play and Court after a bout has begun. The roster, reporting order, ladder and results all refer to one bout ID. At a ready pairing, the volunteer can score live or enter a result from paper while another bout is on court.
+Welcome lists saved club sessions and their progress. Continue opens Competitors before play and Court after a bout has begun. Competitors supports single-name entry and a paste preview. Divisions owns draw planning and bout-length overrides. Session settings in the header owns the date, court name, default bout length and time budget. A division links directly to its competitors and its draw. The reporting order, ladder and results refer to the same scheduled bout. A volunteer can enter a result from paper while another bout is on court.
 
 - **Start:** choose Start a club session from Welcome. No tournament, enrollment, divisions, or draws needed.
-- **First bout at the club:** the opening row has Red and White name fields. Type the pair and use the Court Desk controls on that row’s bout to score or start its optional clock. A volunteer can also record the final result directly in the row. Offer roster paste and tournament organization whenever the volunteer wants them.
+- **First bout at the club:** choose Start a bout on Competitors to enter Red and White immediately. A prepared court shows the next scheduled pairings first and still offers an unscheduled bout. The volunteer can score live or enter the referee’s result from paper.
 - **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
 - **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
 - **Keyboard first:** Tab between cells, Enter for a new row. A fast operator never touches the mouse.

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import Preparation from './Preparation'
+import Competitors from './Preparation'
+import { Divisions, SessionSettings } from './DivisionSettings'
 import Tiebreak from './Tiebreak'
 import CloseFeed from './CloseFeed'
 import { Pair, Court, ResultForm, Previous } from './Court'
@@ -123,7 +124,15 @@ function Welcome({ sessions, open, create }) {
   )
 }
 
-function Order({ session, call, inspect, draw }) {
+function Order({
+  session,
+  call,
+  inspect,
+  draw,
+  groupFilter,
+  onFilter,
+  onPlan,
+}) {
   const queue = session.queue || []
   function card(q) {
     return (
@@ -157,12 +166,38 @@ function Order({ session, call, inspect, draw }) {
     )
   }
   const divisions = [...new Set(queue.map((q) => q.group))]
+  const visible =
+    draw && groupFilter ? divisions.filter((g) => g === groupFilter) : divisions
   return (
     <section>
       <div className="row spread">
         <h2>{draw ? 'Draw' : 'Reporting order'}</h2>
+        {draw && divisions.length > 0 && (
+          <label>
+            Division
+            <select
+              value={groupFilter}
+              onChange={(e) => onFilter(e.target.value)}
+            >
+              <option value="">All divisions</option>
+              {divisions.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
-      {divisions.map((group) => (
+      {!visible.length && (
+        <div>
+          <p>
+            {groupFilter && draw
+              ? `No bouts in the ${groupFilter} draw yet.`
+              : 'No bouts scheduled yet.'}
+          </p>
+          <button onClick={onPlan}>Plan matches in Divisions</button>
+        </div>
+      )}
+      {visible.map((group) => (
         <section key={group}>
           <h3>{group}</h3>
           {draw
@@ -205,6 +240,9 @@ function App() {
     [busy, setBusy] = useState(false)
   const [paper, setPaper] = useState(null),
     [review, setReview] = useState('')
+  const [group, setGroup] = useState('Juniors')
+  const [drawGroup, setDrawGroup] = useState('')
+  const [quickBout, setQuickBout] = useState(false)
   const lock = useRef(false),
     retry = useRef(null)
   async function list() {
@@ -221,7 +259,23 @@ function App() {
     setSession(s)
     setPaper(null)
     setReview('')
-    setView((s.bouts || []).length ? 'Court' : 'Preparation')
+    setGroup('Juniors')
+    setDrawGroup('')
+    setQuickBout(false)
+    setView((s.bouts || []).length ? 'Court' : 'Competitors')
+  }
+  function navigate(next) {
+    setView(next)
+    setReview('')
+    setPaper(null)
+    setQuickBout(false)
+    if (next === 'Draw') setDrawGroup('')
+  }
+  function openGroup(next, selected) {
+    navigate(next)
+    if (next === 'Draw') setDrawGroup(selected)
+    else if (session.divisions.some((d) => d.group === selected))
+      setGroup(selected)
   }
   async function open(id) {
     try {
@@ -260,7 +314,7 @@ function App() {
   const send = (body) =>
     act(body)
       .then(() => {
-        if (body.action === 'start') setView('Court')
+        if (body.action === 'start') navigate('Court')
       })
       .catch(() => {})
   const bouts = session?.bouts || [],
@@ -328,27 +382,39 @@ function App() {
             )
           ) : (
             <>
-              <button
-                className="back"
-                onClick={() =>
-                  list()
-                    .then(() => {
-                      history.replaceState(null, '', location.pathname)
-                      setSession(null)
-                      setError('')
-                    })
-                    .catch((e) => setError(e.message))
-                }
-              >
-                ‹ All sessions
-              </button>
+              <div className="session-tools">
+                <button
+                  className="back"
+                  onClick={() =>
+                    list()
+                      .then(() => {
+                        history.replaceState(null, '', location.pathname)
+                        setSession(null)
+                        setError('')
+                      })
+                      .catch((e) => setError(e.message))
+                  }
+                >
+                  ‹ All sessions
+                </button>
+                <button
+                  className="session-settings"
+                  aria-current={
+                    view === 'Session settings' ? 'page' : undefined
+                  }
+                  onClick={() => navigate('Session settings')}
+                >
+                  Session settings
+                </button>
+              </div>
               <p className="eyebrow">
                 {session.court || 'Court A'} · {dateLabel(session.date)}
               </p>
               <h1>{session.name}</h1>
-              <nav className="tabs">
+              <nav className="tabs" aria-label="Session">
                 {[
-                  'Preparation',
+                  'Competitors',
+                  'Divisions',
                   'Court',
                   'Reporting order',
                   'Draw',
@@ -357,24 +423,46 @@ function App() {
                   <button
                     key={v}
                     aria-current={view === v ? 'page' : undefined}
-                    onClick={() => {
-                      setView(v)
-                      setReview('')
-                    }}
+                    onClick={() => navigate(v)}
                   >
                     {v}
                   </button>
                 ))}
               </nav>
-              {view === 'Preparation' && (
-                <>
-                  {!active && (
-                    <Pair send={send} roster={session.roster || []} />
-                  )}
-                  <Preparation session={session} act={act} />
-                </>
+              {view === 'Competitors' && (
+                <Competitors
+                  session={session}
+                  act={act}
+                  group={group}
+                  onGroupChange={setGroup}
+                  onViewDraw={(g) => openGroup('Draw', g)}
+                  onPlanDivision={(g) => openGroup('Divisions', g)}
+                  onStartBout={
+                    !active
+                      ? () => {
+                          navigate('Court')
+                          setQuickBout(true)
+                        }
+                      : undefined
+                  }
+                />
               )}
-              {view !== 'Preparation' && <CloseFeed session={session} act={act} />}
+              {view === 'Divisions' && (
+                <Divisions
+                  session={session}
+                  act={act}
+                  group={group}
+                  onGroupChange={setGroup}
+                  onAddCompetitors={(g) => openGroup('Competitors', g)}
+                  onViewDraw={(g) => openGroup('Draw', g)}
+                />
+              )}
+              {view === 'Session settings' && (
+                <SessionSettings session={session} act={act} />
+              )}
+              {['Court', 'Reporting order', 'Draw', 'Results'].includes(
+                view,
+              ) && <CloseFeed session={session} act={act} />}
               {view === 'Court' && (
                 <>
                   {paper ? (
@@ -397,9 +485,9 @@ function App() {
                       )}
                       send={send}
                     />
-                  ) : (
+                  ) : quickBout || !upcoming.length ? (
                     <Pair send={send} roster={session.roster || []} />
-                  )}
+                  ) : null}
                   {upcoming.length > 0 && (
                     <section>
                       <h2>Up next</h2>
@@ -428,6 +516,16 @@ function App() {
                       ))}
                     </section>
                   )}
+                  {!active && !paper && !quickBout && upcoming.length > 0 && (
+                    <details>
+                      <summary>Start an unscheduled bout</summary>
+                      <Pair
+                        send={send}
+                        roster={session.roster || []}
+                        showTitle={false}
+                      />
+                    </details>
+                  )}
                   <Previous
                     bouts={bouts
                       .filter((b) => b.winner)
@@ -441,6 +539,14 @@ function App() {
                 <Order
                   draw={view === 'Draw'}
                   session={session}
+                  groupFilter={drawGroup}
+                  onFilter={setDrawGroup}
+                  onPlan={() =>
+                    openGroup(
+                      'Divisions',
+                      (view === 'Draw' && drawGroup) || group,
+                    )
+                  }
                   call={call}
                   inspect={(id) => {
                     setReview(id)

@@ -80,3 +80,46 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.club-prep .prep-actions button[aria-pressed="true"] {
+  background: #233c32;
+  border-color: #233c32;
+  color: white;
+}
+
+.registration-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.registration-heading .quick-link {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+}
+.club-prep .name-parts {
+  border: 0;
+  padding: 0;
+  margin: 0.4rem 0;
+  background: transparent;
+}
+.club-prep .all-divisions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+}
+.club-prep .all-divisions input {
+  width: auto;
+}
+.club-prep button.primary:disabled,
+.division-setup button:disabled {
+  color: #616861;
+  border-color: #cfd3cc;
+  background: #eeefe9;
+  cursor: default;
+}

@@ -68,7 +68,7 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 		return s.clearInjury(e, main)
 	case ClubCreated, ClubMemberDefined, ClubSessionLinked:
 		return fmt.Errorf("%s belongs to a club log", e.Type)
-	case PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged, TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
+	case PracticeSettingsChanged, PracticeDivisionChanged, PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged, TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
 		ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined, LateArrivalPlaced, TeamEncounterDefined, TeamRepresentativesSelected, PoolsDrawn, BracketGenerated, FeedRuleDefined:
 		if e.ID.Device != main {
 			return fmt.Errorf("main table required for %s", e.Type)
@@ -103,7 +103,7 @@ func (s *TournamentState) structure(e Event) error {
 	// Only structural events reach this helper.
 	//exhaustive:ignore
 	switch e.Type {
-	case PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged:
+	case PracticeSettingsChanged, PracticeDivisionChanged, PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged:
 		return s.practiceEvent(e)
 	case ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined:
 		return s.scheduleEvent(e)

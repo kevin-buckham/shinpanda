@@ -19,7 +19,7 @@ const winnerLabel = (b) =>
 const score = (b) =>
   b.scoreKnown ? b.redPoints + ' – ' + b.whitePoints : 'Score unreported'
 
-export function Pair({ send, roster = [] }) {
+export function Pair({ send, roster = [], showTitle = true }) {
   const [selected, choose] = useState({ red: '', white: '' })
   return (
     <form
@@ -33,7 +33,7 @@ export function Pair({ send, roster = [] }) {
         send({ action: 'start', ...data })
       }}
     >
-      <h2>Start a bout</h2>
+      {showTitle && <h2>Start a bout</h2>}
       <div className="columns">
         {sides.map((side) => (
           <div key={side}>

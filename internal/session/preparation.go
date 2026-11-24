@@ -13,19 +13,25 @@ import (
 
 // PreparationCommand carries the values accepted by the organizer on the roster screen.
 type PreparationCommand struct {
-	IDs        []core.EntityID     `json:"ids"`
-	Names      []string            `json:"names"`
-	Group      string              `json:"group"`
-	Dojo       string              `json:"dojo"`
-	EntrantID  core.EntityID       `json:"entrantID"`
-	Status     string              `json:"status"`
-	Format     string              `json:"format"`
-	Entrants   []core.EntityID     `json:"entrants"`
-	RedLine    []core.EntityID     `json:"redLine"`
-	WhiteLine  []core.EntityID     `json:"whiteLine"`
-	Timing     core.PracticeTiming `json:"timing"`
-	Option     PlacementOption     `json:"option"`
-	OpponentID core.EntityID       `json:"opponentID"`
+	ExpectedSettings *core.PracticeSettingsSnapshot `json:"expectedSettings,omitempty"`
+	Date             string                         `json:"date"`
+	Court            string                         `json:"court"`
+	Minutes          int                            `json:"minutes"`
+	Given            *string                        `json:"given,omitempty"`
+	Family           *string                        `json:"family,omitempty"`
+	IDs              []core.EntityID                `json:"ids"`
+	Names            []string                       `json:"names"`
+	Group            string                         `json:"group"`
+	Dojo             string                         `json:"dojo"`
+	EntrantID        core.EntityID                  `json:"entrantID"`
+	Status           string                         `json:"status"`
+	Format           string                         `json:"format"`
+	Entrants         []core.EntityID                `json:"entrants"`
+	RedLine          []core.EntityID                `json:"redLine"`
+	WhiteLine        []core.EntityID                `json:"whiteLine"`
+	Timing           core.PracticeTiming            `json:"timing"`
+	Option           PlacementOption                `json:"option"`
+	OpponentID       core.EntityID                  `json:"opponentID"`
 }
 
 // Prepare applies an organizer’s roster, timing, draw or late-placement decision.
@@ -51,7 +57,7 @@ func (s *Service) Prepare(id, action, req, name string, c PreparationCommand) (V
 				dojoID = stable(id, "dojo", dojo)
 			}
 			for i, n := range c.Names {
-				entry := core.PracticeEntry{ID: c.EntrantID, Name: strings.TrimSpace(n), Group: strings.TrimSpace(c.Group), Dojo: dojo, DojoID: dojoID, Status: c.Status}
+				entry := core.PracticeEntry{ID: c.EntrantID, Name: strings.TrimSpace(n), Given: c.Given, Family: c.Family, Group: strings.TrimSpace(c.Group), Dojo: dojo, DojoID: dojoID, Status: c.Status}
 				if p.New {
 					entry.ID = stable(id, req, "person", fmt.Sprint(i))
 					entry.Status = "ready"
@@ -80,6 +86,27 @@ func (s *Service) Prepare(id, action, req, name string, c PreparationCommand) (V
 			d = store.EventDraft{Type: core.PracticeActivityPrepared, Payload: a}
 		case "absence":
 			d = store.EventDraft{Type: core.PracticeAbsenceApplied, Payload: core.PracticeAbsence{DivisionID: stable(id, "activity", c.Group), EntrantID: c.EntrantID, IDs: c.IDs}}
+		case "settings":
+			settings := core.PracticeSettings{
+				PracticeSettingsSnapshot: core.PracticeSettingsSnapshot{
+					Name: strings.TrimSpace(name), Date: c.Date, Court: strings.TrimSpace(c.Court), Timing: c.Timing,
+				},
+				QuickDivisionID: stable(id, "division"),
+				CourtID:         stable(id, "court"),
+				Expected:        c.ExpectedSettings,
+			}
+			if c.ExpectedSettings != nil {
+				// Existing session logs keep their original date in the catalog.
+				settings.InitialDate = l.date[:10]
+			}
+			d = store.EventDraft{Type: core.PracticeSettingsChanged, Payload: settings}
+		case "division-format":
+			if c.Format == "" {
+				return errors.New("choose an individual draw format")
+			}
+			d = store.EventDraft{Type: core.PracticeDivisionChanged, Payload: core.PracticeDivisionEdit{PracticeDivision: core.PracticeDivision{Group: strings.TrimSpace(c.Group), Format: c.Format}}}
+		case "division", "add-division":
+			d = store.EventDraft{Type: core.PracticeDivisionChanged, Payload: core.PracticeDivisionEdit{New: action == "add-division", PracticeDivision: core.PracticeDivision{Group: strings.TrimSpace(c.Group), Minutes: c.Minutes}}}
 		case "timing":
 			d = store.EventDraft{Type: core.PracticeTimingChanged, Payload: c.Timing}
 		case "late":

@@ -324,7 +324,10 @@ func (l *local) view() (View, error) {
 	if st.Tournament.ID != core.EntityID(l.id) {
 		return View{}, errors.New("event log identity differs from local session")
 	}
-	v := View{Summary: Summary{ID: l.id, Name: l.name, Date: l.date[:10], Court: "Court A"}, History: []Bout{}}
+	v := View{Summary: Summary{ID: l.id, Name: st.Tournament.Name, Date: l.date[:10], Court: st.Courts[stable(l.id, "court")].Name}, History: []Bout{}}
+	if st.PracticeDate != "" {
+		v.Date = st.PracticeDate
+	}
 	v.Board = boardFor(st)
 	v.Total = len(v.Queue)
 	_, labels := rosterFor(st)

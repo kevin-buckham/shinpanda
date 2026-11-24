@@ -51,12 +51,14 @@ App shell (D22):
 
 Roster (Quick entry, Late arrivals, D4, D12):
 - [x] Quick entry: type, Enter, next; paste a list; names shown as typed
+- [x] Competitors workspace with batch preview, optional given and family names, and division-specific registration
 - [ ] Duplicate-name hint and "(2)" display
 - [ ] Right-click for details, withdraw, remove
 - [ ] "Not here yet" and late arrivals with proposed placement
 - [ ] Club member list with autocomplete across days
 
 Activities (Club sessions, D3, D13):
+- [x] Named divisions, per-division bout lengths and one-court session settings
 - [ ] Round robin on any subset, with match count and time estimate
 - [ ] Red/white team match: team builder suggestions, balance indicator, shuffle, drag to swap, uneven teams (someone fights twice); point match default, kachinuki option
 - [x] Single elimination and opening-round split with a consolation bracket

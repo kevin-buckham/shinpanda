@@ -147,6 +147,8 @@ Volunteers often reconcile several bouts against the official paper sheet. Keep 
 
 “Whiteboard” describes how quickly a volunteer can start. A practice can begin with two names or with groups prepared the night before. Compare one-court time estimates before choosing a format. Keep first-loss consolation as a separate award. For a title path after an opening loss, offer double elimination or a pool stage with sufficient qualifying places. The practice draft keeps signed-off scorecards accessible when the roster changes. Connecting the draft to durable tournament identities and the signed event log remains Phase 2 work.
 
+The embedded club desk opens on Competitors for a fresh session. Volunteers identified registration by the people they needed to add and missed the paste field under Preparation. Competitors, Divisions and Session settings each have a direct entry point. Immediate scoring stays one click away from registration. Saving a late arrival and placing them into an existing draw are separate decisions.
+
 **D41. Use one embedded club desk for live scoring and official sheets** (Nov 23)
 
 The single-laptop app uses React with locally bundled assets, a loopback Go server and per-session SQLite logs. One entrant and bout identity follows a pairing through Preparation, Court, Draw and Results. An unreported score stays unknown. A confirmed winner can advance immediately while an ippon-dependent tiebreak waits for the paper sheet. Correcting the official sheet preserves the original decision, marks and attribution. In fixed-order team training the table records the individual bouts.

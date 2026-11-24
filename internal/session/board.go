@@ -11,6 +11,7 @@ import (
 
 // Board is the session’s roster, draw, reporting order and placements.
 type Board struct {
+	Divisions   []core.PracticeDivision      `json:"divisions"`
 	EmptyPlaces []emptyPlaceView             `json:"emptyPlaces,omitempty"`
 	Playoffs    []playoffView                `json:"playoffs,omitempty"`
 	Absences    []absenceView                `json:"absences"`
@@ -81,7 +82,7 @@ func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID
 		if group == "" {
 			group = "Adults"
 		}
-		roster = append(roster, core.PracticeEntry{ID: id, Name: c.Name.Full, Dojo: st.Dojos[c.DojoID].Name, DojoID: c.DojoID, Group: group, Status: status})
+		roster = append(roster, core.PracticeEntry{ID: id, Name: c.Name.Full, Given: &c.Name.Given, Family: &c.Name.Family, Dojo: st.Dojos[c.DojoID].Name, DojoID: c.DojoID, Group: group, Status: status})
 		counts[c.Name.Full]++
 	}
 	slices.SortStableFunc(roster, func(a, b core.PracticeEntry) int {
@@ -123,7 +124,29 @@ func boardFor(st core.TournamentState) Board {
 	b.Roster = roster
 	b.Playoffs = playoffViews(st)
 	activities := slices.Clone(st.PracticeActivities)
-	order := []string{"Juniors", "Adults", "Team 1", "Team 2"}
+	order := []string{"Juniors", "Adults"}
+	configured := map[string]core.PracticeDivision{}
+	add := func(group string) {
+		if group != "" && group != "Team 1" && group != "Team 2" && !slices.Contains(order, group) {
+			order = append(order, group)
+		}
+	}
+	for _, d := range st.PracticeDivisions {
+		add(d.Group)
+		configured[d.Group] = d
+	}
+	for _, p := range roster {
+		add(p.Group)
+	}
+	for _, a := range activities {
+		add(a.Group)
+	}
+	for _, group := range order {
+		division := configured[group]
+		division.Group = group
+		b.Divisions = append(b.Divisions, division)
+	}
+	order = append(order, "Team 1", "Team 2")
 	slices.SortStableFunc(activities, func(a, b core.PracticeActivity) int {
 		return cmp.Compare(slices.Index(order, a.Group), slices.Index(order, b.Group))
 	})
@@ -167,7 +190,7 @@ func boardFor(st core.TournamentState) Board {
 					if o.Kind == core.LatePool {
 						added = len(st.Pools[o.PoolID].CompetitorIDs)
 					}
-					desc += fmt.Sprintf(" · +%d min", added*(b.Timing.Minutes+b.Timing.Change))
+					desc += fmt.Sprintf(" · +%d min", added*(st.BoutMinutes(a.Group)+b.Timing.Change))
 					b.Options[string(p.ID)] = append(b.Options[string(p.ID)], PlacementOption{o, a.Group, desc})
 				}
 			}

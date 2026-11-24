@@ -1,0 +1,67 @@
+.division-layout {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+.division-setup label {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+}
+.division-setup input,
+.division-setup select {
+  width: 100%;
+  min-width: 0;
+}
+.division-list {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
+}
+.division-list button {
+  text-align: left;
+  padding: 0.7rem 0.9rem;
+}
+.division-list button[aria-pressed="true"] {
+  border-color: #34554d;
+  box-shadow: inset 3px 0 #34554d;
+  background: #ecf1ed;
+  color: #213c34;
+}
+.division-list span {
+  display: block;
+  font-size: 0.875rem;
+}
+.division-setup .prep-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 0.85rem;
+}
+.division-setup .division-duration {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  border: 0;
+  border-top: 1px solid #d6d2c6;
+  border-radius: 0;
+  padding: 0.8rem 0 0;
+  margin-bottom: 0;
+}
+.division-duration label {
+  margin: 0;
+}
+.settings-pane {
+  max-width: 48rem;
+}
+.settings-pane h3:not(:first-child) {
+  margin-top: 1rem;
+}
+@media (max-width: 660px) {
+  .division-layout,
+  .division-setup .prep-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

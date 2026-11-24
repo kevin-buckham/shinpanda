@@ -134,7 +134,7 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			v, err = service.CloseEmptyPlace(r.PathValue("id"), c.RequestID, c.Initials, c.ClosePlace)
 		case "tiebreak":
 			v, err = service.RankPool(r.PathValue("id"), c.RequestID, c.Initials, c.Tiebreak)
-		case "register", "edit", "prepare", "timing", "late", "absence":
+		case "register", "edit", "prepare", "timing", "late", "absence", "settings", "division", "add-division", "division-format":
 			v, err = service.Prepare(r.PathValue("id"), c.Action, c.RequestID, c.Name, c.PreparationCommand)
 		default:
 			v, err = applyCourt(service, r.PathValue("id"), c.courtCommand)

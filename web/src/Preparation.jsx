@@ -1,34 +1,18 @@
-import Absences from './Absences'
-import React, { useState } from "react";
-import {
-  boutCount,
-  courtMinutes,
-  defaultTiming,
-  entrantLabel,
-  formats,
-} from "./preparation-model.mjs";
+import Absences from "./Absences";
+import React, { useRef, useState } from "react";
+import { defaultTiming, entrantLabel } from "./preparation-model.mjs";
 import "./preparation.css";
 
-const groups = ["Juniors", "Adults"];
+import { pasteNames } from "./registration.mjs";
 const statuses = {
   ready: "Ready",
   waiting: "Not ready",
   withdrawn: "Withdrawn",
 };
-const allowances = {
-  minutes: "Bout",
-  change: "Changeover",
-  setup: "Setup",
-  rotations: "Rotations",
-  delays: "Delays",
-  discussion: "Discussion",
-  budget: "Time available",
-};
-
-function GroupSelect({ value, onChange }) {
+function GroupSelect({ groups, value, onChange }) {
   return (
     <label>
-      Group
+      Division
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {groups.map((g) => (
           <option key={g}>{g}</option>
@@ -38,62 +22,15 @@ function GroupSelect({ value, onChange }) {
   );
 }
 
-function Register({ submit }) {
-  const [group, setGroup] = useState("Juniors");
-  const [dojo, setDojo] = useState("");
-  const [names, setNames] = useState("");
-  async function add(e) {
-    e.preventDefault();
-    const entries = names
-      .split(/\r?\n/)
-      .map((n) => n.trim())
-      .filter(Boolean);
-    if (
-      entries.length &&
-      (await submit({
-        action: "register",
-        group,
-        names: entries,
-        dojo: dojo.trim(),
-      }))
-    )
-      setNames("");
-  }
-  return (
-    <form onSubmit={add}>
-      <div className="prep-fields">
-        <GroupSelect value={group} onChange={setGroup} />
-        <label>
-          Dojo (optional)
-          <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
-        </label>
-      </div>
-      <label>
-        Names
-        <textarea
-          required
-          rows="3"
-          value={names}
-          onChange={(e) => setNames(e.target.value)}
-          placeholder="One name per line"
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              e.currentTarget.form.requestSubmit();
-            }
-          }}
-        />
-      </label>
-      <button>Add to roster</button>
-    </form>
-  );
-}
-
-function EditPerson({ person, roster, session, submit, close, timing }) {
+function EditPerson({
+  person,
+  roster,
+  session,
+  submit,
+  close,
+  timing,
+  groups,
+}) {
   const [draft, setDraft] = useState({
     ...person,
     dojo: person.dojo || "",
@@ -120,6 +57,8 @@ function EditPerson({ person, roster, session, submit, close, timing }) {
         action: "edit",
         entrantID: person.id,
         name: draft.name.trim(),
+        given: draft.given || "",
+        family: draft.family || "",
         group: draft.group,
         dojo: draft.dojo.trim(),
         status: draft.status,
@@ -133,14 +72,16 @@ function EditPerson({ person, roster, session, submit, close, timing }) {
         <h4>Edit {entrantLabel(person, roster)}</h4>
         <div className="prep-fields">
           <label>
-            Name
+            Name as shown on the draw
             <input
               value={draft.name}
               required
               onChange={(e) => field("name", e.target.value)}
             />
           </label>
+          <NameParts values={draft} change={field} />
           <GroupSelect
+            groups={groups}
             value={draft.group}
             onChange={(v) => field("group", v)}
           />
@@ -169,7 +110,15 @@ function EditPerson({ person, roster, session, submit, close, timing }) {
           <div>
             <strong>
               {bouts.length} future pairings ·{" "}
-              {bouts.length * (+timing.minutes + +timing.change)} min scheduled
+              {bouts.reduce(
+                (sum, b) =>
+                  sum +
+                  (session.divisions?.find((d) => d.group === b.group)
+                    ?.minutes || timing.minutes) +
+                  timing.change,
+                0,
+              )}{" "}
+              min scheduled
             </strong>
             {bouts.map((b) => (
               <div key={b.id}>
@@ -255,256 +204,272 @@ function EditPerson({ person, roster, session, submit, close, timing }) {
   );
 }
 
-function TeamForm({ roster, activities, submit }) {
-  const [lines, setLines] = useState(() => ({
-    redLine: Array(5).fill(""),
-    whiteLine: Array(5).fill(""),
-  }));
-  const group = ["Team 1", "Team 2"].find(
-    (g) => !activities.some((a) => a.group === g),
-  );
-  if (!group) return null;
+function NameParts({ values, change }) {
   return (
-    <details>
-      <summary>Prepare {group.toLowerCase()} · five-a-side training</summary>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (
-            await submit({ action: "prepare", group, format: "team", ...lines })
-          )
-            setLines({
-              redLine: Array(5).fill(""),
-              whiteLine: Array(5).fill(""),
-            });
-        }}
-      >
-        <p>
-          Five individual results in lineup order. Players can appear again in
-          another position.
-        </p>
-        {Array.from({ length: 5 }, (_, i) => (
-          <div className="prep-fields" key={i}>
-            {["redLine", "whiteLine"].map((side) => (
-              <label key={side}>
-                {side === "redLine" ? "Red" : "White"} ·{" "}
-                {["Senpo", "Jiho", "Chuken", "Fukusho", "Taisho"][i]}
-                <select
-                  required
-                  value={lines[side][i]}
-                  onChange={(e) =>
-                    setLines({
-                      ...lines,
-                      [side]: lines[side].map((v, j) =>
-                        i === j ? e.target.value : v,
-                      ),
-                    })
-                  }
-                >
-                  <option value="">Choose entrant</option>
-                  {roster
-                    .filter(
-                      (p) =>
-                        p.status !== "withdrawn" &&
-                        !lines[
-                          side === "redLine" ? "whiteLine" : "redLine"
-                        ].includes(p.id),
-                    )
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {entrantLabel(p, roster)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ))}
-          </div>
-        ))}
-        <button>Save five-position lineup</button>
-      </form>
+    <details className="name-parts">
+      <summary>Optional name parts</summary>
+      <label>
+        Given name
+        <input
+          value={values.given || ""}
+          onChange={(e) => change("given", e.target.value)}
+        />
+      </label>
+      <label>
+        Family name
+        <input
+          value={values.family || ""}
+          onChange={(e) => change("family", e.target.value)}
+        />
+      </label>
     </details>
   );
 }
 
-export default function Preparation({ session, act }) {
-  const roster = session.roster || [],
-    activities = session.activities || [];
+function Register({ group, submit }) {
+  const [mode, setMode] = useState("one");
+  const [single, setSingle] = useState({});
+  const [dojo, setDojo] = useState("");
+  const [paste, setPaste] = useState("");
+  const [separator, setSeparator] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const input = useRef(null);
+  const one = mode === "one";
+  const needsSeparator = !one && paste.includes(",") && !separator;
+  const names = one
+    ? [single.name?.trim()].filter(Boolean)
+    : pasteNames(paste, separator);
+  function change(key, value) {
+    setSingle((prev) => ({ ...prev, [key]: value }));
+  }
+  async function add(e) {
+    e.preventDefault();
+    if (!names.length || needsSeparator) return;
+    const parts = one
+      ? { given: single.given || "", family: single.family || "" }
+      : {};
+    if (
+      await submit({
+        action: "register",
+        group,
+        names,
+        dojo: dojo.trim(),
+        ...parts,
+      })
+    ) {
+      setFeedback(
+        `Added ${one ? names[0] : names.length + (names.length === 1 ? " competitor" : " competitors")} to ${group}.`,
+      );
+      if (one) setSingle({});
+      else {
+        setPaste("");
+        setSeparator("");
+      }
+      requestAnimationFrame(() => input.current?.focus());
+    }
+  }
+  return (
+    <>
+      <div className="prep-actions" role="group" aria-label="Entry method">
+        {[
+          ["one", "Add one"],
+          ["paste", "Paste a list"],
+        ].map(([value, label]) => (
+          <button
+            type="button"
+            key={value}
+            aria-pressed={mode === value}
+            onClick={() => {
+              setMode(value);
+              setFeedback("");
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={add}>
+        {one ? (
+          <>
+            <label>
+              Name as shown on the draw
+              <input
+                required
+                ref={input}
+                value={single.name || ""}
+                onChange={(e) => change("name", e.target.value)}
+              />
+            </label>
+            <NameParts values={single} change={change} />
+          </>
+        ) : (
+          <>
+            <p>
+              Paste one name per line or separate names with commas. Choose line
+              breaks to keep names such as “Family, Given” together.
+            </p>
+            <label>
+              Names
+              <textarea
+                ref={input}
+                rows={4}
+                placeholder="Paste names here"
+                value={paste}
+                onChange={(e) => setPaste(e.target.value)}
+              />
+            </label>
+            <label>
+              Separate names by
+              <select
+                value={separator}
+                onChange={(e) => setSeparator(e.target.value)}
+              >
+                <option value="">
+                  {" "}
+                  {paste.includes(",")
+                    ? "Choose how to read commas"
+                    : "Line breaks"}{" "}
+                </option>
+                <option value="lines">
+                  Line breaks (keep commas in names)
+                </option>
+                <option value="commas">Commas and line breaks</option>
+              </select>
+            </label>
+            <h3>
+              Preview · {names.length}{" "}
+              {names.length === 1 ? "competitor" : "competitors"}
+            </h3>
+            {names.length > 0 && (
+              <ol>
+                {names.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ol>
+            )}
+          </>
+        )}
+        <label>
+          {one ? "Dojo (optional)" : "Dojo for this list (optional)"}
+          <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
+        </label>
+        <button className="primary" disabled={!names.length || needsSeparator}>
+          {one ? "Add competitor" : `Add ${names.length} to ${group}`}
+        </button>
+      </form>
+      <p role="status">{feedback}</p>
+    </>
+  );
+}
+
+export default function Preparation({
+  session,
+  act,
+  group,
+  onGroupChange,
+  onViewDraw,
+  onPlanDivision,
+  onStartBout,
+}) {
+  const roster = session.roster || [];
+  const groups = session.divisions?.map((d) => d.group) || [
+    "Juniors",
+    "Adults",
+  ];
+  const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState("");
-  const [formatsByGroup, setFormats] = useState({
-    Juniors: "round-robin",
-    Adults: "opening-split",
-  });
-  const [timing, setTiming] = useState({ ...defaultTiming, ...session.timing });
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+
   async function submit(data) {
-    setBusy(true);
-    setError("");
     try {
       await act(data);
       return true;
-    } catch (e) {
-      setError(e.message);
+    } catch {
       return false;
-    } finally {
-      setBusy(false);
     }
   }
-  const people = (g) =>
-    roster.filter((p) => p.group === g && p.status !== "withdrawn");
-  const count = (g) => boutCount(formatsByGroup[g], people(g).length);
-  const total =
-    activities.reduce((n, a) => n + a.count, 0) +
-    groups.reduce(
-      (n, g) => n + (activities.some((a) => a.group === g) ? 0 : count(g)),
-      0,
-    );
-  const mins = courtMinutes(total, timing);
+
   return (
-    <fieldset disabled={busy} className="club-prep">
+    <div className="club-prep">
       <section>
-        <h2>Practice roster</h2>
-        <Absences session={session} submit={submit} />
-        <Register submit={submit} />
-        {groups.map((g) => (
-          <div key={g} className="prep-group">
-            <h3>
-              {g} <small>{roster.filter((p) => p.group === g).length}</small>
-            </h3>
-            {roster
-              .filter((p) => p.group === g)
-              .map((p) => (
-                <div key={p.id}>
-                  {editing === p.id ? (
-                    <EditPerson
-                      person={p}
-                      session={session}
-                      roster={roster}
-                      submit={submit}
-                      close={() => setEditing("")}
-                      timing={timing}
-                    />
-                  ) : (
-                    <button
-                      className="prep-row"
-                      type="button"
-                      onClick={() => setEditing(p.id)}
-                    >
-                      <span>
-                        {entrantLabel(p, roster)}
-                        {p.dojo &&
-                          !roster.some(
-                            (q) => q.id !== p.id && q.name === p.name,
-                          ) && <small> · {p.dojo}</small>}
-                      </span>
-                      <small>{statuses[p.status] || "Ready"} · Edit</small>
-                    </button>
-                  )}
-                </div>
-              ))}
-          </div>
-        ))}
+        <div className="registration-heading">
+          <h2>Add competitors</h2>
+          {onStartBout && (
+            <button type="button" className="quick-link" onClick={onStartBout}>
+              Start a bout
+            </button>
+          )}
+        </div>
+        <GroupSelect groups={groups} value={group} onChange={onGroupChange} />
+        <Register group={group} submit={submit} />
       </section>
       <section>
-        <h2>Activities</h2>
-        {groups.map((g) => {
-          const saved = activities.find((a) => a.group === g);
+        <h2>Registered competitors</h2>
+        <label className="all-divisions">
+          <input
+            type="checkbox"
+            checked={showAll}
+            onChange={(e) => setShowAll(e.target.checked)}
+          />
+          Show all divisions
+        </label>
+        {(showAll ? groups : [group]).map((division) => {
+          const people = roster.filter((p) => p.group === division);
+          const saved = session.activities?.some((a) => a.group === division);
           return (
-            <div key={g} className="prep-group">
-              <h3>{g}</h3>
-              {saved ? (
-                <p>
-                  {formats[saved.format] || saved.format} · {saved.count} bouts
-                  · Draw saved
-                </p>
-              ) : (
-                <>
-                  <label>
-                    Format
-                    <select
-                      value={formatsByGroup[g]}
-                      onChange={(e) =>
-                        setFormats({ ...formatsByGroup, [g]: e.target.value })
-                      }
-                    >
-                      {Object.entries(formats)
-                        .filter(([key]) => key !== "team")
-                        .map(([key, label]) => (
-                          <option key={key} value={key}>
-                            {label}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <p>
-                    {people(g).length} entrants · {count(g)} bouts ·{" "}
-                    {count(g) * (+timing.minutes + +timing.change)} min on court
-                  </p>
+            <div key={division} className="prep-group">
+              <h3>
+                {division} <small>({people.length})</small>
+              </h3>
+              {people.length === 0 && <p>No competitors yet.</p>}
+              {people.map((p) =>
+                editing === p.id ? (
+                  <EditPerson
+                    key={p.id}
+                    person={p}
+                    groups={groups}
+                    session={session}
+                    roster={roster}
+                    submit={submit}
+                    close={() => setEditing("")}
+                    timing={{ ...defaultTiming, ...session.timing }}
+                  />
+                ) : (
                   <button
+                    key={p.id}
+                    className="prep-row"
                     type="button"
-                    disabled={people(g).length < 2}
-                    onClick={() =>
-                      submit({
-                        action: "prepare",
-                        group: g,
-                        format: formatsByGroup[g],
-                        entrants: people(g).map((p) => p.id),
-                      })
-                    }
+                    onClick={() => setEditing(p.id)}
                   >
-                    Accept {g.toLowerCase()} draw
+                    <span>
+                      {entrantLabel(p, roster)}
+                      {p.dojo &&
+                        !roster.some(
+                          (q) => q.id !== p.id && q.name === p.name,
+                        ) && <small> · {p.dojo}</small>}
+                    </span>
+                    <small>
+                      {statuses[p.status] || "Ready"} ·{" "}
+                      {session.options?.[p.id]?.length
+                        ? "Edit / place late arrival"
+                        : "Edit"}
+                    </small>
                   </button>
-                </>
+                ),
+              )}
+              <Absences session={session} submit={submit} people={people} />
+              {saved ? (
+                <button type="button" onClick={() => onViewDraw(division)}>
+                  View draw
+                </button>
+              ) : (
+                <button type="button" onClick={() => onPlanDivision(division)}>
+                  Plan division
+                </button>
               )}
             </div>
           );
         })}
-        {activities
-          .filter((a) => a.format === "team")
-          .map((a) => (
-            <p key={a.id}>{a.group} · Five positions saved</p>
-          ))}
-        <TeamForm roster={roster} activities={activities} submit={submit} />
-        <h3>Session estimate</h3>
-        <p aria-live="polite">
-          <strong>
-            {total} bouts · {mins} min
-          </strong>{" "}
-          of {timing.budget} min available
-        </p>
-        <details>
-          <summary>Time allowances</summary>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit({ action: "timing", timing });
-            }}
-          >
-            <div className="prep-fields">
-              {Object.entries(allowances).map(([key, label]) => (
-                <label key={key}>
-                  {label} (min)
-                  <input
-                    required
-                    type="number"
-                    min={key === "minutes" || key === "budget" ? 1 : 0}
-                    value={timing[key]}
-                    onChange={(e) =>
-                      setTiming({
-                        ...timing,
-                        [key]:
-                          e.target.value === "" ? "" : Number(e.target.value),
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-            <button>Save allowances</button>
-          </form>
-        </details>
       </section>
-      {error && <p role="alert">{error}</p>}
-    </fieldset>
+    </div>
   );
 }

@@ -224,6 +224,8 @@ type TournamentState struct {
 	PracticePoolExclusions map[EntityID][]EntityID
 	PracticeActivities     []PracticeActivity
 	PracticeTiming         *PracticeTiming
+	PracticeDate           string
+	PracticeDivisions      []PracticeDivision
 
 	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.
 	Clearances      map[EntityID]EventID

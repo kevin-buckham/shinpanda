@@ -5,7 +5,105 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
+
+// PracticeSettings records the organizer's session and single-court settings.
+type PracticeSettings struct {
+	PracticeSettingsSnapshot
+	QuickDivisionID EntityID                  `json:"quickDivisionID,omitempty"`
+	CourtID         EntityID                  `json:"courtID"`
+	InitialDate     string                    `json:"initialDate,omitempty"`
+	Expected        *PracticeSettingsSnapshot `json:"expectedSettings,omitempty"`
+}
+
+// PracticeSettingsSnapshot contains all editable settings displayed together.
+type PracticeSettingsSnapshot struct {
+	Name   string         `json:"name"`
+	Date   string         `json:"date"`
+	Court  string         `json:"court"`
+	Timing PracticeTiming `json:"timing"`
+}
+
+// PracticeDivision configures an individual group before or after preparing a draw.
+type PracticeDivision struct {
+	Group   string `json:"group"`
+	Format  string `json:"format,omitempty"` // Planned individual draw, until the draw is prepared.
+	Minutes int    `json:"minutes"`          // Zero uses the session default.
+}
+
+// PracticeDivisionEdit records whether the organizer is adding a new group.
+type PracticeDivisionEdit struct {
+	PracticeDivision
+	New bool `json:"new,omitempty"`
+}
+
+func (s TournamentState) validateDivisionName(p PracticeDivisionEdit) error {
+	if strings.EqualFold(p.Group, "Team 1") || strings.EqualFold(p.Group, "Team 2") {
+		return errors.New("this name is reserved for team training")
+	}
+	collides := func(name string) bool { return strings.EqualFold(name, p.Group) && (p.New || name != p.Group) }
+	if collides("Juniors") || collides("Adults") {
+		return errors.New("a division already uses this name")
+	}
+	for _, d := range s.PracticeDivisions {
+		if collides(d.Group) {
+			return errors.New("a division already uses this name")
+		}
+	}
+	for _, c := range s.Competitors {
+		if collides(c.PracticeGroup) {
+			return errors.New("a division already uses this name")
+		}
+	}
+	for _, a := range s.PracticeActivities {
+		if collides(a.Group) {
+			return errors.New("a division already uses this name")
+		}
+	}
+	return nil
+}
+
+// BoutMinutes gives the effective bout duration for a practice group.
+func (s TournamentState) BoutMinutes(group string) int {
+	for _, d := range s.PracticeDivisions {
+		if d.Group == group && d.Minutes > 0 {
+			return d.Minutes
+		}
+	}
+	return s.ClubTiming().Minutes
+}
+
+func (s *TournamentState) setDivisionMinutes(id EntityID, minutes int) {
+	if d, ok := s.Divisions[id]; ok {
+		seconds := minutes * 60
+		d.Rules.DurationSeconds = &seconds
+		s.Divisions[id] = d
+	}
+}
+
+func (s *TournamentState) setPracticeTiming(t PracticeTiming, quickDivision EntityID, legacy bool) error {
+	if min(t.Minutes, t.Budget) < 1 || min(t.Change, t.Setup, t.Rotations, t.Delays, t.Discussion) < 0 || max(t.Minutes, t.Budget, t.Change, t.Setup, t.Rotations, t.Delays, t.Discussion) > 1440 {
+		return errors.New("enter valid timing in minutes")
+	}
+	previous := s.ClubTiming()
+	s.PracticeTiming = &t
+	if !legacy && previous.Minutes == t.Minutes {
+		return nil
+	}
+	if legacy {
+		// Historical timing events assigned a default to every division.
+		for id := range s.Divisions {
+			s.setDivisionMinutes(id, t.Minutes)
+		}
+	} else {
+		s.setDivisionMinutes(quickDivision, t.Minutes)
+	}
+	for _, a := range s.PracticeActivities {
+		s.setDivisionMinutes(a.ID, s.BoutMinutes(a.Group))
+	}
+	return nil
+}
 
 // PracticeTiming holds the organizer's one-court budget in whole minutes.
 type PracticeTiming struct {
@@ -28,6 +126,8 @@ func (s TournamentState) ClubTiming() PracticeTiming {
 
 // PracticeEntry identifies the person independently of the editable display name.
 type PracticeEntry struct {
+	Given  *string  `json:"given,omitempty"`
+	Family *string  `json:"family,omitempty"`
 	ID     EntityID `json:"id"`
 	Name   string   `json:"name"`
 	Group  string   `json:"group"`
@@ -68,14 +168,74 @@ func (s *TournamentState) practiceEvent(e Event) error {
 		if err != nil {
 			return err
 		}
-		if min(t.Minutes, t.Budget) < 1 || min(t.Change, t.Setup, t.Rotations, t.Delays, t.Discussion) < 0 || max(t.Minutes, t.Budget, t.Change, t.Setup, t.Rotations, t.Delays, t.Discussion) > 1440 {
-			return errors.New("enter valid timing in minutes")
+		return s.setPracticeTiming(t, "", true)
+	case PracticeSettingsChanged:
+		p, err := decode[PracticeSettings](e)
+		if err != nil {
+			return err
 		}
-		s.PracticeTiming = &t
-		duration := t.Minutes * 60
-		for id, d := range s.Divisions {
-			d.Rules.DurationSeconds = &duration
-			s.Divisions[id] = d
+		court := s.Courts[p.CourtID]
+		if _, err := time.Parse(time.DateOnly, p.Date); err != nil || strings.TrimSpace(p.Name) == "" || strings.TrimSpace(p.Court) == "" || court.ID == "" {
+			return errors.New("enter a session name, date and court")
+		}
+		if p.Expected != nil {
+			date := s.PracticeDate
+			if date == "" {
+				date = p.InitialDate
+			}
+			current := PracticeSettingsSnapshot{Name: s.Tournament.Name, Date: date, Court: court.Name, Timing: s.ClubTiming()}
+			if *p.Expected != current {
+				return errors.New("settings changed in another window; reload the page and reopen Session settings")
+			}
+		}
+		if err := s.setPracticeTiming(p.Timing, p.QuickDivisionID, false); err != nil {
+			return err
+		}
+		s.Tournament.Name = p.Name
+		s.PracticeDate = p.Date
+		court.Name = p.Court
+		s.Courts[court.ID] = court
+	case PracticeDivisionChanged:
+		p, err := decode[PracticeDivisionEdit](e)
+		if err != nil {
+			return err
+		}
+		if p.Group == "" || p.Group != strings.TrimSpace(p.Group) || p.Minutes < 0 || p.Minutes > 1440 {
+			return errors.New("enter a division name and valid duration")
+		}
+		if err := s.validateDivisionName(p); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(s.PracticeDivisions, func(d PracticeDivision) bool { return d.Group == p.Group })
+		division := PracticeDivision{Group: p.Group}
+		if i >= 0 {
+			division = s.PracticeDivisions[i]
+		}
+		if p.Format != "" {
+			switch p.Format {
+			case "round-robin", "opening-split", "single":
+			default:
+				return errors.New("choose an individual draw format")
+			}
+			if slices.ContainsFunc(s.PracticeActivities, func(a PracticeActivity) bool { return a.Group == p.Group }) {
+				return errors.New("this division already has a draw")
+			}
+			division.Format = p.Format
+		} else {
+			division.Minutes = p.Minutes
+		}
+		if i < 0 {
+			s.PracticeDivisions = append(s.PracticeDivisions, division)
+		} else {
+			s.PracticeDivisions[i] = division
+		}
+		if p.Format != "" {
+			return nil
+		}
+		for _, a := range s.PracticeActivities {
+			if a.Group == p.Group {
+				s.setDivisionMinutes(a.ID, s.BoutMinutes(p.Group))
+			}
 		}
 	case PracticeActivityPrepared:
 		a, err := decode[PracticeActivity](e)
@@ -125,6 +285,12 @@ func (s *TournamentState) changePracticeRoster(p PracticeRoster) error {
 			c.Name.Nafuda = r.Name
 		}
 		c.Name.Full = r.Name
+		if r.Given != nil {
+			c.Name.Given = strings.TrimSpace(*r.Given)
+		}
+		if r.Family != nil {
+			c.Name.Family = strings.TrimSpace(*r.Family)
+		}
 		c.PracticeGroup = r.Group
 		c.NotReady = r.Status == "waiting"
 		c.Withdrawn = r.Status == "withdrawn"
@@ -283,7 +449,7 @@ func (s *TournamentState) preparePractice(a PracticeActivity) error {
 			return errors.New("bout already exists")
 		}
 	}
-	sec := s.ClubTiming().Minutes * 60
+	sec := s.BoutMinutes(a.Group) * 60
 	div := Division{ID: a.ID, Name: a.Group, CourtID: a.CourtID, Rules: RuleOverride{DurationSeconds: &sec}}
 	if a.Format == "round-robin" || a.Format == "team" {
 		div.Rules.Tie = &TiePolicy{AllowHikiwake: true, AfterEncho: OutcomeHikiwake}
