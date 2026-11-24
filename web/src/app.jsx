@@ -4,7 +4,7 @@ import Competitors from './Preparation'
 import { Divisions, SessionSettings } from './DivisionSettings'
 import Tiebreak from './Tiebreak'
 import CloseFeed from './CloseFeed'
-import { Pair, Court, ResultForm, Previous } from './Court'
+import { Pair, Court, ResultForm, Previous, MarkNotation } from './Court'
 
 const endpoint = '/api/sessions'
 const fields = (form) => Object.fromEntries(new FormData(form))
@@ -262,7 +262,7 @@ function App() {
     setGroup('Juniors')
     setDrawGroup('')
     setQuickBout(false)
-    setView((s.bouts || []).length ? 'Court' : 'Competitors')
+    setView((s.bouts || []).length ? 'Court' : 'Divisions')
   }
   function navigate(next) {
     setView(next)
@@ -319,6 +319,12 @@ function App() {
       .catch(() => {})
   const bouts = session?.bouts || [],
     active = bouts.find((b) => b.id === session?.activeBout)
+  const startQuickBout = active
+    ? undefined
+    : () => {
+        navigate('Court')
+        setQuickBout(true)
+      }
   const upcoming = (session?.queue || [])
     .filter((q) => q.ready && !q.done && q.id !== active?.id)
     .slice(0, 3)
@@ -381,7 +387,7 @@ function App() {
               />
             )
           ) : (
-            <>
+            <MarkNotation.Provider value={session.markNotation || 'latin'}>
               <div className="session-tools">
                 <button
                   className="back"
@@ -413,8 +419,8 @@ function App() {
               <h1>{session.name}</h1>
               <nav className="tabs" aria-label="Session">
                 {[
-                  'Competitors',
                   'Divisions',
+                  'Competitors',
                   'Court',
                   'Reporting order',
                   'Draw',
@@ -437,14 +443,7 @@ function App() {
                   onGroupChange={setGroup}
                   onViewDraw={(g) => openGroup('Draw', g)}
                   onPlanDivision={(g) => openGroup('Divisions', g)}
-                  onStartBout={
-                    !active
-                      ? () => {
-                          navigate('Court')
-                          setQuickBout(true)
-                        }
-                      : undefined
-                  }
+                  onStartBout={startQuickBout}
                 />
               )}
               {view === 'Divisions' && (
@@ -454,6 +453,7 @@ function App() {
                   group={group}
                   onGroupChange={setGroup}
                   onAddCompetitors={(g) => openGroup('Competitors', g)}
+                  onStartBout={startQuickBout}
                   onViewDraw={(g) => openGroup('Draw', g)}
                 />
               )}
@@ -579,7 +579,7 @@ function App() {
                   <Tiebreak session={session} act={act} />
                 </>
               )}
-            </>
+            </MarkNotation.Provider>
           )}
         </fieldset>
       </main>

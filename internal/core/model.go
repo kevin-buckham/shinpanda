@@ -225,6 +225,7 @@ type TournamentState struct {
 	PracticeActivities     []PracticeActivity
 	PracticeTiming         *PracticeTiming
 	PracticeDate           string
+	PracticeDisplay        PracticeDisplay `json:",omitzero"`
 	PracticeDivisions      []PracticeDivision
 
 	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.

@@ -127,3 +127,114 @@ func TestConcurrentSettingsEdits(t *testing.T) {
 		t.Fatalf("stale write changed settings: %v %v", after.Summary, err)
 	}
 }
+
+func TestDisplayPreferencesReplayAndStaleWindow(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Create("session", "Desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.NameOrder != "as-written" || v.MarkNotation != "latin" {
+		t.Fatal(v.Board)
+	}
+	legacy := PreparationCommand{Date: v.Date, Court: v.Court, Timing: v.Timing, ExpectedSettings: &core.PracticeSettingsSnapshot{Name: v.Name, Date: v.Date, Court: v.Court, Timing: v.Timing}}
+	apply := func(req string, cmd PreparationCommand) {
+		t.Helper()
+		v, err = s.Prepare(v.ID, "settings", req, v.Name, cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply("legacy", legacy)
+	next := legacy
+	expected := *legacy.ExpectedSettings
+	expected.NameOrder, expected.MarkNotation = v.NameOrder, v.MarkNotation
+	next.ExpectedSettings = &expected
+	next.NameOrder, next.MarkNotation = "family-first", "kana"
+	apply("display", next)
+	apply("display", next)
+	if _, err := s.Prepare(v.ID, "settings", "stale", v.Name, next); err == nil {
+		t.Fatal("accepted stale display settings")
+	}
+	apply("legacy", legacy)
+	apply("legacy-new", legacy)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	v, err = s.Get(v.ID)
+	if err != nil || v.NameOrder != "family-first" || v.MarkNotation != "kana" {
+		t.Fatalf("reopen: %v, %v", v, err)
+	}
+}
+
+func TestDisplayOrderKeepsRawNamesAndDisambiguatesCourtLabels(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	v, err := s.Create("session", "Desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(action, req string, c PreparationCommand) {
+		t.Helper()
+		v, err = s.Prepare(v.ID, action, req, v.Name, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	family, given := "Reed", "Aster"
+	apply("register", "parts", PreparationCommand{Group: "Adults", Names: []string{"Aster, Reed"}, Family: &family, Given: &given})
+	apply("register", "unsplit", PreparationCommand{Group: "Adults", Names: []string{"Reed Aster"}})
+	apply("prepare", "draw", PreparationCommand{Group: "Adults", Format: "single"})
+	row := v.Queue[0]
+	v, err = s.ScheduledPaper(v.ID, "paper", string(row.ID), string(row.RedID), string(row.WhiteID), "red", "AB", core.ResultPayload{Source: "paper", ScoreUnreported: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := PreparationCommand{Date: v.Date, Court: v.Court, Timing: v.Timing}
+	change.NameOrder = "family-first"
+	apply("settings", "family", change)
+	first, second := v.Roster[0], v.Roster[1]
+	if first.Name != "Aster, Reed" || first.DisplayName != "Reed Aster" || second.DisplayName != "Reed Aster" {
+		t.Fatal(v.Roster)
+	}
+	labels := map[core.EntityID]string{first.ID: "Reed Aster · Adults · #1", second.ID: "Reed Aster · Adults · #2"}
+	if v.Queue[0].Red != labels[row.RedID] || v.History[0].White != labels[row.WhiteID] || v.Placements[0].Name != labels[row.RedID] {
+		t.Fatalf("labels: %v %v %v", v.Queue, v.History, v.Placements)
+	}
+	change.NameOrder = "given-first"
+	apply("settings", "given", change)
+	if v.Roster[0].DisplayName != "Aster Reed" || v.Roster[1].DisplayName != "Reed Aster" {
+		t.Fatal(v.Roster)
+	}
+	change.NameOrder = "as-written"
+	apply("settings", "original", change)
+	if v.Roster[0].DisplayName != "Aster, Reed" {
+		t.Fatal(v.Roster)
+	}
+	for _, bad := range []core.PracticeDisplay{{NameOrder: "reverse"}, {MarkNotation: "kanji"}} {
+		change.PracticeDisplay = bad
+		if _, err := s.Prepare(v.ID, "settings", "invalid", v.Name, change); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+}

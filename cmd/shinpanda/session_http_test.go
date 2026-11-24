@@ -45,6 +45,8 @@ func TestClubFlowSurvivesClosingTheApp(t *testing.T) {
 	closeApp := reopen()
 	created := request("POST", "/api/sessions", `{"requestID":"first","name":"Sunday practice"}`)
 	path := "/api/sessions/" + created["id"].(string)
+	registration := `{"action":"register","requestID":"reviewed","group":"Juniors","people":[{"name":"Fern, Lake","given":"Lake","family":"Fern"},{"name":"Sol"}]}`
+	request("POST", path, registration)
 	started := request("POST", path, `{"action":"start","requestID":"pair-one","red":"Red One","white":"White Two"}`)
 	bout := started["activeBout"].(string)
 	mark := `{"action":"mark","requestID":"first-mark","boutID":"` + bout + `","side":"red","type":"men","initials":"AB"}`
@@ -52,6 +54,17 @@ func TestClubFlowSurvivesClosingTheApp(t *testing.T) {
 	closeApp()
 	closeApp = reopen()
 	request("POST", path, mark)
+	registered := request("POST", path, registration)["roster"].([]any)
+	reviewed := 0
+	for _, item := range registered {
+		person := item.(map[string]any)
+		if person["name"] == "Fern, Lake" && person["given"] == "Lake" && person["family"] == "Fern" {
+			reviewed++
+		}
+	}
+	if reviewed != 1 {
+		t.Fatalf("restored registration %+v", registered)
+	}
 	state := request("GET", path, "")
 	row := state["bouts"].([]any)[0].(map[string]any)
 	if row["redPoints"] != float64(1) || state["activeBout"] != bout {

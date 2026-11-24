@@ -11,6 +11,7 @@ import (
 
 // Board is the session’s roster, draw, reporting order and placements.
 type Board struct {
+	core.PracticeDisplay
 	Divisions   []core.PracticeDivision      `json:"divisions"`
 	EmptyPlaces []emptyPlaceView             `json:"emptyPlaces,omitempty"`
 	Playoffs    []playoffView                `json:"playoffs,omitempty"`
@@ -69,6 +70,7 @@ type QueueRow struct {
 
 func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID]string) {
 	var roster []core.PracticeEntry
+	display := st.ClubDisplay()
 	counts := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(st.Competitors)) {
 		c := st.Competitors[id]
@@ -82,8 +84,9 @@ func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID
 		if group == "" {
 			group = "Adults"
 		}
-		roster = append(roster, core.PracticeEntry{ID: id, Name: c.Name.Full, Given: &c.Name.Given, Family: &c.Name.Family, Dojo: st.Dojos[c.DojoID].Name, DojoID: c.DojoID, Group: group, Status: status})
-		counts[c.Name.Full]++
+		displayName := display.FormatName(c.Name)
+		roster = append(roster, core.PracticeEntry{DisplayName: displayName, ID: id, Name: c.Name.Full, Given: &c.Name.Given, Family: &c.Name.Family, Dojo: st.Dojos[c.DojoID].Name, DojoID: c.DojoID, Group: group, Status: status})
+		counts[displayName]++
 	}
 	slices.SortStableFunc(roster, func(a, b core.PracticeEntry) int {
 		return cmp.Compare(st.Competitors[a.ID].PracticeOrder, st.Competitors[b.ID].PracticeOrder)
@@ -91,7 +94,7 @@ func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID
 	labels := map[core.EntityID]string{}
 	duplicates := map[string]int{}
 	for _, p := range roster {
-		name := p.Name
+		name := p.DisplayName
 		if counts[name] > 1 {
 			name += " · " + p.Group
 			if p.Dojo != "" {
@@ -119,7 +122,7 @@ type absenceView struct {
 }
 
 func boardFor(st core.TournamentState) Board {
-	b := Board{Timing: st.ClubTiming(), Options: map[string][]PlacementOption{}}
+	b := Board{PracticeDisplay: st.ClubDisplay(), Timing: st.ClubTiming(), Options: map[string][]PlacementOption{}}
 	roster, names := rosterFor(st)
 	b.Roster = roster
 	b.Playoffs = playoffViews(st)

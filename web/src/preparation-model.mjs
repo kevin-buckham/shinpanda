@@ -36,13 +36,18 @@ export function courtMinutes(count, timing) {
   );
 }
 
+export function displayName(person) {
+  return person.displayName || person.name;
+}
+
 export function entrantLabel(person, roster) {
-  const peers = roster.filter((p) => p.name === person.name);
-  if (peers.length === 1) return person.name;
+  const name = displayName(person);
+  const peers = roster.filter((p) => displayName(p) === name);
+  if (peers.length === 1) return name;
   const same = peers.filter(
     (p) => p.group === person.group && p.dojo === person.dojo,
   );
-  const parts = [person.name, person.group, person.dojo];
+  const parts = [name, person.group, person.dojo];
   if (same.length > 1)
     parts.push("#" + (same.findIndex((p) => p.id === person.id) + 1));
   return parts.filter(Boolean).join(" · ");

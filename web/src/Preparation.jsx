@@ -1,9 +1,13 @@
 import Absences from "./Absences";
 import React, { useRef, useState } from "react";
-import { defaultTiming, entrantLabel } from "./preparation-model.mjs";
+import {
+  defaultTiming,
+  displayName,
+  entrantLabel,
+} from "./preparation-model.mjs";
 import "./preparation.css";
 
-import { pasteNames } from "./registration.mjs";
+import { hasListComma, previewPeople } from "./registration.mjs";
 const statuses = {
   ready: "Ready",
   waiting: "Not ready",
@@ -72,7 +76,7 @@ function EditPerson({
         <h4>Edit {entrantLabel(person, roster)}</h4>
         <div className="prep-fields">
           <label>
-            Name as shown on the draw
+            Name as entered
             <input
               value={draft.name}
               required
@@ -208,6 +212,10 @@ function NameParts({ values, change }) {
   return (
     <details className="name-parts">
       <summary>Optional name parts</summary>
+      <p>
+        When both parts are filled in, the court can show them in the order
+        selected in Session settings.
+      </p>
       <label>
         Given name
         <input
@@ -232,131 +240,202 @@ function Register({ group, submit }) {
   const [dojo, setDojo] = useState("");
   const [paste, setPaste] = useState("");
   const [separator, setSeparator] = useState("");
+  const [order, setOrder] = useState("as-written");
   const [feedback, setFeedback] = useState("");
   const input = useRef(null);
   const one = mode === "one";
-  const needsSeparator = !one && paste.includes(",") && !separator;
-  const names = one
-    ? [single.name?.trim()].filter(Boolean)
-    : pasteNames(paste, separator);
+  const containsComma = hasListComma(paste);
+  const needsSeparator = !one && containsComma && !separator;
+  const people =
+    one || needsSeparator ? [] : previewPeople(paste, separator, order);
+  const name = single.name?.trim();
+  const count = one ? Number(Boolean(name)) : people.length;
+  function selectMode(value) {
+    setMode(value);
+    setFeedback("");
+  }
   function change(key, value) {
     setSingle((prev) => ({ ...prev, [key]: value }));
   }
   async function add(e) {
     e.preventDefault();
-    if (!names.length || needsSeparator) return;
-    const parts = one
-      ? { given: single.given || "", family: single.family || "" }
-      : {};
+    if (!count) return;
+    const entrants = one
+      ? {
+          names: [name],
+          given: single.given || "",
+          family: single.family || "",
+        }
+      : { people };
     if (
       await submit({
         action: "register",
         group,
-        names,
         dojo: dojo.trim(),
-        ...parts,
+        ...entrants,
       })
     ) {
       setFeedback(
-        `Added ${one ? names[0] : names.length + (names.length === 1 ? " competitor" : " competitors")} to ${group}.`,
+        `Added ${one ? name : count + (count === 1 ? " competitor" : " competitors")} to ${group}.`,
       );
       if (one) setSingle({});
       else {
         setPaste("");
         setSeparator("");
+        setOrder("as-written");
       }
       requestAnimationFrame(() => input.current?.focus());
     }
   }
   return (
     <>
-      <div className="prep-actions" role="group" aria-label="Entry method">
+      <div className="entry-tabs" role="tablist" aria-label="Entry method">
         {[
           ["one", "Add one"],
-          ["paste", "Paste a list"],
+          ["paste", "Add a list"],
         ].map(([value, label]) => (
           <button
             type="button"
             key={value}
-            aria-pressed={mode === value}
-            onClick={() => {
-              setMode(value);
-              setFeedback("");
+            id={`entry-tab-${value}`}
+            role="tab"
+            aria-selected={mode === value}
+            aria-controls={`entry-panel-${value}`}
+            tabIndex={mode === value ? 0 : -1}
+            onClick={() => selectMode(value)}
+            onKeyDown={(event) => {
+              let next;
+              switch (event.key) {
+                case "ArrowLeft":
+                case "ArrowRight":
+                  next = value === "one" ? "paste" : "one";
+                  break;
+                case "Home":
+                  next = "one";
+                  break;
+                case "End":
+                  next = "paste";
+                  break;
+                default:
+                  return;
+              }
+              event.preventDefault();
+              selectMode(next);
+              document.getElementById(`entry-tab-${next}`).focus();
             }}
           >
             {label}
           </button>
         ))}
       </div>
-      <form onSubmit={add}>
-        {one ? (
-          <>
-            <label>
-              Name as shown on the draw
-              <input
-                required
-                ref={input}
-                value={single.name || ""}
-                onChange={(e) => change("name", e.target.value)}
-              />
-            </label>
-            <NameParts values={single} change={change} />
-          </>
-        ) : (
-          <>
-            <p>
-              Paste one name per line or separate names with commas. Choose line
-              breaks to keep names such as “Family, Given” together.
-            </p>
-            <label>
-              Names
-              <textarea
-                ref={input}
-                rows={4}
-                placeholder="Paste names here"
-                value={paste}
-                onChange={(e) => setPaste(e.target.value)}
-              />
-            </label>
-            <label>
-              Separate names by
-              <select
-                value={separator}
-                onChange={(e) => setSeparator(e.target.value)}
-              >
-                <option value="">
-                  {" "}
-                  {paste.includes(",")
-                    ? "Choose how to read commas"
-                    : "Line breaks"}{" "}
-                </option>
-                <option value="lines">
-                  Line breaks (keep commas in names)
-                </option>
-                <option value="commas">Commas and line breaks</option>
-              </select>
-            </label>
-            <h3>
-              Preview · {names.length}{" "}
-              {names.length === 1 ? "competitor" : "competitors"}
-            </h3>
-            {names.length > 0 && (
-              <ol>
-                {names.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ol>
-            )}
-          </>
-        )}
-        <label>
-          {one ? "Dojo (optional)" : "Dojo for this list (optional)"}
-          <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
-        </label>
-        <button className="primary" disabled={!names.length || needsSeparator}>
-          {one ? "Add competitor" : `Add ${names.length} to ${group}`}
-        </button>
-      </form>
+      {["one", "paste"].map((value) => (
+        <div
+          key={value}
+          id={`entry-panel-${value}`}
+          role="tabpanel"
+          aria-labelledby={`entry-tab-${value}`}
+          hidden={mode !== value}
+        >
+          {mode === value && (
+            <form onSubmit={add}>
+              {one ? (
+                <>
+                  <label>
+                    Name as entered
+                    <input
+                      required
+                      ref={input}
+                      value={single.name || ""}
+                      onChange={(e) => change("name", e.target.value)}
+                    />
+                  </label>
+                  <NameParts values={single} change={change} />
+                </>
+              ) : (
+                <>
+                  <p>
+                    Type or paste one name per line or separate names with
+                    commas. Choose line breaks to keep names such as “Family,
+                    Given” together.
+                  </p>
+                  <label>
+                    Names
+                    <textarea
+                      ref={input}
+                      rows={4}
+                      placeholder="Type or paste names here"
+                      value={paste}
+                      onChange={(e) => setPaste(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Separate names by
+                    <select
+                      value={separator}
+                      onChange={(e) => setSeparator(e.target.value)}
+                    >
+                      <option value="">
+                        {" "}
+                        {containsComma
+                          ? "Choose how to read commas"
+                          : "Line breaks"}{" "}
+                      </option>
+                      <option value="lines">
+                        Line breaks (keep commas in names)
+                      </option>
+                      <option value="commas">Commas and line breaks</option>
+                    </select>
+                  </label>
+                  <label>
+                    Name order in this list
+                    <select
+                      value={order}
+                      onChange={(e) => setOrder(e.target.value)}
+                    >
+                      <option value="as-written">Full names only</option>
+                      <option value="family-first">Family name first</option>
+                      <option value="given-first">Given name first</option>
+                    </select>
+                  </label>
+                  <p className="entry-hint">
+                    Choose the order used in your source. For multi-word parts,
+                    paste two spreadsheet columns. Names without a clear split
+                    stay whole.
+                  </p>
+                  <h3>
+                    Preview · {count}{" "}
+                    {count === 1 ? "competitor" : "competitors"}
+                  </h3>
+                  {needsSeparator && (
+                    <p>Choose how to read commas to see the preview.</p>
+                  )}
+                  {count > 0 && (
+                    <ol className="entry-preview">
+                      {people.map((person, i) => (
+                        <li key={i}>
+                          {person.name}
+                          <small>
+                            {person.family && person.given
+                              ? `Family: ${person.family} · Given: ${person.given}`
+                              : "Full name only"}
+                          </small>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </>
+              )}
+              <label>
+                {one ? "Dojo (optional)" : "Dojo for this list (optional)"}
+                <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
+              </label>
+              <button className="primary" disabled={!count}>
+                {one ? "Add competitor" : `Add ${count} to ${group}`}
+              </button>
+            </form>
+          )}
+        </div>
+      ))}
       <p role="status">{feedback}</p>
     </>
   );
@@ -444,7 +523,8 @@ export default function Preparation({
                       {entrantLabel(p, roster)}
                       {p.dojo &&
                         !roster.some(
-                          (q) => q.id !== p.id && q.name === p.name,
+                          (q) =>
+                            q.id !== p.id && displayName(q) === displayName(p),
                         ) && <small> · {p.dojo}</small>}
                     </span>
                     <small>

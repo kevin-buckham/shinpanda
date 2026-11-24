@@ -19,10 +19,43 @@ type PracticeSettings struct {
 
 // PracticeSettingsSnapshot contains all editable settings displayed together.
 type PracticeSettingsSnapshot struct {
+	PracticeDisplay
 	Name   string         `json:"name"`
 	Date   string         `json:"date"`
 	Court  string         `json:"court"`
 	Timing PracticeTiming `json:"timing"`
+}
+
+// PracticeDisplay records organizer-selected presentation for the whole tournament.
+// Omitted fields in historical events preserve the current preference.
+type PracticeDisplay struct {
+	NameOrder    string `json:"nameOrder,omitempty"`
+	MarkNotation string `json:"markNotation,omitempty"`
+}
+
+// ClubDisplay returns the session's effective name order and scorecard notation.
+func (s TournamentState) ClubDisplay() PracticeDisplay {
+	d := s.PracticeDisplay
+	if d.NameOrder == "" {
+		d.NameOrder = "as-written"
+	}
+	if d.MarkNotation == "" {
+		d.MarkNotation = "latin"
+	}
+	return d
+}
+
+// FormatName uses the selected order when both name parts are known.
+func (d PracticeDisplay) FormatName(n Name) string {
+	if n.Given != "" && n.Family != "" {
+		switch d.NameOrder {
+		case "given-first":
+			return n.Given + " " + n.Family
+		case "family-first":
+			return n.Family + " " + n.Given
+		}
+	}
+	return n.Full
 }
 
 // PracticeDivision configures an individual group before or after preparing a draw.
@@ -126,14 +159,15 @@ func (s TournamentState) ClubTiming() PracticeTiming {
 
 // PracticeEntry identifies the person independently of the editable display name.
 type PracticeEntry struct {
-	Given  *string  `json:"given,omitempty"`
-	Family *string  `json:"family,omitempty"`
-	ID     EntityID `json:"id"`
-	Name   string   `json:"name"`
-	Group  string   `json:"group"`
-	Dojo   string   `json:"dojo"`
-	DojoID EntityID `json:"dojoID,omitempty"`
-	Status string   `json:"status"`
+	DisplayName string   `json:"displayName,omitempty"` // Derived for session views.
+	Given       *string  `json:"given,omitempty"`
+	Family      *string  `json:"family,omitempty"`
+	ID          EntityID `json:"id"`
+	Name        string   `json:"name"`
+	Group       string   `json:"group"`
+	Dojo        string   `json:"dojo"`
+	DojoID      EntityID `json:"dojoID,omitempty"`
+	Status      string   `json:"status"`
 }
 
 // PracticeRoster records one atomic paste or attributed roster edit.
@@ -184,12 +218,32 @@ func (s *TournamentState) practiceEvent(e Event) error {
 				date = p.InitialDate
 			}
 			current := PracticeSettingsSnapshot{Name: s.Tournament.Name, Date: date, Court: court.Name, Timing: s.ClubTiming()}
+			// A legacy settings form only compares the fields it displayed.
+			display := s.ClubDisplay()
+			if p.Expected.NameOrder != "" || p.NameOrder != "" {
+				current.NameOrder = display.NameOrder
+			}
+			if p.Expected.MarkNotation != "" || p.MarkNotation != "" {
+				current.MarkNotation = display.MarkNotation
+			}
 			if *p.Expected != current {
 				return errors.New("settings changed in another window; reload the page and reopen Session settings")
 			}
 		}
+		if p.NameOrder != "" && p.NameOrder != "as-written" && p.NameOrder != "given-first" && p.NameOrder != "family-first" {
+			return errors.New("choose a valid name order")
+		}
+		if p.MarkNotation != "" && p.MarkNotation != "latin" && p.MarkNotation != "kana" {
+			return errors.New("choose a valid scorecard notation")
+		}
 		if err := s.setPracticeTiming(p.Timing, p.QuickDivisionID, false); err != nil {
 			return err
+		}
+		if p.NameOrder != "" {
+			s.PracticeDisplay.NameOrder = p.NameOrder
+		}
+		if p.MarkNotation != "" {
+			s.PracticeDisplay.MarkNotation = p.MarkNotation
 		}
 		s.Tournament.Name = p.Name
 		s.PracticeDate = p.Date

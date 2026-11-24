@@ -143,6 +143,7 @@ export function Divisions({
   group,
   onGroupChange,
   onAddCompetitors,
+  onStartBout,
   onViewDraw,
 }) {
   const command = useCommand(act);
@@ -161,7 +162,14 @@ export function Divisions({
   }
   return (
     <fieldset className="division-setup" disabled={command.busy}>
-      <h2>Divisions</h2>
+      <div className="registration-heading">
+        <h2>Divisions</h2>
+        {onStartBout && (
+          <button type="button" className="quick-link" onClick={onStartBout}>
+            Start a bout
+          </button>
+        )}
+      </div>
       <div className="division-layout">
         <section aria-label="Division list">
           <div className="division-list">
@@ -364,6 +372,8 @@ export function SessionSettings({ session, act }) {
     date: session.date.slice(0, 10),
     court: session.court,
     timing: { ...defaultTiming, ...session.timing },
+    nameOrder: session.nameOrder || "as-written",
+    markNotation: session.markNotation || "latin",
   }));
   async function save(e) {
     e.preventDefault();
@@ -375,6 +385,8 @@ export function SessionSettings({ session, act }) {
       name: fields.get("name").trim(),
       date: fields.get("date"),
       court: fields.get("court").trim(),
+      nameOrder: fields.get("nameOrder"),
+      markNotation: fields.get("markNotation"),
       timing: updatedTiming,
     };
     const saved = await command.submit(
@@ -407,6 +419,25 @@ export function SessionSettings({ session, act }) {
             <input name="court" required defaultValue={expected.court} />
           </label>
         </div>
+        <h3>Display</h3>
+        <div className="prep-fields">
+          <label>
+            Competitor name order
+            <select name="nameOrder" defaultValue={expected.nameOrder}>
+              <option value="as-written">As entered</option>
+              <option value="family-first">Family name first</option>
+              <option value="given-first">Given name first</option>
+            </select>
+          </label>
+          <label>
+            Scorecard marks
+            <select name="markNotation" defaultValue={expected.markNotation}>
+              <option value="latin">Latin · M K D T</option>
+              <option value="kana">Japanese kana · メ コ ド ツ</option>
+            </select>
+          </label>
+        </div>
+        <p>Names with only a full name are always shown as entered.</p>
         <h3>Time budget</h3>
         <div className="prep-fields">
           {timingFields.map(([key, label]) => (

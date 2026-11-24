@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 
 // Store only the optional timekeeper clock. The signed scorecard lives on the server.
-export default function Timer({ bout, onDecision }) {
+export default function Timer({ bout, onDecision, notation = 'latin' }) {
   const storageKey = 'shinpanda.clock.' + bout.id
   const initial = {
     duration: bout.durationSeconds || 120,
@@ -90,8 +90,14 @@ export default function Timer({ bout, onDecision }) {
           (remaining === 0 ? ' expired' : '')
         }
       >
-        <strong>
-          {clock.end ? 'Running' : remaining === 0 ? 'Time expired' : 'Stopped'}
+        <strong role="status">
+          {remaining === 0
+            ? notation === 'kana'
+              ? '時間です！ (Jikan desu!)'
+              : 'TIME!'
+            : clock.end
+              ? 'Running'
+              : 'Stopped'}
         </strong>
         <p className="clock">
           {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}

@@ -81,12 +81,43 @@
   }
 }
 
-.club-prep .prep-actions button[aria-pressed="true"] {
-  background: #233c32;
-  border-color: #233c32;
-  color: white;
+.entry-tabs {
+  display: flex;
+  border-bottom: 1px solid #a5aba7;
+  margin: 1rem 0;
+}
+.club-prep .entry-tabs button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.55rem 0.85rem;
+  font-weight: 600;
+}
+.club-prep .entry-tabs button[aria-selected="true"] {
+  color: #233c32;
+  border-bottom-color: currentColor;
+}
+.club-prep .entry-tabs button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 
+.entry-hint {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.9rem;
+}
+.entry-preview {
+  padding-inline-start: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.entry-preview li {
+  margin-block: 0.35rem;
+}
+.entry-preview small {
+  display: block;
+}
 .registration-heading {
   display: flex;
   align-items: baseline;

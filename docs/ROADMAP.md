@@ -51,7 +51,9 @@ App shell (D22):
 
 Roster (Quick entry, Late arrivals, D4, D12):
 - [x] Quick entry: type, Enter, next; paste a list; names shown as typed
-- [x] Competitors workspace with batch preview, optional given and family names, and division-specific registration
+- [x] Division-first setup with Add one and Add a list tabs, batch preview, optional given and family names, and division-specific registration
+- [x] Batch source name order, session-wide display name order and Latin or kana scorecard marks on the club desk
+- [ ] Alternate script forms and per-tournament script selection for public displays
 - [ ] Duplicate-name hint and "(2)" display
 - [ ] Right-click for details, withdraw, remove
 - [ ] "Not here yet" and late arrivals with proposed placement

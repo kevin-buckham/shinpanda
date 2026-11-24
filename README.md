@@ -29,7 +29,7 @@ golangci-lint run
 go run ./cmd/shinpanda
 ```
 
-Choose **Start a club session**. In **Competitors**, choose a division and use **Add one** or **Paste a list**. Check the preview before adding a batch. **Divisions** shows the number of bouts and estimated court time for each format and lets you create the draw. Use **Session settings** for the date, court name and time budget.
+Choose **Start a club session**. In **Divisions**, select Juniors, Adults, or a division you create. Choose **Add competitors** to register people in that division. Use **Add one** for a single name or **Add a list** to type or paste several names and preview them together. Return to **Divisions** to compare bout counts and court time before creating the draw. For a list with given and family names, select its source order and check the parsed parts in the preview. **Session settings → Display** sets the name order used around the court and chooses Latin or kana scorecard marks.
 
 To score a pair straight away, choose **Start a bout**. **Continue** reopens a saved session and its signed scorecards. Use **Court**, **Reporting order**, **Draw** and **Results** to score live, enter a paper sheet or review a correction. Session data is saved on the laptop in SQLite.
 

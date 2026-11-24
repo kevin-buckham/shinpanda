@@ -389,10 +389,10 @@ Whiteboard mode is a zero-setup, fully independent scoring sheet: type two names
 
 ### How it works
 
-Welcome lists saved club sessions and their progress. Continue opens Competitors before play and Court after a bout has begun. Competitors supports single-name entry and a paste preview. Divisions owns draw planning and bout-length overrides. Session settings in the header owns the date, court name, default bout length and time budget. A division links directly to its competitors and its draw. The reporting order, ladder and results refer to the same scheduled bout. A volunteer can enter a result from paper while another bout is on court.
+Welcome lists saved club sessions and their progress. Continue opens Divisions before play and Court after a bout has begun. Each division opens its competitor form with that division already selected. The Add one and Add a list tabs support single-name entry and a preview of typed or pasted names. Divisions owns draw planning and bout-length overrides. Session settings in the header owns the date, court name, default bout length and time budget. A division links directly to its competitors and its draw. The reporting order, ladder and results refer to the same scheduled bout. A volunteer can enter a result from paper while another bout is on court.
 
 - **Start:** choose Start a club session from Welcome. No tournament, enrollment, divisions, or draws needed.
-- **First bout at the club:** choose Start a bout on Competitors to enter Red and White immediately. A prepared court shows the next scheduled pairings first and still offers an unscheduled bout. The volunteer can score live or enter the referee’s result from paper.
+- **First bout at the club:** choose Start a bout on Divisions or Competitors to enter Red and White immediately. A prepared court shows the next scheduled pairings first and still offers an unscheduled bout. The volunteer can score live or enter the referee’s result from paper.
 - **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
 - **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
 - **Keyboard first:** Tab between cells, Enter for a new row. A fast operator never touches the mouse.
@@ -440,8 +440,8 @@ Every source feeds a **registration inbox** of proposed entries. Nothing becomes
 **Quick entry** (as fast as writing on a whiteboard; the default for small club events):
 
 - One box: type a name, press Enter, type the next. Focus stays in the box. "Kevin" and "Kevin Buckham" are both fine; first names only is normal when everyone knows each other.
-- Paste a list (one name per line) to add everyone at once.
-- Names display exactly as typed. With two or more words the app silently stores the last word as a family-name hint for later; it never asks.
+- **Add a list** accepts typed or pasted names, one per line. Comma-separated lists, including Japanese punctuation, have an explicit separator choice and a preview.
+- Preserve the entered spelling, script, spacing within a name, and name order. Record family and given names only when supplied. Bulk entry can capture confirmed parts using the source list’s family-first or given-first order. The session’s Display settings independently select full-name order and Latin or kana scorecard marks. When only the full name is available, show it as entered. Future script selection uses explicitly supplied forms or parts for the requested script.
 - Duplicate names are highlighted ("Two Kevins. Add an initial?"); ignoring it is fine, and displays show "Kevin (2)".
 - Right-click (or long-press) a name for everything else: edit, add details (rank, dojo, script names, nafuda name), withdraw, remove.
 - Late additions use the same box at any time and go into an unfought pool or bracket slot.

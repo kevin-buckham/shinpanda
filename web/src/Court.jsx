@@ -1,9 +1,29 @@
-import React, { useState } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import Timer from './Timer'
 import { entrantLabel } from './preparation-model.mjs'
 
 const sides = ['red', 'white']
-const strikes = ['men', 'kote', 'do', 'tsuki', 'hansoku']
+export const MarkNotation = createContext('latin')
+const symbols = {
+  men: ['M', 'メ'],
+  kote: ['K', 'コ'],
+  do: ['D', 'ド'],
+  tsuki: ['T', 'ツ'],
+  hansoku: ['△', '△'],
+}
+const strikes = Object.keys(symbols)
+function markLabel(type, notation) {
+  const symbol = symbols[type]?.[notation === 'kana' ? 1 : 0]
+  return symbol ? symbol + ' · ' + type : type
+}
+function recordedMark(mark, notation) {
+  return (
+    mark.side +
+    ' ' +
+    markLabel(mark.type, notation) +
+    (mark.torikeshi ? ' (cancelled)' : '')
+  )
+}
 const initialsField = (
   <label>
     Volunteer initials
@@ -76,6 +96,7 @@ export function Pair({ send, roster = [], showTitle = true }) {
 }
 
 export function ResultForm({ bout: b, send, correct = false, paper = false }) {
+  const notation = useContext(MarkNotation)
   const [known, setKnown] = useState(
     correct ? b.scoreKnown : !paper || !!b.marks?.length,
   )
@@ -88,7 +109,9 @@ export function ResultForm({ bout: b, send, correct = false, paper = false }) {
       ? 'red'
       : b.whitePoints > b.redPoints
         ? 'white'
-        : b.allowDraw && !paper ? 'draw' : '')
+        : b.allowDraw && !paper
+          ? 'draw'
+          : '')
   function submit(e) {
     e.preventDefault()
     const data = fields(e.currentTarget)
@@ -206,7 +229,9 @@ export function ResultForm({ bout: b, send, correct = false, paper = false }) {
                     }
                   >
                     {strikes.map((t) => (
-                      <option key={t}>{t}</option>
+                      <option key={t} value={t}>
+                        {markLabel(t, notation)}
+                      </option>
                     ))}
                   </select>
                   <button
@@ -244,6 +269,7 @@ export function ResultForm({ bout: b, send, correct = false, paper = false }) {
 }
 
 export function Court({ bout: b, send, assignment }) {
+  const notation = useContext(MarkNotation)
   const [paper, setPaper] = useState(false)
   const [decided, setDecided] = useState(false)
   return (
@@ -275,11 +301,12 @@ export function Court({ bout: b, send, assignment }) {
                   <button
                     key={type}
                     aria-label={s + ' ' + type}
+                    title={s + ' ' + type}
                     onClick={() =>
                       send({ action: 'mark', boutID: b.id, side: s, type })
                     }
                   >
-                    {type}
+                    {markLabel(type, notation)}
                   </button>
                 ))}
               </div>
@@ -290,8 +317,7 @@ export function Court({ bout: b, send, assignment }) {
       <p>
         {(b.marks || []).map((m, i) => (
           <span className="mark" key={i}>
-            {m.side} {m.type}
-            {m.torikeshi ? ' (cancelled)' : ''}{' '}
+            {recordedMark(m, notation)}{' '}
           </span>
         ))}
       </p>
@@ -314,7 +340,7 @@ export function Court({ bout: b, send, assignment }) {
               <select name="target" defaultValue={b.marks.at(-1).origin}>
                 {b.marks.map((m, i) => (
                   <option key={m.origin} value={m.origin}>
-                    {i + 1}. {m.side} {m.type}
+                    {i + 1}. {recordedMark(m, notation)}
                   </option>
                 ))}
               </select>
@@ -332,7 +358,7 @@ export function Court({ bout: b, send, assignment }) {
           </form>
         </details>
       )}
-      <Timer bout={b} onDecision={setDecided} />
+      <Timer bout={b} onDecision={setDecided} notation={notation} />
       {decided && !paper && (
         <aside aria-live="polite">
           <strong>Deciding point recorded. Confirm the official result.</strong>
@@ -362,7 +388,9 @@ export function Court({ bout: b, send, assignment }) {
                 Mark
                 <select name="type">
                   {strikes.map((t) => (
-                    <option key={t}>{t}</option>
+                    <option key={t} value={t}>
+                      {markLabel(t, notation)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -383,6 +411,7 @@ export function Court({ bout: b, send, assignment }) {
 }
 
 export function Previous({ bouts, send, opened }) {
+  const notation = useContext(MarkNotation)
   return (
     <section>
       <h2>Previous results</h2>
@@ -398,7 +427,9 @@ export function Previous({ bouts, send, opened }) {
               {flag}
             </p>
           ))}
-          <p>{(b.marks || []).map((m) => m.side + ' ' + m.type).join(' · ')}</p>
+          <p>
+            {(b.marks || []).map((m) => recordedMark(m, notation)).join(' · ')}
+          </p>
           {!!b.history?.length && (
             <>
               <h3>Scorecard history</h3>
@@ -416,13 +447,7 @@ export function Previous({ bouts, send, opened }) {
                           h.initials,
                           h.reason,
                           h.marks
-                            ?.map(
-                              (m) =>
-                                m.side +
-                                ' ' +
-                                m.type +
-                                (m.torikeshi ? ' (cancelled)' : ''),
-                            )
+                            ?.map((m) => recordedMark(m, notation))
                             .join(', '),
                         ]
                           .filter(Boolean)

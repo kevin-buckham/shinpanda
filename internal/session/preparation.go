@@ -11,8 +11,16 @@ import (
 	"github.com/kevin-buckham/shinpanda/internal/store"
 )
 
+// RegistrationPerson preserves one reviewed display name and its optional parts.
+type RegistrationPerson struct {
+	Name   string  `json:"name"`
+	Given  *string `json:"given,omitempty"`
+	Family *string `json:"family,omitempty"`
+}
+
 // PreparationCommand carries the values accepted by the organizer on the roster screen.
 type PreparationCommand struct {
+	core.PracticeDisplay
 	ExpectedSettings *core.PracticeSettingsSnapshot `json:"expectedSettings,omitempty"`
 	Date             string                         `json:"date"`
 	Court            string                         `json:"court"`
@@ -20,6 +28,7 @@ type PreparationCommand struct {
 	Given            *string                        `json:"given,omitempty"`
 	Family           *string                        `json:"family,omitempty"`
 	IDs              []core.EntityID                `json:"ids"`
+	People           []RegistrationPerson           `json:"people,omitempty"`
 	Names            []string                       `json:"names"`
 	Group            string                         `json:"group"`
 	Dojo             string                         `json:"dojo"`
@@ -48,16 +57,26 @@ func (s *Service) Prepare(id, action, req, name string, c PreparationCommand) (V
 		switch action {
 		case "register", "edit":
 			p := core.PracticeRoster{New: action == "register"}
-			if !p.New {
-				c.Names = []string{name}
+			people := c.People
+			if people != nil {
+				if !p.New || c.Names != nil || name != "" || c.Given != nil || c.Family != nil {
+					return errors.New("supply each name and its optional parts in the people list")
+				}
+			} else {
+				if !p.New || (c.Names == nil && name != "") {
+					c.Names = []string{name}
+				}
+				for _, n := range c.Names {
+					people = append(people, RegistrationPerson{Name: n, Given: c.Given, Family: c.Family})
+				}
 			}
 			dojo := strings.TrimSpace(c.Dojo)
 			var dojoID core.EntityID
 			if dojo != "" {
 				dojoID = stable(id, "dojo", dojo)
 			}
-			for i, n := range c.Names {
-				entry := core.PracticeEntry{ID: c.EntrantID, Name: strings.TrimSpace(n), Given: c.Given, Family: c.Family, Group: strings.TrimSpace(c.Group), Dojo: dojo, DojoID: dojoID, Status: c.Status}
+			for i, person := range people {
+				entry := core.PracticeEntry{ID: c.EntrantID, Name: strings.TrimSpace(person.Name), Given: person.Given, Family: person.Family, Group: strings.TrimSpace(c.Group), Dojo: dojo, DojoID: dojoID, Status: c.Status}
 				if p.New {
 					entry.ID = stable(id, req, "person", fmt.Sprint(i))
 					entry.Status = "ready"
@@ -89,7 +108,7 @@ func (s *Service) Prepare(id, action, req, name string, c PreparationCommand) (V
 		case "settings":
 			settings := core.PracticeSettings{
 				PracticeSettingsSnapshot: core.PracticeSettingsSnapshot{
-					Name: strings.TrimSpace(name), Date: c.Date, Court: strings.TrimSpace(c.Court), Timing: c.Timing,
+					PracticeDisplay: c.PracticeDisplay, Name: strings.TrimSpace(name), Date: c.Date, Court: strings.TrimSpace(c.Court), Timing: c.Timing,
 				},
 				QuickDivisionID: stable(id, "division"),
 				CourtID:         stable(id, "court"),
