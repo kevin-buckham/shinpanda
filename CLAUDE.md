@@ -16,7 +16,7 @@ When a decision changes, update `DESIGN.md` and add or amend the entry in `DECIS
 
 ## Current focus
 
-Phase 1 (core log and model) leading to Phase 2: a single-laptop club session (UVic Kendo in-house) with no external display. First real tests run on the developer's own laptop: macOS or Pop!_OS (Linux). Windows becomes the primary target once volunteer laptops are involved (Phase 3+).
+Phase 1 passed its replay gate. Phase 2 has a working single-laptop club desk for the UVic in-house workflow. The next milestone is a volunteer handoff rehearsal. First real tests run on the developer's own laptop: macOS or Pop!_OS (Linux). Windows becomes the primary target once volunteer laptops are involved (Phase 3+).
 
 ## Design principles (do not violate)
 
@@ -42,7 +42,7 @@ Phase 1 (core log and model) leading to Phase 2: a single-laptop club session (U
 - Go module `github.com/kevin-buckham/shinpanda`, single binary.
 - `internal/core`: entities, events, derivations. Pure functions: no I/O, no `time.Now()`, no unseeded randomness, no goroutines.
 - `internal/store`: SQLite (WAL) persistence and backups via `modernc.org/sqlite` (pure Go, no cgo). No domain logic.
-- Later packages (`internal/server`, `internal/sync`, `internal/pack`), `cmd/shinpanda`, and `web/` are added when their phase starts, not before.
+- `internal/session` coordinates club sessions. `cmd/shinpanda` serves the loopback HTTP API and the React UI embedded from `web/`. `internal/startupcheck` and `internal/storagecheck` check the laptop. `internal/sim` generates tournament fixtures. Network sync and update-pack tooling belong to later phases.
 - Keep `CGO_ENABLED=0` builds working for every target; never add a cgo dependency.
 - Event types are a closed set: model them as a typed constant (or sealed interface) and switch over them exhaustively; the `exhaustive` linter enforces it.
 - Matches reference competitor IDs, never names. Names follow the international name model (full name, nafuda name, optional parts); never assume a Western given/family split.

@@ -6,6 +6,8 @@ Nov 16, 2026 · @Kevin Buckham
 
 An offline-first kendo tournament system: every court runs its own copy, results merge over the local network when it exists and by USB when it doesn't, and TVs show live court status. Target: a 300-competitor, multi-court event like Steveston, run by non-technical volunteers.
 
+This document describes the intended tournament system. The current executable runs a one-court club session. For shipped features and remaining release gates, see the [roadmap](ROADMAP.md) and [status handoff](STATUS.md).
+
 Design principles:
 
 - **Fails like paper.** No single machine or network failure stops a court. Any court can drop to Whiteboard mode, a fully independent "almost paper" sheet: type names, record results, keep going. The same mode runs a small event on one laptop with no setup at all.
@@ -268,7 +270,9 @@ Defaults follow FIK rules as understood here (check against the current edition)
 
 ### Club sessions
 
-A club day is not one pre-planned tournament but a sequence of activities chosen as the day goes (e.g. a round robin for some players, then a red/white team match, then teams reshuffled for another). The club flow never asks for structure up front; its main screen asks "what's next?".
+A club day can be prepared in advance or built as people arrive. The current desk opens on Divisions with Juniors and Adults available. Start a bout takes two names immediately. An organizer can also prepare a division draw or a fixed-order five-a-side training encounter.
+
+The broader club design includes the following activities and organizer tools. The roadmap tracks the subset implemented in the club desk.
 
 - **One roster for the day:** entered once via quick entry (with late arrivals), used by every activity.
 - **Add activity** at any time:
@@ -338,7 +342,7 @@ If Q1 has started, switching stops its clock and keeps its actual pairing, marks
 
 The court desk keeps the immediate call visible and gives volunteers the full division reporting order, including completed bouts and assignments to other courts. The elimination ladder opens with the first round on the left and the final on the right. A volunteer can reverse the direction to match a printed draw. The first-listed competitor in each pairing wears red tasuki and the second wears white. Show the side beside each name in the reporting order, ladder and on-deck call, using both text and a red or outlined white ribbon. A confirmed winner advances to the named feeder slot and takes that slot’s colour for the new bout. An incomplete pairing is marked as awaiting its feeder result. Show unresolved slots such as “Winner of Q3” in muted italic text alongside any confirmed name. The bout becomes ready to call once both competitors are known and available.
 
-Each scoring desk groups **Timer setup** and **Scorecard marks** under its title, beside the division name. Timer setup controls regulation and encho durations for the selected division. Scorecard marks switches the notation on the current screen. The TV presenter can also choose the scorecard notation. Setup is available before a bout starts. Keep **Prepare encho** with Start, Stop and Resume by the live clock. Each bout takes a copy of its division’s settings when it starts. A change to the division defaults applies to future bouts. A timekeeper can also adjust a stopped bout’s durations, keeping the time already elapsed. When the shushin calls encho in a tied bout, the timekeeper confirms the next period and starts it on resumption. The B.C. 1–2 dan example uses 3:00 regulation and one 2:00 encho, as in the [2013 Steveston tournament rules](https://eanet.com/sckf/articles/2013/130223/invite.pdf). Unlimited encho normally uses successive 3:00 periods. Each expiry signals time and the clock stays at zero. If the bout is still tied and the shushin calls for another period, prepare it and start on resumption. The organizer can change the period length. If the shushin calls the next period while the desk clock still shows time, or orders an extra period beyond the division’s limit, the timekeeper can explicitly confirm that call. Prior points and hansoku carry forward. A deciding point, including one awarded for paired hansoku, prompts the table to confirm the result.
+The embedded club desk keeps the default bout length in **Session settings**, its override in **Divisions**, and the session-wide notation in **Session settings → Display**. The following controls describe the multi-court design drafts. Each draft scoring desk groups **Timer setup** and **Scorecard marks** under its title, beside the division name. Timer setup controls regulation and encho durations for the selected division. Scorecard marks switches the notation on the current screen. The TV presenter can also choose the scorecard notation. Setup is available before a bout starts. Keep **Prepare encho** with Start, Stop and Resume by the live clock. Each bout takes a copy of its division’s settings when it starts. A change to the division defaults applies to future bouts. A timekeeper can also adjust a stopped bout’s durations, keeping the time already elapsed. When the shushin calls encho in a tied bout, the timekeeper confirms the next period and starts it on resumption. The B.C. 1–2 dan example uses 3:00 regulation and one 2:00 encho, as in the [2013 Steveston tournament rules](https://eanet.com/sckf/articles/2013/130223/invite.pdf). Unlimited encho normally uses successive 3:00 periods. Each expiry signals time and the clock stays at zero. If the bout is still tied and the shushin calls for another period, prepare it and start on resumption. The organizer can change the period length. If the shushin calls the next period while the desk clock still shows time, or orders an extra period beyond the division’s limit, the timekeeper can explicitly confirm that call. Prior points and hansoku carry forward. A deciding point, including one awarded for paired hansoku, prompts the table to confirm the result.
 
 The court can use a separate timekeeper or start, stop and resume the app clock for the bout. After a false start, stop the clock, select Reset, and confirm the displayed starting duration. Resetting leaves the clock ready for the next start and preserves the scorecard. A pause preserves the remaining time and turns the whole timer panel yellow. Show an outlined yellow flag, “Clock stopped,” and a Resume button. The panel returns to its usual colour on resumption. At zero, pulse the timer panel three times, then hold it steady on “Time expired” with the raised flag. Use the steady indication immediately when the device requests reduced motion. Prompt the timekeeper to call “TIME!” In kana mode, show “時間です！” with the reading “Jikan desu!” The shushin stops the bout and gives the decision. Keep the scorecard open for that decision. Delayed score entry and paper edits have no effect on the clock. Keep the next confirmed competitors and reporting court visible alongside the current bout. [FIK regulations, Subsidiary Rule 22 and Figure 5](https://www.kendo-fik.org/wp-content/uploads/2025/04/Regulations-of-Kendo-Shiai-and-Shinpan-EN_Jul2023.pdf) · [Pacific Northwest score-table guidance](https://www.kendo-usa.org/reference/scoretable_inst.htm) · [Kingston Kendo Club glossary](https://www.kingstonkendo.org/Glossary.pdf)
 
@@ -393,6 +397,9 @@ Welcome lists saved club sessions and their progress. Continue opens Divisions b
 
 - **Start:** choose Start a club session from Welcome. No tournament, enrollment, divisions, or draws needed.
 - **First bout at the club:** choose Start a bout on Divisions or Competitors to enter Red and White immediately. A prepared court shows the next scheduled pairings first and still offers an unscheduled bout. The volunteer can score live or enter the referee’s result from paper.
+
+### Planned sheet and display interactions
+
 - **The sheet:** one row per match, laid out like a paper scoresheet but cleaner. Type the red and white names; names already typed autocomplete.
 - **Scoring:** tap M, K, D, T, or hansoku per side, or type shorthand (e.g. `MK` vs `D`). The winner is worked out automatically and every cell stays editable.
 - **Keyboard first:** Tab between cells, Enter for a new row. A fast operator never touches the mouse.
@@ -425,7 +432,7 @@ A future Spirit award (kantosho) can appear beside the placings. A court shunin 
 
 ### Registration
 
-Every source feeds a **registration inbox** of proposed entries. Nothing becomes a competitor until the organizer confirms it in one review step: likely duplicates flagged (same name and dojo, near-identical spellings), rank and age checked against divisions, nafuda names confirmed. Confirmed entries become `CompetitorRegistered` events.
+The club desk registers a single name directly and saves a reviewed list in one signed `PracticeRosterChanged` event. The planned **registration inbox** handles imported proposals. The organizer reviews likely duplicates, division eligibility and nafuda names before accepting entries.
 
 | Source | How | When |
 | --- | --- | --- |
@@ -442,11 +449,10 @@ Every source feeds a **registration inbox** of proposed entries. Nothing becomes
 - One box: type a name, press Enter, type the next. Focus stays in the box. "Kevin" and "Kevin Buckham" are both fine; first names only is normal when everyone knows each other.
 - **Add a list** accepts typed or pasted names, one per line. Comma-separated lists, including Japanese punctuation, have an explicit separator choice and a preview.
 - Preserve the entered spelling, script, spacing within a name, and name order. Record family and given names only when supplied. Bulk entry can capture confirmed parts using the source list’s family-first or given-first order. The session’s Display settings independently select full-name order and Latin or kana scorecard marks. When only the full name is available, show it as entered. Future script selection uses explicitly supplied forms or parts for the requested script.
-- Duplicate names are highlighted ("Two Kevins. Add an initial?"); ignoring it is fine, and displays show "Kevin (2)".
-- Right-click (or long-press) a name for everything else: edit, add details (rank, dojo, script names, nafuda name), withdraw, remove.
-- Late additions use the same box at any time and go into an unfought pool or bracket slot.
-- No divisions required: everyone goes into one group ("Everyone") unless the organizer splits it.
-- Player lists and draws reach courts by sync or USB pack.
+- The desk distinguishes duplicate display names by division and dojo, adding a number when needed. Select a roster entry to edit it or change availability. A duplicate-entry prompt and a right-click or long-press menu are planned.
+- Late additions use the same form. Register the competitor, then review and accept a placement in the prepared draw.
+- Registration uses the selected division. Immediate two-name scoring is also available without creating a draw.
+- In the multi-court design, player lists and draws reach courts by sync or USB pack.
 
 ### Last-minute changes
 
@@ -611,10 +617,10 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 | --- | --- |
 | Core domain, events, derivations | Go, pure functions, no I/O (`internal/core`) |
 | Storage | SQLite via `modernc.org/sqlite` (pure Go, no cgo; WAL mode), event table plus materialized view caches |
-| Local server | Go `net/http` plus a WebSocket library, for the UI, sync, and live views; Phase 2 binds 127.0.0.1 only |
+| Local server | The club desk uses Go `net/http` on a loopback port selected at launch. Network sync and live display connections are planned. |
 | Discovery | mDNS/DNS-SD via a pure-Go library (Phase 3) |
 | Crypto | Go standard library `crypto/ed25519` and `crypto/tls`; TLS with tournament-rooted certs |
-| App shell | None: the executable opens the existing browser (Edge/Chrome `--app` window where available, otherwise a normal tab) and shows a small "Shinpanda is running" status page with a Quit button, so closing a tab never leaves a hidden server running. Wails v3 (Go, multi-window, stable since Oct 2026) is the fallback if browser window control proves too fragile for TVs |
+| App shell | The executable opens the system browser. Closing a tab leaves the local server running. Quit on the club desk or status page stops it. Per-display windows and the Wails fallback are planned for TVs. |
 | Builds | `CGO_ENABLED=0` cross-compiles for Windows, macOS, and Linux from any machine; CI produces unsigned artifacts |
 | Signing | Locally: Windows with jsign and the hardware token (one signature per exe), macOS signed and notarized |
 | UI | React, bundled locally and embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
@@ -625,15 +631,13 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 
 One Go module (`github.com/kevin-buckham/shinpanda`); packages are added when their phase starts.
 
-- `cmd/shinpanda`: the executable: starts the server, opens the browser, status page
-- `internal/core`: entities, events, feed rules, standings, bracket derivation
-- `internal/store`: SQLite persistence, backups
-- `internal/server`: HTTP and WebSocket server, embedded UI
-- `internal/sync`: version vectors, network protocol, discovery
-- `internal/pack`: update pack format, signing, import/export
-- `web/`: UI for court, main table, displays (built and embedded with `go:embed`)
-- `kiosk-android/`: TV app
-- `docs/`: this design, event schema reference
+- `cmd/shinpanda` serves the local HTTP API, opens the browser and provides laptop status and Quit.
+- `internal/session` coordinates club sessions, scoring, draws and the session catalog.
+- `internal/core` contains pure tournament rules and projections. `internal/store` persists signed history, current state and backups in SQLite.
+- `internal/startupcheck` and `internal/storagecheck` run the optional laptop rehearsal. `internal/sim` generates test tournaments.
+- `web/` contains the React club desk and its embedded build. `docs/design-drafts/` holds separate browser prototypes.
+
+Planned packages include network sync and discovery, USB update packs and the Android TV kiosk app.
 
 ### Invariants to test
 

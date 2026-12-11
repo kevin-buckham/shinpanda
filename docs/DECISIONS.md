@@ -16,7 +16,7 @@ Phase 2 targets a UVic Kendo in-house practice on one laptop with no TV. Reason:
 One roster for the day; activities (round robin on any subset, red/white team match, bracket, free matches) are added as the day goes, each a stage in the same model. Reason: that is how club days actually run (a round robin, then kohaku-sen, then reshuffled teams; rules shortened when time runs out; last-second pairings for shinpan training).
 
 **D4. Quick entry must be whiteboard-fast** (Nov 21)
-Type a name, Enter, next; first names only is normal; typed entries skip review. Reason: the current tool is a whiteboard, and nobody has time to enter details. Details are optional (right-click).
+Type a name, Enter, next; first names only is normal; typed entries skip review. Reason: the current tool is a whiteboard, and nobody has time to enter details. The club desk exposes optional details by selecting a roster entry. A right-click shortcut remains planned.
 
 **D5. Newcomer-friendly UX** (Nov 21)
 Users may be new to kendo as well as the software: guided flow, kendo terms with plain-language explanations, defaults pre-chosen, undo everywhere, practice mode with a sample tournament and guided tour in the first release.
@@ -56,7 +56,7 @@ Suggestions balance bout-by-bout using rank, today's results, and club history; 
 ## Data model
 
 **D14. International name model** (Nov 21)
-Full name as written (required), an explicitly stored nafuda name (shown large on displays), optional family/given parts, reading, romanized form, sort key. Never assume a Western given/family split. Display defaults: kanji in Japan, romanized elsewhere (nafuda convention observed across Canada, US, GB, Switzerland, Netherlands, France). Show the registered dojo abbreviation in parentheses beside full competitor names on scoresheets, ladders and court calls. The event chooses the abbreviation. The dojo ID links competitors to their club across records even when two events print different codes. When nafuda names coincide, a given-name initial and the dojo help distinguish the fighters.
+Full name as written (required), an explicitly stored nafuda name (shown large on displays), optional family/given parts, reading, romanized form, sort key. Never assume a Western given/family split. Display defaults: kanji in Japan, romanized elsewhere (nafuda convention observed across Canada, US, GB, Switzerland, Netherlands, France). Show the registered dojo abbreviation in parentheses beside full competitor names on scoresheets, ladders and court calls. The event chooses the abbreviation. The dojo ID links competitors to their club across records even when two events print different codes. When nafuda names coincide, a given-name initial and the dojo help distinguish the competitors.
 
 **D15. Kachinuki is required** (Nov 21)
 Used locally (UBC Taikai) and in Japan, rarely at club level. Needs its own match flow.
@@ -95,7 +95,7 @@ One signed executable per OS embeds the web UI, runs a local web server, and ope
 History: Rust was chosen first (Tauri windows, Android reuse, `no_std` radio codec, exhaustive enums), then reconsidered once D22 removed Tauri. Go chosen because AI agents produce working Go fastest (simple language, fast build-test loop), the maintainer reads and debugs Go fluently at venues, and `CGO_ENABLED=0` with `modernc.org/sqlite` cross-compiles to all OSes from one machine. Accepted costs: exhaustiveness via the `exhaustive` linter instead of the compiler; more antivirus false positives (mitigated by signing); radio firmware cannot share the codec. Zig rejected: pre-1.0 churn, thin ecosystem, manual memory management.
 
 **D24. Windows first for volunteer events; macOS and Linux for the first tests** (Nov 21)
-Volunteers mostly bring Windows laptops. Phase 2 is tested on the maintainer's macOS laptop and a Framework laptop running Pop!_OS, so it must work on both.
+Volunteers mostly bring Windows laptops. Phase 2 targets the maintainer's macOS laptop and Framework laptop running Pop!_OS for its first tests. The status handoff tracks which hardware runs have taken place.
 
 **D25. Signing locally** (Nov 21)
 Windows releases signed with AppLocation's code-signing certificate on a hardware token (publisher shows as AppLocation; approved by its owners), using jsign from macOS or signtool on Windows. macOS signed and notarized locally. CI produces unsigned artifacts. Signing is required even for USB copies (Smart App Control blocks unsigned files without reputation).
@@ -145,12 +145,12 @@ Volunteers often reconcile several bouts against the official paper sheet. Keep 
 
 **D40. Plan club practice in Whiteboard mode** (Nov 23)
 
-“Whiteboard” describes how quickly a volunteer can start. A practice can begin with two names or with groups prepared the night before. Compare one-court time estimates before choosing a format. Keep first-loss consolation as a separate award. For a title path after an opening loss, offer double elimination or a pool stage with sufficient qualifying places. The practice draft keeps signed-off scorecards accessible when the roster changes. Connecting the draft to durable tournament identities and the signed event log remains Phase 2 work.
+“Whiteboard” describes how quickly a volunteer can start. A practice can begin with two names or with groups prepared the night before. Compare one-court time estimates before choosing a format. Keep first-loss consolation as a separate award. For a title path after an opening loss, offer double elimination or a pool stage with sufficient qualifying places. The practice draft keeps signed-off scorecards accessible when the roster changes. The embedded club desk implements the prepared-session and immediate-scoring paths with stable entrant and bout IDs in the signed SQLite log. The HTML draft remains a separate browser-local example.
 
 The embedded club desk opens on Divisions before play. Organizers can choose the group they are preparing and open its competitor entry form directly. Juniors and Adults are available from the start. The Add one and Add a list tabs distinguish the two ways to enter names. Input order applies to the current list. Session-wide name order and scorecard notation are independent display choices. Confirmed parts allow the same competitor to appear in either order while preserving the entered full name. Competitors, Divisions and Session settings each have a direct entry point. Immediate scoring stays one click away from registration. Saving a late arrival and placing them into an existing draw are separate decisions.
 
 **D41. Use one embedded club desk for live scoring and official sheets** (Nov 23)
 
-The single-laptop app uses React with locally bundled assets, a loopback Go server and per-session SQLite logs. One entrant and bout identity follows a pairing through Preparation, Court, Draw and Results. An unreported score stays unknown. A confirmed winner can advance immediately while an ippon-dependent tiebreak waits for the paper sheet. Correcting the official sheet preserves the original decision, marks and attribution. In fixed-order team training the table records the individual bouts.
+The single-laptop app uses React with locally bundled assets, a loopback Go server and per-session SQLite logs. One entrant and bout identity follows a pairing from Competitors and Divisions through Court, Reporting order, Draw and Results. An unreported score stays unknown. A confirmed winner can advance immediately while an ippon-dependent tiebreak waits for the paper sheet. Correcting the official sheet preserves the original decision, marks and attribution. In fixed-order team training the table records the individual bouts.
 
 Marking someone unavailable affects court calls immediately. Revising a withdrawn competitor’s future assignments is a separate organizer decision. For the club preset, an accepted withdrawal closes unfought elimination slots as byes and removes outstanding pool pairings. The revised pool standings exclude that entrant while the individual scorecards remain in the record.

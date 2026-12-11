@@ -81,10 +81,10 @@ Kendo terms used in the design and code, plus project-specific terms. Code and U
 | Flag | An item for a human to review (conflict, out-of-rules result, quarantined event). Informational flags never block play |
 | Court authority | Court-level approvals by the court shunin, recorded with their initials |
 | Paper check | The main table marks a match as checked against the official paper sheet, or records a correction |
-| Whiteboard mode | Zero-setup freeform scoring sheet on one laptop |
+| Whiteboard mode | Quick club workflow on one laptop. Start with two names or prepare divisions and draws in advance (D40) |
 | Club session | A club day: one roster, activities (round robin, kohaku-sen, bracket, free matches) added as the day goes |
 | Club record | Long-lived log of club members, levels, and links to past sessions |
 | Quick entry | Whiteboard-fast name entry: type, Enter, next |
 | Registration inbox | Imported entries awaiting organizer review before becoming competitors |
 | Nafuda name | The short name shown large on displays, matching the competitor's nafuda; stored explicitly |
-| Practice mode | Sandboxed sample tournament for teaching and rehearsal, marked "PRACTICE — not real" |
+| Practice mode | Planned resettable sample tournament for teaching and rehearsal, visibly labelled as practice |

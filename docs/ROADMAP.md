@@ -54,27 +54,32 @@ Roster (Quick entry, Late arrivals, D4, D12):
 - [x] Division-first setup with Add one and Add a list tabs, batch preview, optional given and family names, and division-specific registration
 - [x] Batch source name order, session-wide display name order and Latin or kana scorecard marks on the club desk
 - [ ] Alternate script forms and per-tournament script selection for public displays
-- [ ] Duplicate-name hint and "(2)" display
+- [x] Distinguish identical display names by division, dojo and a numbered suffix when needed
+- [ ] Offer a duplicate-name hint during entry
 - [ ] Right-click for details, withdraw, remove
-- [ ] "Not here yet" and late arrivals with proposed placement
+- [x] Mark entrants Not ready, restore them to Ready, and offer placement options for late arrivals
 - [ ] Club member list with autocomplete across days
 
 Activities (Club sessions, D3, D13):
 - [x] Named divisions, per-division bout lengths and one-court session settings
-- [ ] Round robin on any subset, with match count and time estimate
-- [ ] Red/white team match: team builder suggestions, balance indicator, shuffle, drag to swap, uneven teams (someone fights twice); point match default, kachinuki option
+- [x] Division round robin with bout count and estimated court time
+- [ ] Pick an arbitrary subset of the roster for another round robin
+- [x] Two optional fixed-order five-a-side training encounters with individual results and no team winner
+- [ ] General red/white team match: team builder suggestions, balance indicator, shuffle, drag to swap, uneven teams (someone fights twice); point match default, kachinuki option
 - [x] Single elimination and opening-round split with a consolation bracket
 - [ ] Free matches: "Next match" box and "Random pair"
 - [ ] Quick rule presets (Normal, Short, Lightning, custom), changeable mid-activity
 
 Scoring (Match flow):
-- [ ] Score screen: M/K/D/T, hansoku, undo; encho and hantei per tie policy; out-of-rules outcomes with confirmation
+- [x] Live strike and hansoku entry, undo or torikeshi, result confirmation and initialled corrections
+- [ ] Complete encho and hantei decision handling under the configured tie policy and confirmation for out-of-rules outcomes
 - [x] Final-result-only entry from the court, reporting order or draw, including winner-only paper sheets
-- [x] Optional court timer using the saved match length
+- [x] Optional court timer using the saved match length, with start/stop, confirmed reset and encho periods
 - [ ] Optional shinpan record per match
 
 Results and export (D27):
-- [ ] Day results: each activity plus a summary
+- [x] Completed scorecards, correction history and division placements on the club desk
+- [ ] Consolidated day summary across activities
 - [ ] Excel export (`excelize`): one sheet per activity plus summary
 - [ ] CSV export
 - [ ] Print-friendly results page ("Print / Save as PDF")
@@ -87,7 +92,7 @@ Registration (Registration, D18):
 Other:
 - [ ] Automatic backup scheduling (Failure modes and recovery)
 - [x] Interactive Whiteboard design draft for practice walkthroughs with roster paste, format and time comparisons, brackets, scoring and optional team activities.
-- [x] Whiteboard mode for the UVic walkthrough: open a blank bout row, enter red and white, and score immediately. Reuse names on later rows. Offer roster paste and tournament organization during the session.
+- [x] Whiteboard mode for the UVic walkthrough: choose Start a bout, enter red and white, and score immediately. Reuse entrants for later bouts. Offer roster paste and tournament organization during the session.
 - [ ] Practice mode: sample club tournament, sandbox marking, one-button reset, guided tour, fast-forward (D5)
 - [ ] Newcomer UX: kendo terms with plain-language explanations, in-app glossary
 

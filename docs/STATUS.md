@@ -2,7 +2,7 @@
 
 Where the project stands and what to do next. Update this file at the end of each work session.
 
-Last updated: 2026-11-23.
+Documentation reviewed against the repository on 2026-12-11. The walkthroughs and measurements below are prior development results.
 
 ## Reading order for a new agent
 
@@ -15,7 +15,7 @@ Last updated: 2026-11-23.
 
 ## Current state
 
-- Design complete enough to start Phases 1 and 2. All original open questions are resolved except those listed below.
+- Phase 1 passed the tournament replay gate. The Phase 2 club desk is ready for a one-court rehearsal. A first-time volunteer run against the paper record remains open.
 - Go module `github.com/kevin-buckham/shinpanda`. `internal/core` implements signed envelopes, authoring, hybrid logical clocks, quarantine, deterministic event ordering, and version vectors. `internal/store` provides the SQLite event store, atomic writes, manual backups, and restart replay.
 - Phase 1a and Phase 1b are complete. Core replay produces club records, tournament rosters, courts, divisions, stages, pools, teams, individual results and pool standings. The five-person pool has a golden fixture. Signed tournament histories converge under partition, duplication and reordering and reproduce their standings after a SQLite restart.
 - Post-1b core supports recorded rule snapshots, scheduled entrants and actual bouts, independent team lineups, editable paper scorecards with attributed history, durable idempotent writes, portable public trust, and temporal main/court roles. See D30–D32. The club operator UI uses initials. Account sign-in and verification of external approval receipts are future work.
@@ -28,7 +28,7 @@ Last updated: 2026-11-23.
 - Device identities and signing keys are scoped to each log (D29). Enrollment tooling will provision these identities. Club member and tournament UUIDs provide links across logs.
 - Git remote: https://github.com/kevin-buckham/shinpanda (branch `main`). Push over HTTPS: the maintainer's default SSH key belongs to a different GitHub account without access to this repo.
 - The discussion drafts use the red-tie referee panda on ivory from the project’s five logo studies. The GitHub README displays the same wordmark at 144 pixels wide. The gallery shows the full wordmark, and the desks and court TV use the compact referee mark. The two court TV gallery cards use screenshots of the current score-first and call-first layouts. Refresh those images when the TV designs change. Offline PNG assets are in `docs/design-drafts/branding/`. The original studies remain in `docs/branding/logo-ideas/` locally.
-- Repository description and topics on GitHub not yet set (candidate: "Offline-first kendo tournament software: run a club practice day or a multi-court taikai, from one laptop to every shiaijo. 🐼").
+- The November 23 handoff listed the GitHub description and topics as an open housekeeping item.
 
 ## Environment
 
@@ -44,14 +44,14 @@ Phase 1 is complete. See the [Phase 1d plan](plans/2026-11-21-phase-1d-tournamen
 
 The [Whiteboard prototype](design-drafts/whiteboard.html) has immediate two-name scoring, an editable practice roster, timed format comparisons, adult ladders, junior standings and two optional fixed-order five-a-side training encounters. Example rosters are fictional. The maintainer’s personal practice entry point lives in the ignored local-practice directory. Scorecards are browser-local. The embedded app now provides the prepared-session workflow with production SQLite persistence. The earlier drafts use separate browser-local scores. See D40.
 
-The embedded desk opens new sessions on **Divisions**. **Add competitors** opens registration for the selected division. **Add one** and **Add a list** are tabs. Volunteers can type or paste a list, check its preview, and enter names individually with Enter. A shortcut on either screen starts a bout. List entry can identify given and family names from the selected source order. The session’s Display settings choose court name order and Latin or kana mark notation. Names without confirmed parts keep their original order. **Divisions** saves named groups, format choices and bout lengths before a draw is created. **Session settings** holds the editable session details and shared timing allowances. WebKit walkthroughs at 390 and 1280 pixels covered switching divisions with a paste in progress, creating a draw, registering a late arrival during a four-minute bout and reopening the session. A separate walkthrough checked registration after viewing a training-team draw. The volunteer handoff below is still pending.
+The embedded desk opens new sessions on **Divisions**. **Add competitors** opens registration for the selected division. **Add one** and **Add a list** are tabs. Volunteers can type or paste a list, check its preview, and enter names individually with Enter. A shortcut on either screen starts a bout. List entry can identify given and family names from the selected source order. The session’s Display settings choose court name order and Latin or kana mark notation. Names without confirmed parts keep their original order. **Divisions** saves named groups, format choices and bout lengths before a draw is created. **Session settings** holds the editable session details and shared timing allowances. WebKit walkthroughs at 390 and 1280 pixels covered switching divisions with a paste in progress, creating a draw, registering a late arrival during a four-minute bout and reopening the session. Additional walkthroughs checked registration after viewing a training-team draw, keyboard switching between entry tabs, and changing a recorded point between Latin and kana notation independently of kanji name order. The volunteer handoff below is still pending.
 
 1. **Rehearse the [UVic club flow](plans/2026-11-23-phase-2-uvic-club-flow.md) with a second volunteer.** Launch `go run ./cmd/shinpanda` and start from Welcome. The club desk supports quick bouts, a prepared roster, individual draws and fixed-position team training, live or paper scoring, corrections, and reviewed placements. Compare the court queue and awards against the official sheet. Record where the volunteer needed help. The development walkthrough uses fictional entrants.
 2. Deliver practice mode and day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
 
 ## Still open
 
-- The division reporting projection supports an optional first-loss consolation stage between the first two main rounds (D37). The [Junior kyu desk example](design-drafts/court-first.html?scenario=consolation) has four consolation bouts. Confirm R8 to see its loser fill C4 and its winner fill Q4. Wiring this projection to production desks and TV and the organizer’s setup UI remains open.
+- The division reporting projection supports an optional first-loss consolation stage between the first two main rounds (D37). The [Junior kyu desk example](design-drafts/court-first.html?scenario=consolation) has four consolation bouts. Confirm R8 to see its loser fill C4 and its winner fill Q4. The single-laptop desk already uses the division reporting order with its opening-split preset. The general-purpose feed editor, multi-court desks and live TV integration remain open.
 - The [four-court](design-drafts/board-first.html) and [seven-court](design-drafts/board-first.html?scenario=seven-courts) Floor Board examples label each current and on-deck assignment with its division. The [free-court example](design-drafts/board-first.html?scenario=free-court) keeps Court B available for the assignment walkthrough.
 - The Floor Board’s [Awards](design-drafts/board-first.html#awards) view follows the live example bracket and includes fictional junior, senior and mixed team encounters. It shows shared third, a bronze playoff and results awaiting confirmation. Pool awards await final standings. Optional shunin-selected Spirit awards are on the roadmap.
 - On the court desk, Previous bouts appears before the full draw. The quarterfinal example lists its eight completed opening bouts on Court A. Court C shows that it is waiting for semifinalists.
