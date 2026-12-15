@@ -55,7 +55,7 @@ The embedded desk opens new sessions on **Divisions**. **Add competitors** opens
 1. **Implement agreed Part 1 UX upgrades (`UX-1`–`UX-10` in [2026-12-11-ux-code-roadmap-review.md](plans/2026-12-11-ux-code-roadmap-review.md)):** Two-door Welcome (*Quick bouts (Whiteboard)* vs *Plan a taikai (tournament)*), high-contrast court + left/right flip + unambiguous Hansoku, one-click Undo & mark-chip edit, organizer-configurable volunteer attribution (storing full names, displaying initials), non-remounting confirmation bar, inline timer + Spacebar, Hantei/Encho/Swap sides, cleaner paste + inline late-arrival placement, plain-language absence triage, Quit confirmation, single-instance handoff, Practice Mode and in-app Glossary.
 2. **Rehearse the [UVic club flow](plans/2026-11-23-phase-2-uvic-club-flow.md) with a second volunteer.** Launch `go run ./cmd/shinpanda` and start from Welcome. Compare the court queue and awards against the official sheet. Record where the volunteer needed help.
 3. Deliver day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
-4. Set the GitHub repository description and topics on GitHub (README overview and screenshots are now in place).
+4. Set the GitHub repository description/topics and enable **Settings → Pages → Source: GitHub Actions** on GitHub (README overview, screenshots, and `.github/workflows/pages.yml` live UI preview workflow are in place).
 
 ## Still open
 

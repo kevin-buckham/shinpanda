@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://kevin-buckham.github.io/shinpanda/"><img alt="Try Live UI Preview" src="https://img.shields.io/badge/Live%20UI%20Preview-Open%20in%20Browser-165a45?style=for-the-badge"></a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-285449"></a>
   <img alt="Go 1.27+" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8">
   <img alt="Pure Go · CGO_ENABLED=0" src="https://img.shields.io/badge/CGO__ENABLED-0-285449">
@@ -26,23 +30,23 @@ Real kendo tournaments (*taikai*) run in noisy gyms with flaky Wi-Fi, volunteer 
 
 ## Screen Tour
 
-> These screenshots show the interactive UI prototypes in [`docs/design-drafts/`](docs/design-drafts/index.html) using fictional competitors and scores. The embedded single-laptop club desk is running on the verified SQLite event store today, with the court UX refresh and multi-court sync next on the [roadmap](docs/ROADMAP.md).
+> **[Try the interactive UI preview in your browser →](https://kevin-buckham.github.io/shinpanda/)** (no install required; fictional competitors and scores). The embedded single-laptop club desk runs on the verified SQLite event store today, with the court UX refresh and multi-court sync next on the [roadmap](docs/ROADMAP.md).
 
 ### On the Court TV
 Designed to be read in a two-second glance from the waiting area—with nafuda names large, dojo codes beside every competitor, circled first ippon, `△` hansoku underneath, `×` reserved strictly for confirmed draws, and the bout countdown kept at the timekeeper's desk (never shown to spectators).
 
-| Score-first Court TV | Call-first Court TV |
+| [Score-first Court TV](https://kevin-buckham.github.io/shinpanda/court-tv.html?layout=score) | [Call-first Court TV](https://kevin-buckham.github.io/shinpanda/court-tv.html?layout=call) |
 | :---: | :---: |
 | ![Court TV score-first layout showing Mara Chen (UVIC) vs Emi Kato (RNB) with circled Men mark, white hansoku triangle, and three on-deck pairings](docs/design-drafts/tv-score.png) | ![Court TV call-first layout highlighting the next three on-deck pairings with red and white tasuki headers above the live bout](docs/design-drafts/tv-call.png) |
 | *Traditional horizontal score strip + On deck queue* | *High-contrast queue lead for busy waiting areas* |
 
 ### At the Court Table & Head Table
-| Court Desk | Paper-Style Scoresheet |
+| [Court Desk](https://kevin-buckham.github.io/shinpanda/court-first.html) | [Paper-Style Scoresheet](https://kevin-buckham.github.io/shinpanda/scoresheet.html) |
 | :---: | :---: |
 | ![Court desk showing high-contrast red and white scoring panels, Men/Kote/Do/Tsuki and Hansoku buttons, and live reporting order](docs/design-drafts/court-first.png) | ![Court scoresheet showing one bout per row with chronological marks, live clock, and paper reconciliation controls](docs/design-drafts/scoresheet.png) |
 | *High-contrast Red/White scoring + live Reporting Order* | *One bout per row for live scoring & paper-sheet checks* |
 
-| Multi-Court Floor Board | Club Practice Whiteboard |
+| [Multi-Court Floor Board](https://kevin-buckham.github.io/shinpanda/board-first.html) | [Club Practice Whiteboard](https://kevin-buckham.github.io/shinpanda/whiteboard.html) |
 | :---: | :---: |
 | ![Head table floor board displaying four courts side by side with active divisions, on-deck pairs, and bout-moving controls](docs/design-drafts/board-first.png) | ![Club practice whiteboard comparing round robin, single elimination, opening-split consolation, pools, and double elimination against a 120-minute gym budget](docs/design-drafts/whiteboard.png) |
 | *Head table oversight across courts with live bout moves* | *One-court club planner comparing formats & gym time* |
@@ -115,10 +119,12 @@ This starts a local loopback server on `127.0.0.1`, runs a fast non-blocking sta
 go run ./cmd/shinpanda -data-dir ./tournament-data -config ./settings.json -no-browser
 ```
 
-### Try the interactive UI drafts (no Go required)
-Clone the repo and open either file directly in your browser:
-- [`docs/design-drafts/index.html`](docs/design-drafts/index.html) — Gallery of the Court Desk, Floor Board, Scoresheet, and Score-first / Call-first Court TV drafts with guided walkthrough tasks.
-- [`docs/design-drafts/whiteboard.html`](docs/design-drafts/whiteboard.html) — Interactive one-court club Whiteboard with roster paste, format/time comparisons, brackets, and live scoring.
+### Try the interactive UI preview (no install required)
+Open the hosted browser preview directly:
+- **[Interactive UI Preview Gallery](https://kevin-buckham.github.io/shinpanda/)** — Court Desk, Floor Board, Scoresheet, and Score-first / Call-first Court TVs with guided walkthrough tasks.
+- **[Club Practice Whiteboard](https://kevin-buckham.github.io/shinpanda/whiteboard.html)** — One-court club planner with roster paste, format/time comparisons, brackets, and live scoring.
+
+You can also open [`docs/design-drafts/index.html`](docs/design-drafts/index.html) or [`docs/design-drafts/whiteboard.html`](docs/design-drafts/whiteboard.html) directly from a local clone with no server required.
 
 ### Test & Cross-Compile
 ```sh
