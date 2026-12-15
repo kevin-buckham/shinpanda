@@ -29,7 +29,7 @@ Every machine runs the same app in one of three roles: main table, court station
 - **Court station:** one laptop per shiaijo. Holds the full log, scores the matches it owns, drives its court TVs over HDMI.
 - **Court shunin / shinpan-cho:** a person, not a device. Approves court-level decisions at their court station (see Court authority), so the main table isn't a bottleneck at large events.
 - **Display:** read-only. A kiosk window on a court laptop's extra output, a streaming stick, a Raspberry Pi, or any browser.
-- **Backup main:** any court station can be promoted to main because every station holds the full log.
+- **Standby main:** one designated standby laptop pre-enrolled ahead of time (`BackupMainDesignated`) so it can be promoted to main with one click if the primary main table dies (D32). Every station holds the full log.
 
 ### Hardware reality
 
@@ -104,11 +104,11 @@ Every match has exactly one owning court at a time. Ownership defaults from the 
 
 ### Core event types
 
-- Setup: `TournamentCreated`, `DivisionDefined`, `CompetitorRegistered`, `TeamDefined`, `CourtDefined`, `DeviceEnrolled`
-- Draws: `PoolsDrawn`, `BracketGenerated`, `SeedingOverride`, `FeedRuleDefined`
+- Setup: `TournamentCreated`, `TournamentSettingsChanged`, `CourtDefined`, `CourtRenamed`, `DivisionDefined`, `CompetitorRegistered`, `TeamDefined`, `DeviceEnrolled`
+- Draws: `PoolsDrawn`, `BracketGenerated`, `SeedingOverride`, `FeedRuleDefined`, `PoolPlayoffRecorded`
 - Assignment: `OwnershipTransferRequested`, `OwnershipTransferAcked`, `OwnershipForced`
 - Match: `MatchCalled`, `MatchStarted`, `PointAwarded`, `HansokuGiven`, `EnchoStarted`, `HanteiDecided`, `MatchEnded`, `Fusen`, `Kiken`
-- Changes: `CompetitorEdited`, `CompetitorWithdrawn`, `Substitution`, `ParticipantCorrected`, `ResultVoided`
+- Changes: `CompetitorEdited`, `CompetitorWithdrawn`, `WithdrawalRevised`, `Substitution`, `ParticipantCorrected`, `ResultVoided`
 - Ops: `CheckIn`, `NoShowCalled`, `Note`
 
 ### Phase 1b replay and payloads
@@ -143,7 +143,7 @@ Two transports, one merge: devices exchange events over the LAN when it works an
 ### Device enrollment
 
 - The main machine creates the tournament and a tournament keypair.
-- Each court laptop or display device is enrolled once, before the event: scan a QR code or plug in a USB stick from the main machine. The main machine signs the device's public key and assigns its role (court N, display, backup main).
+- Each court laptop or display device is enrolled once, before the event: enter a **6-character LAN pairing code** (unambiguous Crockford Base32 alphabet, short TTL, attempt rate limit, with main-table address shown alongside when mDNS is blocked and one-click main-table approval with fingerprint confirmation) or plug in a USB stick containing a single `.shinpanda-enroll` file from the main machine (avoiding awkward laptop-lid webcam QR scanning in a gym). The main machine signs the device's public key and assigns its role (court N, display, standby main).
 - Enrollment can also be done at the venue in under a minute. No passwords to remember.
 - Events and packs from unenrolled devices are quarantined for main-table approval, not rejected outright.
 
@@ -151,17 +151,17 @@ Two transports, one merge: devices exchange events over the LAN when it works an
 
 - Discovery via mDNS/DNS-SD (Bonjour), service type e.g. `_kendo-tm._tcp`, advertising tournament ID and device role.
 - Connection fallbacks, in order: automatic mDNS discovery; connect by a short code shown on the main table (venue Wi-Fi often blocks mDNS even when TCP works); USB packs.
-- Windows Firewall blocks inbound connections on "Public" networks, which venue Wi-Fi usually is. Court stations therefore connect outbound to the main table (and backup main); only those machines accept inbound connections, and the pre-event self-test checks the firewall prompt was accepted. If a non-admin user answers the firewall prompt, Windows creates block rules whichever button they click, so a hub laptop (main table, or any laptop serving phones or TVs) needs an admin to click Allow once. Single-laptop mode binds 127.0.0.1 only and never triggers the prompt.
+- Windows Firewall blocks inbound connections on "Public" networks, which venue Wi-Fi usually is. Court stations therefore connect outbound to the main table (and standby main); only hub laptops accept inbound connections, and the pre-event self-test checks the firewall prompt was accepted. If a non-admin user answers the firewall prompt on a Public network, Windows creates permanent block rules whichever button they click—so a hub laptop on Windows requires an admin to click Allow once, **or** the multi-court kit uses a dedicated travel router configured as a Private network (strongly recommended as the standard multi-court kit). Single-laptop mode binds 127.0.0.1 only and never triggers the prompt.
 - Peers exchange version vectors (highest seq seen per device) and send only missing events. Courts sync through the main table (hub and spoke), with court-to-court mesh where the network allows it; under 20 devices either works.
-- Transport: WebSocket over TLS with the tournament keypair as trust root; no internet or certificate authority needed.
-- Works on any LAN: venue Wi-Fi, a travel router, a phone hotspot, or a cheap switch with cables. A dedicated travel router in the kit is recommended because venue Wi-Fi often isolates clients.
+- Transport & wire format: plain **gzipped JSON** of existing signed event envelopes over WebSocket + TLS (with the tournament keypair as trust root; no internet or certificate authority needed). A full 300-competitor event compresses to ~100–300 KB.
+- Works on any LAN: a dedicated travel router (recommended standard kit), venue Wi-Fi, a phone hotspot, or a cheap switch with cables.
 - Display devices subscribe to derived views over the same connection; they never write events.
 
 ### USB update packs
 
-- One file, e.g. `court-3_2026-11-21_1432.ktpack`: a manifest (tournament ID, device ID, seq range, HLC range, wall time, event count) plus events, signed.
-- Export: one button on any device. By default it exports everything that device knows, not just its own events, so a stick carried around the hall becomes a full gossip carrier.
-- Import: plug in the stick; the app detects packs automatically and shows a one-line summary ("Court 3: 14 new results"). Import is idempotent, so importing twice or out of order is harmless.
+- One file, e.g. `court-3_2026-11-21_1432.ktpack`: a manifest (tournament ID, device ID, seq range, HLC range, wall time, event count) plus gzipped JSON signed events, signed.
+- Export: one button on any device. By default it exports everything that device knows, not just its own events, so a stick carried around the hall becomes a full gossip carrier. Flush file + directory metadata before showing an explicit **"Saved — safe to unplug"** confirmation so FAT32/exFAT sticks aren't pulled early.
+- Import: plug in the stick and click **Sync with USB** (which scans removable drives on demand, with a standard file-picker fallback—avoiding continuous OS mount watching, macOS Removable Volumes permission popups, and Windows safe-eject locks). Shows a one-line summary ("Court 3: 14 new results"). Import is idempotent, so importing twice or out of order is harmless.
 - Main-table-originated packs (draws, player lists, court moves) flow the other way the same way.
 - Signature check fails or tournament ID mismatch: refuse with a plain-language reason.
 
@@ -169,41 +169,15 @@ Two transports, one merge: devices exchange events over the LAN when it works an
 
 Use `Store.Write` for local operator actions. Supply the same request ID when retrying the same command. The immediate SQLite transaction signs the event with the next sequence and records the event and receipt together. Only acknowledge or display a successful save after commit. Imports retain signed events including their request receipts. Retrying an imported, applied action returns the first applied event. A stale correction still needs an operator decision, including when it refers to a duplicate event from another writer.
 
-The initial main-table device stays the bootstrap identity for replay. `BackupMainDesignated` records a standby, `MainChanged` advances authority, and `CourtDeviceChanged` rebinds a court. Earlier events retain their earlier authority. A published recovery snapshot includes public verification keys, bootstrap identity and retry history, with local writing disabled. Activate a fresh log-scoped writer on the spare. If the original writer is unavailable, the designated standby can authorize a fresh main-table identity using a detached signature bound to the log, role revision and fresh public key. Protect the private recovery key separately. Use the backup API for portable copies. A raw filesystem clone of a live writer also clones its local writer configuration.
+The initial main-table device stays the bootstrap identity for replay. `BackupMainDesignated` records a pre-enrolled standby main laptop at setup, `MainChanged` advances authority, and `CourtDeviceChanged` rebinds a court. Earlier events retain their earlier authority. A published recovery snapshot includes public verification keys, bootstrap identity and retry history, with local writing disabled. Activate a fresh log-scoped writer on the spare. For venue emergencies, pre-enroll one designated **standby main laptop** at setup so promoting it to main is a one-click action using its already-enrolled key (showing last-sync age per court before confirming, prompting a quick USB sweep if stale, and displaying a clear "Main moved to Standby" lock banner if the original main later reconnects); detached recovery-key authorization remains supported as an optional offline emergency mechanism rather than the primary volunteer workflow. Use the backup API for portable copies. A raw filesystem clone of a live writer also clones its local writer configuration.
 
 ### Device replacement
 
 If a court laptop dies, any spare laptop can take over: enroll it as a replacement for court N, import the latest pack (or sync), and continue. The new device keeps its own device ID; ownership of court N's matches transfers to it.
 
-### Low-bandwidth links and LoRa
+### Low-bandwidth links and LoRa (exploratory — deferred)
 
-The wire protocol carries only compact events, never derived views, so a full day of results for a 300-competitor event is roughly 10–20 KB and can sync over links of a few hundred bits per second, including LoRa radios. Figures here are design estimates to validate in Phase 3.
-
-Wire efficiency rules:
-
-- **Binary encoding:** CBOR or a custom varint format on the wire; never JSON.
-- **Short IDs:** at setup every UUID gets a 16-bit tournament-local index, distributed with the draw. Wire events use indexes; UUIDs stay in storage.
-- **Delta timestamps:** HLC values sent as deltas from a per-frame base.
-- **Cheap handshake:** version vectors as (device index, varint seq) pairs, about 30 bytes for 10 devices.
-- **Frame authentication:** one Ed25519 signature per frame (not per event) by default. Only when the link's MTU and bandwidth hints make that too costly (e.g. slow LoRa modes) does the link fall back to a truncated MAC with a per-device key shared with the main table, so courts still cannot impersonate each other. Events stored and relayed over LAN or USB always carry their full signatures.
-- **Priority queue:** match results first, then competitor edits, then structural events, then notes. Displays are always fed by their local machine and never consume the slow link.
-- **Retransmit-safe:** idempotent merge means lost or duplicated frames are harmless; acknowledgement is just the receiver's updated version vector.
-- **Transport abstraction:** the sync engine talks to a link interface with MTU and bandwidth hints, implemented by WebSocket, USB pack, and LoRa serial.
-
-| Payload | Approx. size on the wire |
-| --- | --- |
-| Match result (match index, points per side, hansoku, winner, HLC delta) | 16–24 bytes |
-| Competitor name edit | 30–60 bytes |
-| Version vector handshake, 10 devices | \~30 bytes |
-| Full day of results, \~400 matches | \~10 KB |
-
-LoRa as a link:
-
-- **Throughput:** LoRa runs from roughly 0.3 to 22 kbps depending on spreading factor and bandwidth, with frames around 250 bytes. Even at 1 kbps a result reaches the main table in well under a second, and a full day of results is a few minutes of airtime.
-- **Regulation:** in Canada and the US use the licence-exempt 902–928 MHz ISM band (ISED RSS-247, FCC Part 15.247) with certified modules, which handle hopping and dwell-time rules.
-- **Hardware:** an SX1262-based board (e.g. RP2040 or ESP32 plus SX1262) running simple serial-modem firmware, connected by USB. Meshtastic devices are fine for prototyping but add their own overhead and rate limits.
-- **Media access:** one shared half-duplex channel, so the main machine polls stations in turn (simple TDMA) to avoid collisions.
-- **When it is worth it:** linking main machines across separate halls or venues, or a gym where cable and Wi-Fi are impractical. Within one gym, a travel router or a cable run is still simpler.
+Phase 3 LAN and USB sync use plain gzipped JSON of existing signed envelopes (see Network sync and USB update packs above). Compact wire encodings (CBOR/varint frames, 16-bit tournament-local UUID lookup tables, delta HLCs, MTU-aware priority queues, and per-device truncated MACs) are **deferred to Later / exploratory** and will only be built if a real venue radio deployment demands links of a few hundred bits per second (e.g. SX1262 LoRa). Stored and LAN/USB-relayed events always keep their full Ed25519 signatures.
 
 ### Radio options and hardware cost
 
@@ -375,8 +349,8 @@ During a live bout, keep **Undo last entry** beside the scoring controls, includ
 At most events today the paper scoresheet is the official record: a court volunteer scores on the laptop live while the same or another volunteer keeps the paper sheet, and runners carry sheets to the main table. The software mirrors paper; it doesn't replace it unless the organizer chooses.
 
 - The court UI must work for one person doing both jobs: entering only the final result after the match is as smooth as live scoring, and live timing is never required.
-- Print or export each court's scoresheets with pre-filled match pairings and a QR code per match, so a court that loses its laptop keeps going on paper.
-- **Paper check at the main table:** when a runner's sheet arrives, the main table scans the match QR code and marks it "checked against paper", or records a correction if it differs. Unchecked and mismatched matches are visible on the oversight dashboard.
+- Print or export each court's scoresheets with pre-filled match pairings and **immutable short human-readable match codes** (e.g. `A-12`, which stay permanently bound to that match even if it is later moved to Court C), so a court that loses its laptop keeps going on paper.
+- **Paper check at the main table:** when a runner's sheet arrives, the main table clicks the bout in the division grid or types its short match code (`A-12`) to mark it "checked against paper" or record a correction if it differs (avoiding fragile webcam QR scanning of crumpled sheets). Unchecked and mismatched matches are visible on the oversight dashboard.
 - Bulk-enter mode for back-filling paper results quickly, with the original wall time recorded.
 
 The organizer can select paper or electronic as the official record at tournament creation. Paper is the default. A live confirmation can drive displays while the sheet remains authoritative. The owning court or main table may reconcile the confirmed card later with initials. The paper source and an explanatory note are optional. A supervised edit can record both the scorekeeper and the approver. A correction may change a strike target, add a missed point or mark a strike as torikeshi. A waved-off strike remains visible in the history and contributes zero ippon. Replay retains the live card and every before/after revision. Two operators editing the same version must reconcile a stale edit.
@@ -432,17 +406,17 @@ A future Spirit award (kantosho) can appear beside the placings. A court shunin 
 
 ### Registration
 
-The club desk registers a single name directly and saves a reviewed list in one signed `PracticeRosterChanged` event. The planned **registration inbox** handles imported proposals. The organizer reviews likely duplicates, division eligibility and nafuda names before accepting entries.
+The club desk registers a single name or reviewed list using canonical `CompetitorRegistered` (and `DojoDefined`) events committed atomically. The planned **registration inbox** handles imported proposals. The organizer reviews likely duplicates, division eligibility and nafuda names before accepting entries.
 
 | Source | How | When |
 | --- | --- | --- |
 | Typed | Quick entry (below); goes straight in, no review step | First release |
 | Excel / CSV | Column-mapping screen that remembers mappings for next year | First release |
 | Google Forms | Responses land in a Google Sheet; download as XLSX and import. A ready-made Google Form template maps automatically | First release (via download); direct Sheets link later |
-| Messy emails, PDFs, screenshots | Built-in MCP server: the organizer's own AI assistant (e.g. Claude) parses the material and proposes entries into the inbox. The AI can propose, never confirm | Soon after first release |
+| Messy emails, PDFs, screenshots | Optional MCP server: the organizer's own AI assistant (e.g. Claude) parses the material and proposes entries into the inbox. The AI can propose, never confirm | Later / exploratory |
 | Registration website | Optional separate online service feeding the same inbox; needs internet, so it stays outside the offline core | Later |
 
-- The MCP server exposes tools such as listing divisions and proposing registrations; no AI or API key is built into the app.
+- If built later, an MCP server exposes tools such as listing divisions and proposing registrations; no AI or API key is built into the app.
 
 **Quick entry** (as fast as writing on a whiteboard; the default for small club events):
 
@@ -478,10 +452,10 @@ The bracket, court queues and competitor lookup use the same bout assignment and
 
 A volunteer at the head table or any court table can select one or more pending matches and assign them to a destination court. A division, pool, bracket section or round can be selected together. Record the volunteer’s initials, the selected bouts and their source and destination courts. If useful, the volunteer can also note who gave the instruction. A tournament may later choose to require a designated person’s sign-off for this action. For ordinary moves, the volunteer’s entry is sufficient to start the handoff.
 
-1. The initiating table records OwnershipTransferRequested for the selected bouts, for example two pending quarterfinals moving from A to C.
-2. Court A receives it, finishes any match in progress, and acks. Its queue drops those matches.
-3. Court C picks them up after the ack. Matches already played stay recorded as played on A.
-4. If A is offline, the transfer waits. The main table can force it (OwnershipForced), with a warning to confirm A is not running those matches. A force travels to A by sync or USB pack and stops A's queue.
+1. The initiating table records `OwnershipTransferRequested` for the selected bouts, for example two pending quarterfinals moving from A to C.
+2. When Court A is online and the selected bouts have **neither been called (`MatchCalled`) nor started (`MatchStarted`)**, Court A serializes the auto-ack inside its court write lock (re-checking `!Called && !Started` atomically against any concurrent Start tap), emits `OwnershipTransferAcked`, drops them from its queue, and shows a calm non-blocking notice (*"Q3–Q4 moved to Court C by JB"*, highlighted more clearly if the immediate on-deck bout changed) so a busy scorer is not interrupted mid-bout. If a bout has already been called or started on A, it stays on A unless explicitly resolved.
+3. Court C picks them up as soon as the ack arrives. Matches already played stay recorded as played on A.
+4. If A is offline, the transfer waits. The main table can force it (`OwnershipForced`), with a warning to confirm A is not running those matches. A force travels to A by sync or USB pack and stops A's queue.
 
 Common patterns, all the same mechanism:
 
@@ -502,6 +476,7 @@ Displays are read-only browser pages fed live from any enrolled device; HDMI fro
 
 ### Layouts
 
+- **Selectable external display formats:** Keep the scorer desk UI ("use") separate from external displays (competitors, shinpan, spectators), and offer selectable TV display formats: an **FIK / AJKF standard** layout (ruled horizontal strip with M/K/D/T or kana marks, circled first ippon, hansoku underneath, `×` for confirmed draws) alongside an **improved / modern spectator display** (larger scores and clearer callouts for parents and spectators).
 - **Court view:** court name and number, division, current match with red and white sides (nafuda name large, then full name and dojo, ippon marks M/K/D/T, hansoku triangles), match state (called, in progress, encho, hantei), and the next three scheduled matches in that court’s reporting order, when available. Label the current bout **On court** and the next pair **On deck**. Keep both on-deck names visible at hall distance, including during a team encounter. The header identifies the reporting court for local bouts. When a pairing moves, show its new court beside the affected match. Show the next individual competitors and their teams. The call should remain visible through score changes and PA announcements. Put the match number on each row under one On deck heading. Give the first pairing a modest size advantage, keeping the second and third pairs legible. After a move use the acknowledged destination. Show a waiting state when a feeder has yet to determine the pair. Center the division in the header, with the court at left and the time at right. Give circled points and hansoku triangles enough size to read from the waiting area. Use one red and one white column heading for all upcoming pairings. Show the time of day in the header without a caption. Keep the bout countdown, pause and expiry signals at the timekeeper’s desk (D38). Place the red and white name panels on the outer edges. Between them, align the ippon marks with the competitors’ names on one off-white field. Three short writing lines on either side of a centre rule show the order of the awards. Each side has a separate line for its outstanding hansoku. Show × between the sides only for a confirmed hikiwake. Team wins have their own labelled line. Let the presenter put either tasuki on the left to match the physical court, including the upcoming pairings. The score-first layout puts the current bout above a white on-deck panel. The call-first layout puts the queue first on a charcoal panel and uses red and white for tasuki. Check each from the waiting area with a two-second glance at a real TV.
 - **Hall overview:** all courts in a grid, current match and next-up per court, rotating pages if courts exceed screen space. Suited to the lobby.
 - **Bracket view:** live bracket or pool table for one division, auto-cycling divisions.
@@ -518,10 +493,10 @@ A later option could play the reviewed script through the venue PA using an offl
 
 Design rules: readable at 10 m (large type, high contrast), red/white colours matching tasuki, no animation beyond a brief highlight on a score change, works at 720p and 1080p, and a visible "last update" stamp plus an offline banner if the feed stops.
 
-### Multiple TVs per laptop
+### External displays per laptop
 
-- Each HDMI or USB-C output gets a fullscreen browser window pinned to one view, configured by picking a view per detected screen. Planned approach: one Edge/Chrome `--app` window per display, each with its own `--user-data-dir` and `--window-position`, then fullscreen. This is unofficial and must be proven in Phase 4 (display unplug/replug, 8-hour run); Wails v3, which has a screens API, is the fallback.
-- Typical laptops drive 2–3 external displays through USB-C/Thunderbolt docks. DisplayLink adapters add more but need a driver on Linux; prefer native outputs.
+- **Standard setup:** one HDMI TV per court laptop. The volunteer drags a single `/tv` browser tab onto the extended TV display once and clicks the in-page **Fullscreen** button (the display page auto-reconnects if the feed drops, requests Screen Wake Lock where supported, and stays legible even if an OS notification or HDMI blip exits browser fullscreen). Avoid fragile multi-TV `--app` browser-window positioning choreography (`--window-position` / `--user-data-dir`) and avoid introducing Wails v3 just for window placement.
+- **Hall / extra TVs:** drive additional hall, bracket, or results TVs from inexpensive browser-at-URL devices (e.g. Raspberry Pi or mini PC) connected to the local tournament LAN rather than juggling multiple external browser windows on a volunteer laptop.
 
 ### Streaming devices
 
@@ -549,7 +524,7 @@ Every failure has a fallback that a volunteer can execute from an on-screen prom
 | --- | --- | --- |
 | Network down | Banner: "Offline — results saved here" | Keep scoring; USB pack runs every 30–60 min or when the banner prompts |
 | Court laptop dies | Court can't score | Paper sheets; spare laptop enrolled as replacement; import latest pack; back-fill paper results |
-| Main machine dies | No structural changes possible | Any court can be promoted to main (has full log); backup main enrolled ahead of time |
+| Main machine dies | No structural changes possible | Promote the pre-enrolled **standby main** laptop with one click (after checking sync freshness / quick USB sweep if stale); detached recovery-key fallback if standby is also unavailable |
 | Power blip | App restarts | Database writes are atomic (SQLite WAL); app reopens to the same screen |
 | Clock wrong on a laptop | Nothing | HLC ordering ignores wall clocks; main table warns if drift exceeds 5 min |
 | Wrong pack imported (other tournament) | Refused with reason | None needed |
@@ -605,11 +580,11 @@ Out of scope: payments, cloud hosting, live video, federation ranking integratio
 
 Stack: a single Go executable per OS that embeds the web UI, runs a local web server, and opens the laptop's existing browser. The same pages serve the laptop's own screen, TVs, and phones.
 
-**Delivery:** laptops are volunteers' own and must not need anything installed. One signed portable executable (run from a download or USB stick) needs no installer, no admin rights, and no system web view: Edge ships with Windows 10/11, and macOS and Linux always have a browser. Tauri and Wails were rejected for Phase 2 because they depend on WebView2 (absent on a small number of Windows 10 machines) or WebKitGTK and are distributed as installers.
+**Delivery:** laptops are volunteers' own and must not need anything installed. One signed portable executable (run from a download or USB stick) needs no installer, no admin rights (for single-laptop mode or court clients; hub laptops on Windows use admin-allowed firewall rules or a Private-network travel router), and no system web view: Edge ships with Windows 10/11, and macOS and Linux always have a browser. Tauri and Wails were rejected because they depend on WebView2 (absent on a small number of Windows 10 machines) or WebKitGTK and are distributed as installers.
 
 **Language:** Go over Rust, because AI agents produce working Go fastest (simple language, one obvious way, fast build-test loop), the maintainer reads and debugs Go fluently at venues, and pure-Go builds (`CGO_ENABLED=0`, `modernc.org/sqlite`) cross-compile to Windows, macOS, and Linux from one machine with no toolchains. Accepted trade-offs: no compiler-enforced exhaustive enums (the `exhaustive` linter plus golden and property tests compensate); more antivirus false positives on Go binaries (signing and Microsoft submission mitigate); a radio-firmware wire codec cannot share code with the app (radio is exploratory and the codec is small). Zig was rejected (pre-1.0 churn, thin ecosystem, manual memory management).
 
-**Verify on a real Windows laptop before volunteer use** (standard user, Public network profile): signed and unsigned exe from a download, FAT32/exFAT stick, and NTFS stick (SmartScreen, Smart App Control, Defender); firewall behaviour on 127.0.0.1 vs 0.0.0.0 as non-admin and admin; signing from macOS with jsign and the hardware token; mDNS on the Public profile; VirusTotal scan of the signed build; Edge `--app` windows on two external displays.
+**Verify on a real Windows laptop before volunteer use** (standard user, Public network profile and Private travel-router profile): signed and unsigned exe from a download, FAT32/exFAT stick, and NTFS stick (SmartScreen, Smart App Control, Defender); firewall behaviour on 127.0.0.1 vs 0.0.0.0 as non-admin and admin on Public vs Private (travel router) networks; signing from macOS with jsign and the hardware token; mDNS on Public vs Private profiles; VirusTotal scan of the signed build; single HDMI `/tv` browser tab + Fullscreen recovery across HDMI sleep/unplug.
 
 ### Stack
 
@@ -620,7 +595,7 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 | Local server | The club desk uses Go `net/http` on a loopback port selected at launch. Network sync and live display connections are planned. |
 | Discovery | mDNS/DNS-SD via a pure-Go library (Phase 3) |
 | Crypto | Go standard library `crypto/ed25519` and `crypto/tls`; TLS with tournament-rooted certs |
-| App shell | The executable opens the system browser. Closing a tab leaves the local server running. Quit on the club desk or status page stops it. Per-display windows and the Wails fallback are planned for TVs. |
+| App shell | The executable opens the system browser. Closing a tab leaves the local server running. Quit on the club desk or status page stops it. External TVs use a dragged `/tv` browser tab + Fullscreen (one HDMI TV per court laptop) or browser-at-URL boxes for hall/extra TVs (D22, D43). |
 | Builds | `CGO_ENABLED=0` cross-compiles for Windows, macOS, and Linux from any machine; CI produces unsigned artifacts |
 | Signing | Locally: Windows with jsign and the hardware token (one signature per exe), macOS signed and notarized |
 | UI | React, bundled locally and embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
@@ -664,7 +639,7 @@ Planned packages include network sync and discovery, USB update packs and the An
 - [x] Licence: open source from the start? AGPL, GPL, or a permissive licence affects reuse of ideas from existing projects. **Decided:** open source, Apache-2.0, for wide community adoption (no AGPL policy friction, explicit patent grant, project name protected). Code copied from other projects must be Apache-compatible; reusing ideas is unrestricted.
 - [x] Federation reporting format, if any, for CKF/BCKF results. **Answered:** none known for BCKF/CKF. Other regions (e.g. Japan) may differ; unconfirmed. Handled by configurable export templates and scheme-tagged external IDs rather than any hard-coded format.
 - [ ] Confirm with someone running events in Japan: required results paperwork. (Name display convention answered: kanji in Japan, romanized elsewhere.)
-- [x] Slow-link authentication: per-frame Ed25519 signature (64 bytes, about a quarter of a LoRa frame) or a truncated MAC with a tournament group key (8–16 bytes, but any enrolled device could forge another's frames)? **Decided:** per-frame signature by default; per-device MAC (not a shared group key) only when a link's constraints force it.
+- [x] Slow-link authentication: per-frame Ed25519 signature (64 bytes, about a quarter of a LoRa frame) or a truncated MAC with a tournament group key (8–16 bytes, but any enrolled device could forge another's frames)? **Decided (amended Dec 15):** Phase 3 LAN and USB sync carry plain gzipped JSON of full Ed25519-signed envelopes; compact wire codecs and per-device truncated MACs are deferred to Later/exploratory until a slow radio deployment demands them (D20).
 - [x] Club red/white matches: how are uneven teams handled, and how are teams picked? **Answered:** someone on the smaller team fights twice; the app suggests evenly matched teams and the organizer adjusts freely.
 - [x] Club red/white matches: point match, kachinuki, or both? **Decided:** point match by default; kachinuki available but rarely used.
 - [ ] Backup link outside Wi-Fi bands: prototype and compare powerline adapters, Wi-Fi HaLow, and SX1262 FSK/LoRa at a real venue.

@@ -2,7 +2,7 @@
 
 Where the project stands and what to do next. Update this file at the end of each work session.
 
-Documentation reviewed against the repository on 2026-12-11. The walkthroughs and measurements below are prior development results.
+Documentation reviewed and updated against the repository on 2026-12-15. The walkthroughs and measurements below include prior development results plus the Dec 15 Part 2 (`CODE-1`–`CODE-6`) and Part 3 (`PLAN-1`–`PLAN-6`) convergence and plan updates.
 
 ## Reading order for a new agent
 
@@ -15,6 +15,12 @@ Documentation reviewed against the repository on 2026-12-11. The walkthroughs an
 
 ## Current state
 
+- **Dec 15 convergence & hardening (`CODE-1`–`CODE-6`, `PLAN-1`–`PLAN-6`, D42–D43):**
+  - Retired the 7 parallel `Practice*` event types and converged the club desk onto canonical tournament events (`TournamentSettingsChanged`, `CourtRenamed`, `DojoDefined`, `DivisionDefined`, `DivisionRulesChanged`, `StageDefined`, `PoolDefined`, `MatchDefined`, `ScheduledMatchDefined`, `CompetitorRegistered`, `CompetitorEdited` with full `fieldHistory` LWW tracking, `WithdrawalRevised`, `PoolPlayoffRecorded`).
+  - Unblocked multi-court & backup recovery in `internal/session/`: distinct per-log writer `DeviceID`, HLC canonical ordering for bout history and queue rotation, per-court active-bout scoping (`courtID`), canonical `AppliedRequest` retry idempotency, fixed elimination round labels (`maxRound - round`) and `Round: 0` play-in handling.
+  - Replaced JSON-roundtrip `TournamentSnapshot()` with explicit lossless deep cloning, eliminated N+1 SQLite reads in `local.view()`, bounded open session DBs in `Service.List()` / LRU cache, switched pure read paths (`CurrentTournament`, `PublicTrust`, `RestoreLog`, `AppliedRequest`, `Service.Get`, `Service.List`) to read-only SQLite transactions with zero mutation on `GET`, and added POSIX directory fsync on backup publication (tolerating FAT32/exFAT `EINVAL`/`ENOTSUP`).
+  - Added typed HTTP error codes (`validation`, `not_found`, `stale_revision`, `conflict`, `internal`) without leaking raw SQLite errors, moved paper side-mark translation inside `session.Service`, added explicit `json` tags and `EnchoStarted` handling in `court_api.go`, canonicalized `UndoMark` reason codes (mapped back to plain language in HTTP history), added explicit `/status` corrupt-settings reset, and added cross-platform `SIGTERM` + startup-check shutdown hygiene.
+  - Updated `docs/DESIGN.md`, `docs/DECISIONS.md` (`D18`–`D20`, `D22`, `D25`, `D32`, `D35`, `D42`, `D43`), and `docs/ROADMAP.md` for `PLAN-1`–`PLAN-6`. See [2026-12-11-ux-code-roadmap-review.md](plans/2026-12-11-ux-code-roadmap-review.md).
 - Phase 1 passed the tournament replay gate. The Phase 2 club desk is ready for a one-court rehearsal. A first-time volunteer run against the paper record remains open.
 - Go module `github.com/kevin-buckham/shinpanda`. `internal/core` implements signed envelopes, authoring, hybrid logical clocks, quarantine, deterministic event ordering, and version vectors. `internal/store` provides the SQLite event store, atomic writes, manual backups, and restart replay.
 - Phase 1a and Phase 1b are complete. Core replay produces club records, tournament rosters, courts, divisions, stages, pools, teams, individual results and pool standings. The five-person pool has a golden fixture. Signed tournament histories converge under partition, duplication and reordering and reproduce their standings after a SQLite restart.
@@ -46,8 +52,10 @@ The [Whiteboard prototype](design-drafts/whiteboard.html) has immediate two-name
 
 The embedded desk opens new sessions on **Divisions**. **Add competitors** opens registration for the selected division. **Add one** and **Add a list** are tabs. Volunteers can type or paste a list, check its preview, and enter names individually with Enter. A shortcut on either screen starts a bout. List entry can identify given and family names from the selected source order. The session’s Display settings choose court name order and Latin or kana mark notation. Names without confirmed parts keep their original order. **Divisions** saves named groups, format choices and bout lengths before a draw is created. **Session settings** holds the editable session details and shared timing allowances. WebKit walkthroughs at 390 and 1280 pixels covered switching divisions with a paste in progress, creating a draw, registering a late arrival during a four-minute bout and reopening the session. Additional walkthroughs checked registration after viewing a training-team draw, keyboard switching between entry tabs, and changing a recorded point between Latin and kana notation independently of kanji name order. The volunteer handoff below is still pending.
 
-1. **Rehearse the [UVic club flow](plans/2026-11-23-phase-2-uvic-club-flow.md) with a second volunteer.** Launch `go run ./cmd/shinpanda` and start from Welcome. The club desk supports quick bouts, a prepared roster, individual draws and fixed-position team training, live or paper scoring, corrections, and reviewed placements. Compare the court queue and awards against the official sheet. Record where the volunteer needed help. The development walkthrough uses fictional entrants.
-2. Deliver practice mode and day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
+1. **GitHub overview & screenshots documentation pass:** Refresh `README.md` with a compelling project overview and real screenshots of the app/design drafts so the repository presents cleanly on GitHub (plus GitHub repo description/topics).
+2. **Implement agreed Part 1 UX upgrades (`UX-1`–`UX-10` in [2026-12-11-ux-code-roadmap-review.md](plans/2026-12-11-ux-code-roadmap-review.md)):** Two-door Welcome (*Quick bouts (Whiteboard)* vs *Plan a taikai (tournament)*), high-contrast court + left/right flip + unambiguous Hansoku, one-click Undo & mark-chip edit, organizer-configurable volunteer attribution (storing full names, displaying initials), non-remounting confirmation bar, inline timer + Spacebar, Hantei/Encho/Swap sides, cleaner paste + inline late-arrival placement, plain-language absence triage, Quit confirmation, single-instance handoff, Practice Mode and in-app Glossary.
+3. **Rehearse the [UVic club flow](plans/2026-11-23-phase-2-uvic-club-flow.md) with a second volunteer.** Launch `go run ./cmd/shinpanda` and start from Welcome. Compare the court queue and awards against the official sheet. Record where the volunteer needed help.
+4. Deliver day-results export to Excel, CSV and PDF as part of Phase 2 (D27).
 
 ## Still open
 

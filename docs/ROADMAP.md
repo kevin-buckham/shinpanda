@@ -102,34 +102,36 @@ Other:
 
 Goal: several laptops run courts and stay in sync, with or without a network.
 
-- [ ] Court match flow, court-side edits, court authority with initials (Court stations, D11)
-- [ ] Device enrollment by QR or USB (Device enrollment)
-- [ ] mDNS discovery, connect by code, hub-and-spoke sync with version vectors (Network sync, D19)
-- [ ] USB update packs: export, auto-detect, idempotent import (USB update packs)
+- [ ] Court match flow, court-side edits, court authority with attribution (Court stations, D11)
+- [ ] Device enrollment by 6-character LAN pairing code or `.shinpanda-enroll` USB file (Device enrollment, D43)
+- [ ] Pre-enrolled standby main laptop with one-click promotion to main (Durable entry and recovery, D32)
+- [ ] mDNS discovery, connect by code, hub-and-spoke sync with version vectors using gzipped JSON signed envelopes (Network sync, D19, D20)
+- [ ] USB update packs: export, on-demand "Sync with USB" scan + file picker, idempotent import (USB update packs, D43)
 - [ ] Device replacement (Device replacement)
-- [ ] Pre-event self-test, including the firewall prompt (Failure modes and recovery)
+- [ ] Whiteboard "Attach later" to reconcile an offline fallback court back into a running tournament (Whiteboard mode)
+- [ ] Pre-event self-test, including the Windows firewall check and Private-network travel-router guidance (Failure modes and recovery, D19)
 - [ ] "Remove this tournament from this laptop" (Hardware reality)
-- [ ] MCP server for registration proposals (Registration, D18)
 - [ ] CI builds for all OSes; signed Windows release with the hardware token (D25)
-- [ ] Windows laptop verification checklist completed (Implementation notes)
+- [ ] Windows laptop verification checklist completed early before volunteer laptops enter the picture (Implementation notes, D19, D25)
 
 **Gate:** a simulated 6-court event with random network drops and USB-only courts converges to identical state on every device.
 
 ## Phase 4: Displays
 
 - [ ] Court view, hall overview, bracket view, results view, announcement overlay (Layouts)
+- [ ] Selectable external display formats: FIK/AJKF standard vs improved/modern spectator display (Layouts, D43)
 - [ ] Nafuda-name display with same-name disambiguation (Identity, D14)
-- [ ] One browser window per external display; Wails v3 fallback if too fragile (Multiple TVs per laptop, D22)
+- [ ] One HDMI TV per court laptop (drag `/tv` tab + in-page Fullscreen + auto-reconnect) and browser-at-URL boxes (Raspberry Pi / mini PC) for extra/hall TVs (External displays per laptop, D22, D43)
 - [ ] Display pairing codes, offline banner and last-update stamp (Pairing a display)
 
 **Gate:** 8 hours of continuous display with no reconnect intervention.
 
 ## Phase 5: Main table operations
 
-- [ ] Ownership transfers, forced moves (Moving work between courts)
+- [ ] Ownership transfers (auto-ack unstarted matches when source court is online with non-blocking notice), forced moves for offline/started bouts (Moving work between courts, D35)
 - [ ] Corrections and last-minute changes (Last-minute changes)
 - [ ] Flags inbox and oversight dashboard with estimated finish times (Oversight dashboard)
-- [ ] Paper check with QR codes on printed sheets (Paper record, D6)
+- [ ] Paper check via short match codes (`A-12`) or division grid click on printed sheets (Paper record, D6, D43)
 - [ ] Head-table awards overview with confirmed and pending placings for individual and team divisions
 - [ ] Spreadsheet export templates (D17)
 
@@ -155,6 +157,8 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 
 ## Later and exploratory (not scheduled)
 
+- MCP server for AI-assisted registration proposals from messy emails/PDFs (Registration, D18)
+- Compact binary sync wire codecs (CBOR/varint, 16-bit UUID tables, delta HLCs) and per-device truncated MACs if a slow radio link ever requires them (D20, D21)
 - Announcer's desk with editable read-aloud scripts for court calls and hall notices, followed by optional offline speech through the venue PA
 - Registration website feeding the inbox; direct Google Sheets link (D18)
 - Court PINs or approval on the shunin's phone (D11)

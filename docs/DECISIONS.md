@@ -72,24 +72,24 @@ No known BCKF/CKF requirement. Configurable export templates (column mapping) co
 
 ## Registration
 
-**D18. All sources feed one registration inbox with one review step** (Nov 21)
-Typed (quick entry, no review), Excel/CSV, Google Forms via download, MCP server so the organizer's own AI assistant can propose entries from messy emails (AI proposes, never confirms), and a registration website later. No AI or API key is built into the app.
+**D18. All sources feed one registration inbox with one review step** (Nov 21; amended Dec 15)
+Typed (quick entry, no review), Excel/CSV, Google Forms via download, and a registration website later. An optional MCP server so the organizer's own AI assistant can propose entries from messy emails (AI proposes, never confirms) is deferred to Later/exploratory so Phase 3 stays focused on multi-court sync and Phase 2 focuses on bulletproof Excel/CSV + Google Forms import and results export. No AI or API key is built into the app.
 
 ## Networking and security
 
-**D19. Hub-and-spoke sync through the main table** (Nov 21)
-Court stations connect outbound to the main table. Reason: Windows Firewall blocks inbound connections on Public networks (venue Wi-Fi), and a non-admin answering the firewall prompt creates block rules. Only the hub needs an admin to allow inbound once. Fallbacks: mDNS discovery → connect by code → USB packs. A travel router is recommended.
+**D19. Hub-and-spoke sync through the main table** (Nov 21; amended Dec 15)
+Court stations connect outbound to the main table. Reason: Windows Firewall blocks inbound connections on Public networks (venue Wi-Fi), and a non-admin answering the firewall prompt creates permanent block rules. Only the hub needs an admin to allow inbound once—or, strongly recommended as the standard multi-court kit, a dedicated travel router configured as a Private network so volunteer laptops never wrestle with Public-network firewall rules. Fallbacks: mDNS discovery → connect by 6-character code → USB packs. Complete the Windows verification checklist early before volunteer laptops enter the picture.
 
-**D20. Frame authentication** (Nov 21)
-Per-frame Ed25519 signature by default; a truncated MAC with a per-device key (not a shared group key) only when a link's constraints force it (slow radio). Stored and relayed events always keep full signatures.
+**D20. Wire format and frame authentication** (Nov 21; amended Dec 15)
+Phase 3 LAN and USB sync carry plain gzipped JSON of existing Ed25519-signed event envelopes (a full 300-competitor event compresses to ~100–300 KB). Compact binary wire encodings (CBOR/varint, 16-bit UUID tables, delta HLCs) and per-device truncated MACs are deferred to Later/exploratory until a real slow-radio deployment demands them. Stored and LAN/USB-relayed events always keep full Ed25519 signatures.
 
 **D21. Radio is exploratory** (Nov 21)
 No known tournament uses radio links. Goal: a backup link outside the 2.4/5 GHz Wi-Fi bands. Candidates: powerline adapters (likely the cheapest to try first), Wi-Fi HaLow, SX1262 FSK/LoRa. Sub-GHz bands differ by region.
 
 ## Technology
 
-**D22. Single portable executable + the existing browser** (Nov 21)
-One signed executable per OS embeds the web UI, runs a local web server, and opens the laptop's existing browser, with a small status page and Quit button. Reason: laptops are volunteers' own (mostly Windows) and must not need anything installed. Rejected for Phase 2: Tauri and Wails (installers; depend on WebView2, missing on a small number of Windows 10 machines, or WebKitGTK on Linux). Wails v3 remains the fallback if browser-window control proves too fragile for multi-TV output (Phase 4). Electron rejected (size, no portability gain); hosted PWA rejected (cannot run a LAN server, mDNS, or USB import).
+**D22. Single portable executable + the existing browser** (Nov 21; amended Dec 15)
+One signed executable per OS embeds the web UI, runs a local web server, and opens the laptop's existing browser, with a small status page and Quit button. Reason: laptops are volunteers' own (mostly Windows) and must not need anything installed. Rejected: Tauri and Wails (installers; depend on WebView2 or WebKitGTK; Wails v3 fallback dropped in favor of one HDMI TV per court laptop via a single dragged `/tv` browser tab + in-page Fullscreen button, plus inexpensive browser-at-URL devices like Raspberry Pi / mini PC for hall and extra TVs). Electron rejected (size, no portability gain); hosted PWA rejected (cannot run a LAN server, mDNS, or USB import).
 
 **D23. Go, not Rust or Zig** (Nov 21)
 History: Rust was chosen first (Tauri windows, Android reuse, `no_std` radio codec, exhaustive enums), then reconsidered once D22 removed Tauri. Go chosen because AI agents produce working Go fastest (simple language, fast build-test loop), the maintainer reads and debugs Go fluently at venues, and `CGO_ENABLED=0` with `modernc.org/sqlite` cross-compiles to all OSes from one machine. Accepted costs: exhaustiveness via the `exhaustive` linter instead of the compiler; more antivirus false positives (mitigated by signing); radio firmware cannot share the codec. Zig rejected: pre-1.0 churn, thin ecosystem, manual memory management.
@@ -97,8 +97,8 @@ History: Rust was chosen first (Tauri windows, Android reuse, `no_std` radio cod
 **D24. Windows first for volunteer events; macOS and Linux for the first tests** (Nov 21)
 Volunteers mostly bring Windows laptops. Phase 2 targets the maintainer's macOS laptop and Framework laptop running Pop!_OS for its first tests. The status handoff tracks which hardware runs have taken place.
 
-**D25. Signing locally** (Nov 21)
-Windows releases signed with AppLocation's code-signing certificate on a hardware token (publisher shows as AppLocation; approved by its owners), using jsign from macOS or signtool on Windows. macOS signed and notarized locally. CI produces unsigned artifacts. Signing is required even for USB copies (Smart App Control blocks unsigned files without reputation).
+**D25. Signing locally** (Nov 21; amended Dec 15)
+Windows releases signed with AppLocation's code-signing certificate on a hardware token (publisher shows as AppLocation; approved by its owners), using jsign from macOS or signtool on Windows. macOS signed and notarized locally. CI produces unsigned artifacts. Signing is required even for USB copies (Smart App Control blocks unsigned files without reputation). Complete the Windows verification checklist (SmartScreen, Smart App Control, Defender, Public vs Private travel-router firewall behavior) early before volunteer laptops enter the picture.
 
 **D26. Apache-2.0, open source** (Nov 21)
 Reason: widest adoption by clubs and federations (no AGPL policy friction), explicit patent grant, project name not licensed. Copied code must be Apache-compatible; reusing ideas is unrestricted.
@@ -115,8 +115,8 @@ New scoring corrections require operator initials. Optional actor identifiers an
 **D31. Bind history to the court's recorded context** (Nov 21)
 New bout entries capture the pairing and effective rules that the court saw. A scheduled bracket slot or team lineup position may change after a correction. A recorded bout retains its participants and the organizer sees a flag if the feed now differs.
 
-**D32. Recover with public trust and a fresh writer** (Nov 21)
-Commit each local command and its signed retry reference atomically. Backups preserve public verification data and drop permission to resume a writer sequence. Signed changes of main-table or court authority allow a fresh writer to continue. This avoids divergent histories when the backup predates a surviving peer's copy.
+**D32. Recover with public trust and a fresh writer** (Nov 21; amended Dec 15)
+Commit each local command and its signed retry reference atomically. Backups preserve public verification data and drop permission to resume a writer sequence. Signed changes of main-table or court authority allow a fresh writer to continue. This avoids divergent histories when the backup predates a surviving peer's copy. For venue emergencies, pre-enroll one designated standby main laptop at setup so promoting it to main is a one-click action with its already-enrolled key; detached private recovery-key authorization remains an optional offline fallback rather than the primary volunteer path.
 
 **D33. Record the organizer’s decisions at bracket and team boundaries** (Nov 21)
 A late placement names the proposed slot or pool so replay can verify it is still available. A first-loss feed stays open for a possible correction or clearance until the organizer explicitly closes it as a bye against a specific result. A projected team forfeit can change with medical clearance. The court can confirm terminal forfeits, preserving the awarded result and allowing a later paper correction. A final kachinuki draw that exhausts both lineups requests a representative decision.
@@ -124,8 +124,8 @@ A late placement names the proposed slot or pool so replay can verify it is stil
 **D34. Keep a court’s queue and a bout’s scorecard separately identifiable** (Nov 21)
 A court tracks what is on the floor and what it can call next. A bout keeps its identity, feeder relationships, scorecard and result as its assignment changes. This lets a spare court take pending quarterfinals while the semifinal and final keep their own destinations. Save the current scorecard and confirmed result locally with each signed update so volunteers can resume scoring or reconcile an earlier bout from paper.
 
-**D35. Trust volunteers to initiate routine court moves** (Nov 21)
-A volunteer at any table can act on a verbal instruction from the court shunin, head table, a senior sensei or the head organizer. The volunteer records their own initials and may note who directed the move. A separate formal sign-off is a possible future tournament setting. The source court’s acknowledgment records when it released the bouts so the destination knows when to call them.
+**D35. Trust volunteers to initiate routine court moves** (Nov 21; amended Dec 15)
+A volunteer at any table can act on a verbal instruction from the court shunin, head table, a senior sensei or the head organizer. The volunteer records their own attribution and may note who directed the move. A separate formal sign-off is a possible future tournament setting. For unstarted matches while the source court is online, the source court automatically acknowledges (`OwnershipTransferAcked`) and shows a calm non-blocking notice so the scorer is not interrupted mid-bout; manual takeover or confirmation (`OwnershipForced`) is reserved for offline source courts or already-started bouts.
 
 **D36. Rehearse a local score at startup** (Nov 21)
 
@@ -154,3 +154,11 @@ The embedded club desk opens on Divisions before play. Organizers can choose the
 The single-laptop app uses React with locally bundled assets, a loopback Go server and per-session SQLite logs. One entrant and bout identity follows a pairing from Competitors and Divisions through Court, Reporting order, Draw and Results. An unreported score stays unknown. A confirmed winner can advance immediately while an ippon-dependent tiebreak waits for the paper sheet. Correcting the official sheet preserves the original decision, marks and attribution. In fixed-order team training the table records the individual bouts.
 
 Marking someone unavailable affects court calls immediately. Revising a withdrawn competitor’s future assignments is a separate organizer decision. For the club preset, an accepted withdrawal closes unfought elimination slots as byes and removes outstanding pool pairings. The revised pool standings exclude that entrant while the individual scorecards remain in the record.
+
+**D42. One canonical event model across club sessions and full tournaments** (Dec 15)
+
+Retire the parallel `Practice*` event types (`PracticeSettingsChanged`, `PracticeDivisionChanged`, `PracticeRosterChanged`, `PracticeActivityPrepared`, `PracticeAbsenceApplied`, `PracticePoolRanked`, `PracticeTimingChanged`) and emit canonical tournament events (`TournamentCreated`, `TournamentSettingsChanged`, `CourtDefined`, `CourtRenamed`, `DojoDefined`, `DivisionDefined`, `DivisionRulesChanged`, `StageDefined`, `PoolDefined`, `MatchDefined`, `ScheduledMatchDefined`, `CompetitorRegistered`, `CompetitorEdited`, `WithdrawalRevised`, `PoolPlayoffRecorded`) everywhere. Competitor edits participate in standard LWW `fieldHistory` tracking; UI optimistic-lock checks, error copy, and club division presets live outside `internal/core`. Local writer `DeviceID`s are distinct from tournament IDs, and ordering uses canonical HLC order rather than raw per-device sequence numbers so backup recovery and multi-court sync work without a separate migration.
+
+**D43. Practical venue ergonomics for enrollment, USB sync, paper checks, and displays** (Dec 15)
+
+Avoid fragile gym-floor choreography in Phases 3–5: enroll devices via a 6-character LAN pairing code or a single `.shinpanda-enroll` USB file (not laptop-lid webcam QR scanning); scan removable drives on demand via a "Sync with USB" button with a file-picker fallback (not continuous OS mount watching); verify paper scoresheets via short human-readable match codes (`A-12`) or division grid click (not per-match webcam QR scanning); and drive one HDMI TV per court laptop via a dragged `/tv` browser tab + in-page Fullscreen button (with inexpensive browser-at-URL boxes for extra/hall TVs) rather than multi-TV `--app` browser-window positioning or Wails v3. Keep the scorer desk UI distinct from external displays, and support selectable TV display formats (FIK/AJKF standard vs improved spectator-friendly layout).
