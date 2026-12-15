@@ -111,7 +111,19 @@ func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, confi
 	mux.HandleFunc("POST /settings", func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, "Invalid settings form.", 400)
+			http.Error(w, "Invalid settings form.", http.StatusBadRequest)
+			return
+		}
+		if r.PostForm.Get("action") == "reset" {
+			v := defaultSettings()
+			mu.Lock()
+			err := resetSettings(path, v)
+			if err == nil {
+				prefs = v
+			}
+			configErr = err
+			mu.Unlock()
+			http.Redirect(w, r, "/status", http.StatusSeeOther)
 			return
 		}
 		var v settings
@@ -120,7 +132,7 @@ func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, confi
 			v.StartupCheckEnabled = true
 		case "off":
 		default:
-			http.Error(w, "Choose on or off.", 400)
+			http.Error(w, "Choose on or off.", http.StatusBadRequest)
 			return
 		}
 		mu.Lock()
@@ -164,9 +176,12 @@ func dataFolder() (string, error) {
 		}
 		return filepath.Join(home, ".local", "share", "shinpanda"), nil
 	}
-	base, err := os.UserConfigDir()
+	var base string
+	var err error
 	if runtime.GOOS == "windows" {
 		base, err = os.UserCacheDir()
+	} else {
+		base, err = os.UserConfigDir()
 	}
 	if err != nil {
 		return "", err
@@ -221,12 +236,18 @@ func run() error {
 		return fmt.Errorf("open local window: %w", err)
 	}
 	host := ln.Addr().String()
-	ctx, quit := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, quit := signal.NotifyContext(context.Background(), shutdownSignals()...)
 	defer quit()
 	s := startCheck(*data, configErr == nil && prefs.StartupCheckEnabled, startupcheck.Check)
 	service, err := session.Open(*data)
 	if err != nil {
 		_ = ln.Close()
+		waitCheck, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		select {
+		case <-s.done:
+		case <-waitCheck.Done():
+		}
+		cancel()
 		return fmt.Errorf("open club sessions: %w", err)
 	}
 	defer func() {

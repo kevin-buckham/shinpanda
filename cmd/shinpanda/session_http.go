@@ -1,15 +1,14 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"strings"
 
-	"github.com/kevin-buckham/shinpanda/internal/core"
 	"github.com/kevin-buckham/shinpanda/internal/session"
 	"github.com/kevin-buckham/shinpanda/web"
 )
@@ -34,9 +33,15 @@ type sessionDetail struct {
 	session.Board
 	Bouts []boutDTO `json:"bouts"`
 }
+
+type createSessionCommand struct {
+	RequestID string `json:"requestID"`
+	Name      string `json:"name"`
+}
+
 type command struct {
 	ClosePlace session.EmptyPlaceDecision `json:"closePlace"`
-	Tiebreak   core.PracticePoolPlacement `json:"tiebreak"`
+	Tiebreak   session.PlayoffPlacement   `json:"tiebreak"`
 	courtCommand
 	session.PreparationCommand
 	Name string `json:"name"`
@@ -47,27 +52,74 @@ func sendJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
-func failure(w http.ResponseWriter, status int, msg string) {
-	sendJSON(w, status, map[string]string{"error": msg})
+
+func failure(w http.ResponseWriter, status int, code session.ErrorCode, msg string) {
+	body := map[string]string{"error": msg}
+	if code != "" {
+		body["code"] = string(code)
+	}
+	sendJSON(w, status, body)
 }
-func parseCommand(w http.ResponseWriter, r *http.Request) (command, bool) {
-	var cmd command
+
+func decodeJSONCommand[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
+	var cmd T
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if media != "application/json" {
-		failure(w, http.StatusUnsupportedMediaType, "Send a JSON command.")
+		failure(w, http.StatusUnsupportedMediaType, session.CodeValidation, "Send a JSON command.")
 		return cmd, false
 	}
 	reader := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	reader.DisallowUnknownFields()
 	if err := reader.Decode(&cmd); err != nil {
-		failure(w, 400, "Invalid command: "+err.Error())
+		msg := "Invalid command payload."
+		if strings.HasPrefix(err.Error(), "json: unknown field ") {
+			msg = "Invalid command: " + strings.TrimPrefix(err.Error(), "json: ")
+		}
+		failure(w, http.StatusBadRequest, session.CodeValidation, msg)
 		return cmd, false
 	}
-	if err := reader.Decode(new(any)); !errors.Is(err, io.EOF) || strings.TrimSpace(cmd.RequestID) == "" {
-		failure(w, 400, "Send one command with a request ID.")
+	if err := reader.Decode(new(any)); !errors.Is(err, io.EOF) {
+		failure(w, http.StatusBadRequest, session.CodeValidation, "Send one JSON command.")
 		return cmd, false
 	}
 	return cmd, true
+}
+
+func parseCreateCommand(w http.ResponseWriter, r *http.Request) (createSessionCommand, bool) {
+	cmd, ok := decodeJSONCommand[createSessionCommand](w, r)
+	if !ok {
+		return cmd, false
+	}
+	if strings.TrimSpace(cmd.RequestID) == "" {
+		failure(w, http.StatusBadRequest, session.CodeValidation, "Send one command with a request ID.")
+		return cmd, false
+	}
+	return cmd, true
+}
+
+func parseCommand(w http.ResponseWriter, r *http.Request) (command, bool) {
+	cmd, ok := decodeJSONCommand[command](w, r)
+	if !ok {
+		return cmd, false
+	}
+	if strings.TrimSpace(cmd.RequestID) == "" {
+		failure(w, http.StatusBadRequest, session.CodeValidation, "Send one command with a request ID.")
+		return cmd, false
+	}
+	return cmd, true
+}
+
+func statusForErrorCode(code session.ErrorCode) int {
+	switch code {
+	case session.CodeValidation:
+		return http.StatusBadRequest
+	case session.CodeNotFound:
+		return http.StatusNotFound
+	case session.CodeStaleRevision, session.CodeConflict:
+		return http.StatusConflict
+	default:
+		return http.StatusInternalServerError
+	}
 }
 
 func appHandler(s *scan, host, path string, prefs settings, configErr error, quit func(), service *session.Service) http.Handler {
@@ -82,7 +134,7 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		default:
 			pending = true
 		}
-		sendJSON(w, 200, struct {
+		sendJSON(w, http.StatusOK, struct {
 			Pending  bool     `json:"pending"`
 			Warnings []string `json:"warnings"`
 		}{pending, warnings})
@@ -90,28 +142,32 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 	mux.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		rows, err := service.List()
 		if err != nil {
-			failure(w, 500, err.Error())
+			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("list sessions: %v", err)
+			}
+			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
 		list := make([]sessionSummary, 0, len(rows))
 		for _, v := range rows {
 			list = append(list, summary(v))
 		}
-		sendJSON(w, 200, map[string]any{"sessions": list})
+		sendJSON(w, http.StatusOK, map[string]any{"sessions": list})
 	})
 	finish := func(w http.ResponseWriter, v session.View, err error) {
 		if err != nil {
-			status := http.StatusConflict
-			if errors.Is(err, sql.ErrNoRows) {
-				status = http.StatusNotFound
+			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("session command failed: %v", err)
 			}
-			failure(w, status, err.Error())
+			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		sendJSON(w, 200, sessionDetail{summary(v.Summary), v.Board, courtBouts(v)})
+		sendJSON(w, http.StatusOK, sessionDetail{summary(v.Summary), v.Board, courtBouts(v)})
 	}
 	mux.HandleFunc("POST /api/sessions", func(w http.ResponseWriter, r *http.Request) {
-		c, ok := parseCommand(w, r)
+		c, ok := parseCreateCommand(w, r)
 		if !ok {
 			return
 		}

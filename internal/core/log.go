@@ -2,7 +2,6 @@ package core
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
@@ -154,13 +153,7 @@ func orderedEvents(events map[EventID]Event) []Event {
 		result = append(result, cloneEvent(event))
 	}
 	slices.SortFunc(result, func(a, b Event) int {
-		if order := a.HLC.Compare(b.HLC); order != 0 {
-			return order
-		}
-		if order := cmp.Compare(a.ID.Device, b.ID.Device); order != 0 {
-			return order
-		}
-		return cmp.Compare(a.ID.Seq, b.ID.Seq)
+		return CompareEventOrder(a.HLC, a.ID, b.HLC, b.ID)
 	})
 	return result
 }

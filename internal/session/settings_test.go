@@ -110,7 +110,7 @@ func TestConcurrentSettingsEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := core.PracticeSettingsSnapshot{Name: v.Name, Date: v.Date, Court: v.Court, Timing: v.Timing}
+	expected := SettingsSnapshot{Name: v.Name, Date: v.Date, Court: v.Court, Timing: v.Timing}
 	edit := PreparationCommand{ExpectedSettings: &expected, Date: v.Date, Court: "West", Timing: v.Timing}
 	if _, err = a.Prepare(v.ID, "settings", "first-edit", "Renamed", edit); err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestDisplayPreferencesReplayAndStaleWindow(t *testing.T) {
 	if v.NameOrder != "as-written" || v.MarkNotation != "latin" {
 		t.Fatal(v.Board)
 	}
-	legacy := PreparationCommand{Date: v.Date, Court: v.Court, Timing: v.Timing, ExpectedSettings: &core.PracticeSettingsSnapshot{Name: v.Name, Date: v.Date, Court: v.Court, Timing: v.Timing}}
+	legacy := PreparationCommand{Date: v.Date, Court: v.Court, Timing: v.Timing, ExpectedSettings: &SettingsSnapshot{Name: v.Name, Date: v.Date, Court: v.Court, Timing: v.Timing}}
 	apply := func(req string, cmd PreparationCommand) {
 		t.Helper()
 		v, err = s.Prepare(v.ID, "settings", req, v.Name, cmd)
@@ -231,8 +231,8 @@ func TestDisplayOrderKeepsRawNamesAndDisambiguatesCourtLabels(t *testing.T) {
 	if v.Roster[0].DisplayName != "Aster, Reed" {
 		t.Fatal(v.Roster)
 	}
-	for _, bad := range []core.PracticeDisplay{{NameOrder: "reverse"}, {MarkNotation: "kanji"}} {
-		change.PracticeDisplay = bad
+	for _, bad := range []DisplayView{{NameOrder: "reverse"}, {MarkNotation: "kanji"}} {
+		change.DisplayView = bad
 		if _, err := s.Prepare(v.ID, "settings", "invalid", v.Name, change); err == nil {
 			t.Fatal("accepted", bad)
 		}

@@ -14,7 +14,7 @@ import (
 // The returned diagnostics describe replay or enrollment errors. A read failure
 // returns a fatal error and no log.
 func (s *Store) RestoreLog(keys core.KeyRing) (log *core.Log, diagnostics []error, err error) {
-	tx, err := s.db.Begin()
+	tx, err := s.beginRead()
 	if err != nil {
 		return nil, nil, fmt.Errorf("begin log restore: %w", err)
 	}

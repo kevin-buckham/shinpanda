@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestPracticePoolDecisionUsesActualTiedGroupAndResultRevisions(t *testing.T) {
+func TestPoolPlayoffDecisionUsesActualTiedGroupAndResultRevisions(t *testing.T) {
 	s := poolTestState("a", "b", "c")
 	addPoolTestResult(s, "a", "b", "a", 1, 0)
 	addPoolTestResult(s, "b", "c", "b", 1, 0)
@@ -15,7 +15,7 @@ func TestPracticePoolDecisionUsesActualTiedGroupAndResultRevisions(t *testing.T)
 	if len(pending) != 1 {
 		t.Fatalf("pending playoff %+v", pending)
 	}
-	p := pending[0].PracticePoolPlacement
+	p := pending[0].PoolPlayoffPlacement
 	p.Order = []EntityID{"c", "b", "a"}
 	invalid := p
 	invalid.Order = []EntityID{"c", "c", "a"}
@@ -41,7 +41,7 @@ func TestPracticePoolDecisionUsesActualTiedGroupAndResultRevisions(t *testing.T)
 	if got := s.poolRank(ScheduleSlot{PoolID: "pool", Rank: 1}); got != "" {
 		t.Fatalf("stale qualification %q", got)
 	}
-	if err := s.recordPoolPlacement(event, rec.PracticePoolPlacement); err == nil {
+	if err := s.recordPoolPlacement(event, rec.PoolPlayoffPlacement); err == nil {
 		t.Fatal("stale score accepted")
 	}
 	m.Result.ScoreUnreported = true

@@ -1,11 +1,16 @@
 package session
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
-	"github.com/kevin-buckham/shinpanda/internal/core"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/kevin-buckham/shinpanda/internal/core"
+	"github.com/kevin-buckham/shinpanda/internal/store"
 )
 
 func TestRestartPractice(t *testing.T) {
@@ -262,5 +267,310 @@ func TestUnavailabilityNeedsAnExplicitForfeitDecision(t *testing.T) {
 	}
 	if m := v.History[0].Match; m.Outcome.Kind != core.OutcomeFusen || m.Result.Winner != row.RedID || m.Outcome.Affected != row.WhiteID {
 		t.Fatalf("invalid forfeit %+v", m)
+	}
+}
+
+func TestGetIsReadOnlyAndListBoundsOpenLogs(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	var firstID string
+	for i := range maxCachedLogs + 4 {
+		v, err := s.Create(fmt.Sprintf("req-%d", i), fmt.Sprintf("Session %d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			firstID = v.ID
+		}
+	}
+	// Verify Get does not mutate the event log revision.
+	if _, err := s.Get(firstID); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	revBefore, err := s.logs[firstID].db.Revision()
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(firstID); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	revAfter, err := s.logs[firstID].db.Revision()
+	s.mu.Unlock()
+	if err != nil || revBefore != revAfter {
+		t.Fatalf("GET mutated revision: before=%d after=%d err=%v", revBefore, revAfter, err)
+	}
+
+	// Reopen cleanly so s.logs is empty, then List all sessions and ensure FDs aren't leaked.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List()
+	if err != nil || len(list) != maxCachedLogs+4 {
+		t.Fatalf("list len=%d err=%v", len(list), err)
+	}
+	s.mu.Lock()
+	openCount := len(s.logs)
+	s.mu.Unlock()
+	if openCount != 0 {
+		t.Fatalf("List() leaked %d open session DBs in cache", openCount)
+	}
+	// Touching every session via Get should stay bounded by maxCachedLogs.
+	for _, item := range list {
+		if _, err := s.Get(item.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.mu.Lock()
+	openCount = len(s.logs)
+	s.mu.Unlock()
+	if openCount > maxCachedLogs {
+		t.Fatalf("open session count %d exceeded cap %d", openCount, maxCachedLogs)
+	}
+}
+
+func TestMultiCourtActiveBoutsAndHLCOrderingAndDistinctDeviceID(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+
+	v, err := s.Create("multi", "Multi-court")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := v.ID
+	if _, err := s.Start(id, "court-a-bout", "Red A", "White A"); err != nil {
+		t.Fatal(err)
+	}
+
+	s.mu.Lock()
+	l := s.logs[id]
+	if string(l.device) == id {
+		s.mu.Unlock()
+		t.Fatal("writer DeviceID must be distinct from tournament/session ID")
+	}
+	// Define a second court with its own enrolled device and append an active bout on Court B.
+	pubB, privB, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	devB := core.DeviceID("court-b-device")
+	if err := l.db.Enroll(devB, pubB); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	courtB := stable(id, "court-b")
+	redB, whiteB, matchB := stable(id, "red-b"), stable(id, "white-b"), stable(id, "match-b")
+	if err := l.writeBatch([]store.WriteRequest{
+		{ID: "mc/courtB", Draft: store.EventDraft{Type: core.CourtDefined, Payload: core.Court{ID: courtB, Name: "Court B", DeviceID: devB}}},
+		{ID: "mc/redB", Draft: store.EventDraft{Type: core.CompetitorRegistered, Payload: core.Competitor{ID: redB, DivisionGroup: "Adults", Name: core.Name{Full: "Red B", Nafuda: "Red B"}}}},
+		{ID: "mc/whiteB", Draft: store.EventDraft{Type: core.CompetitorRegistered, Payload: core.Competitor{ID: whiteB, DivisionGroup: "Adults", Name: core.Name{Full: "White B", Nafuda: "White B"}}}},
+		{ID: "mc/matchB", Draft: store.EventDraft{Type: core.MatchDefined, Payload: core.MatchDefinition{ID: matchB, StageID: stable(id, "stage"), CourtID: courtB, Round: 1, RedID: redB, WhiteID: whiteB}}},
+	}); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	maxHLC, err := l.db.MaxHLC()
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	authorB := core.NewAuthor(devB, privB, 0, core.NewClock(maxHLC))
+	startedB, err := authorB.New(core.MatchStarted, struct {
+		core.MatchRef
+		core.BoutParticipants
+	}{core.MatchRef{MatchID: matchB}, core.BoutParticipants{RedID: redB, WhiteID: whiteB}}, "KB", nil, maxHLC.Wall+50)
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	if _, err := l.db.Append(startedB); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	s.mu.Unlock()
+
+	// Get and List must succeed even while Court B has a concurrent active bout!
+	got, err := s.Get(id)
+	if err != nil {
+		t.Fatalf("Get failed with concurrent second-court bout: %v", err)
+	}
+	if got.Active == nil || got.Active.Red != "Red A" {
+		t.Fatalf("expected Court A active bout, got %+v", got.Active)
+	}
+	// Confirm Court A first (high Seq on devA), then append a later result on Court B (Seq=2 on devB, higher HLC).
+	got, err = s.Confirm(id, "end-a", got.Active.ID, "red", "AA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	maxHLC, err = l.db.MaxHLC()
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	authorB = core.NewAuthor(devB, privB, 1, core.NewClock(maxHLC))
+	endedB, err := authorB.New(core.MatchEnded, core.ResultPayload{MatchID: matchB, Outcome: core.RecordedOutcome{Kind: core.OutcomePoints, Winner: redB}, Score: &core.BoutScore{RedIppon: 2}}, "BB", nil, maxHLC.Wall+50)
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	if _, err := l.db.Append(endedB); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	s.mu.Unlock()
+
+	got, err = s.Get(id)
+	if err != nil || len(got.History) != 2 {
+		t.Fatalf("history len=%d err=%v", len(got.History), err)
+	}
+	if got.History[0].Initials != "AA" || got.History[1].Initials != "BB" {
+		t.Fatalf("expected HLC history order [AA, BB], got [%s, %s]", got.History[0].Initials, got.History[1].Initials)
+	}
+}
+
+func TestUndoMarkCanonicalizesReasonAndSafeDatePrefix(t *testing.T) {
+	if datePrefix("") != "" || datePrefix("2026") != "2026" || datePrefix("2026-12-15T10:00:00Z") != "2026-12-15" {
+		t.Fatal("unexpected datePrefix behavior")
+	}
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	v, err := s.Create("u", "Undo test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err = s.Start(v.ID, "b1", "Red", "White")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err = s.Mark(v.ID, "m1", v.Active.ID, "red", "men", "AB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := v.Active.Match.ScorecardEvent
+	v, err = s.UndoMark(v.ID, "u1", v.Active.ID, "AB", "Torikeshi (referee cancelled point)", target, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := v.Active.Match.Corrections[0].Note; got != "torikeshi" {
+		t.Fatalf("expected canonical undo code 'torikeshi', got %q", got)
+	}
+}
+
+func TestCourtIDPrefersDeviceOwnedCourtOverDefault(t *testing.T) {
+	l := &local{id: "00000000-0000-4000-8000-000000000001", device: "court-b-device"}
+	courtA := stable(l.id, "court")
+	courtB := stable(l.id, "court-b")
+	st := core.TournamentState{
+		Courts: map[core.EntityID]core.Court{
+			courtA: {ID: courtA, Name: "Court A", DeviceID: "court-a-device"},
+			courtB: {ID: courtB, Name: "Court B", DeviceID: "court-b-device"},
+		},
+	}
+	if got := l.courtID(st); got != courtB {
+		t.Fatalf("courtID() = %s, want Court B (%s)", got, courtB)
+	}
+}
+
+func TestPreparationRetriesIdempotentAfterStateChanges(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	v, err := s.Create("retry-session", "Retry test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := v.ID
+
+	// 1. division-format on a brand-new division: identical retry must succeed, conflicting format must fail.
+	fmtCmd := PreparationCommand{Group: "Novice", Format: "single"}
+	if _, err = s.Prepare(id, "division-format", "fmt-novice", "", fmtCmd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "division-format", "fmt-novice", "", fmtCmd); err != nil {
+		t.Fatalf("identical division-format retry failed: %v", err)
+	}
+	if _, err = s.Prepare(id, "division-format", "fmt-novice", "", PreparationCommand{Group: "Novice", Format: "round-robin"}); err == nil {
+		t.Fatal("conflicting division-format retry accepted")
+	}
+
+	// 2. division on a brand-new division: identical retry must succeed.
+	divCmd := PreparationCommand{Group: "Open", Minutes: 4}
+	if _, err = s.Prepare(id, "division", "div-open", "", divCmd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "division", "div-open", "", divCmd); err != nil {
+		t.Fatalf("identical new-division retry failed: %v", err)
+	}
+
+	// 3. division update on an existing division: identical retry must succeed even after prepareDraw adds TiePolicy.
+	if _, err = s.Prepare(id, "division", "div-juniors-3", "", PreparationCommand{Group: "Juniors", Minutes: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "register", "reg-juniors", "", PreparationCommand{Group: "Juniors", Names: []string{"A", "B", "C"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "prepare", "draw-juniors", "", PreparationCommand{Group: "Juniors", Format: "round-robin"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "division", "div-juniors-3", "", PreparationCommand{Group: "Juniors", Minutes: 3}); err != nil {
+		t.Fatalf("division retry after prepareDraw failed: %v", err)
+	}
+	// 4. prepareDraw auto-entrant retry after another entrant registers must succeed; conflicting format must fail.
+	if _, err = s.Prepare(id, "register", "reg-late", "", PreparationCommand{Group: "Juniors", Names: []string{"D"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "prepare", "draw-juniors", "", PreparationCommand{Group: "Juniors", Format: "round-robin"}); err != nil {
+		t.Fatalf("prepareDraw retry after late registration failed: %v", err)
+	}
+	if _, err = s.Prepare(id, "prepare", "draw-juniors", "", PreparationCommand{Group: "Juniors", Format: "single"}); err == nil {
+		t.Fatal("conflicting prepareDraw retry accepted")
+	}
+
+	// 5. editCompetitor rejects reserved team names and supports retry after intervening edit.
+	v, err = s.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := v.Roster[0]
+	if _, err = s.Prepare(id, "edit", "bad-team", p.Name, PreparationCommand{EntrantID: p.ID, Group: "Team 1", Status: "ready"}); err == nil {
+		t.Fatal("editCompetitor allowed reserved Team 1 division")
+	}
+	editCmd := PreparationCommand{EntrantID: p.ID, Group: "Adults", Status: "ready"}
+	if _, err = s.Prepare(id, "edit", "edit-1", "Alpha One", editCmd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "edit", "edit-2", "Alpha Two", editCmd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Prepare(id, "edit", "edit-1", "Alpha One", editCmd); err != nil {
+		t.Fatalf("editCompetitor retry after intervening edit failed: %v", err)
+	}
+
+	// 6. ClassifyError never leaks raw storage error strings on CodeInternal.
+	code, msg := ClassifyError(errors.New("sqlite busy: disk I/O error"))
+	if code != CodeInternal || msg == "" || msg == "sqlite busy: disk I/O error" {
+		t.Fatalf("ClassifyError leaked internal error: code=%s msg=%q", code, msg)
 	}
 }

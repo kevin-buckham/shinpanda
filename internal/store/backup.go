@@ -75,5 +75,8 @@ func writeBackup(dest string, write func(string) error) (result error) {
 	if err := publishBackup(path, absolute); err != nil {
 		return fmt.Errorf("publish backup: %w", err)
 	}
+	if err := syncBackupDir(filepath.Dir(absolute)); err != nil {
+		return fmt.Errorf("sync backup directory: %w", err)
+	}
 	return nil
 }

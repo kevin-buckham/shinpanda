@@ -2,6 +2,7 @@
 package session
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -20,6 +23,10 @@ import (
 	"github.com/kevin-buckham/shinpanda/internal/core"
 	"github.com/kevin-buckham/shinpanda/internal/store"
 )
+
+// maxCachedLogs bounds how many session event logs remain open simultaneously
+// so listing or switching across many historical sessions never leaks FDs.
+const maxCachedLogs = 8
 
 // Summary describes a session on the Welcome screen.
 type Summary struct {
@@ -48,10 +55,12 @@ type Service struct {
 	mu      sync.Mutex
 	dir     string
 	catalog *sql.DB
+	closed  bool
 	logs    map[string]*local
+	lru     []string
 }
+
 type local struct {
-	timingChecked  bool
 	id, name, date string
 	device         core.DeviceID
 	key            ed25519.PrivateKey
@@ -64,6 +73,17 @@ func stable(parts ...string) core.EntityID {
 	h[6] = h[6]&15 | 0x80
 	h[8] = h[8]&63 | 0x80
 	return core.EntityID(fmt.Sprintf("%x-%x-%x-%x-%x", h[:4], h[4:6], h[6:8], h[8:10], h[10:16]))
+}
+
+func datePrefix(s string) string {
+	if len(s) >= 10 {
+		return s[:10]
+	}
+	return s
+}
+
+func writerDeviceID(seed []byte) core.DeviceID {
+	return core.DeviceID(stable("writer", fmt.Sprintf("%x", seed)))
 }
 
 // Open loads the catalog in the local practice data directory.
@@ -79,7 +99,7 @@ func Open(dir string) (*Service, error) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
-	uri := url.URL{Scheme: "file", Path: path, RawQuery: "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=synchronous(FULL)"}
+	uri := url.URL{Scheme: "file", Path: path, RawQuery: "_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"}
 	// The catalog contains per-log signing seeds. Set its permissions before SQLite opens it.
 	if err := privateDatabaseFile(dir, "sessions.sqlite"); err != nil {
 		return nil, err
@@ -89,11 +109,58 @@ func Open(dir string) (*Service, error) {
 		return nil, err
 	}
 	catalog.SetMaxOpenConns(1)
-	_, err = catalog.Exec("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, request TEXT UNIQUE NOT NULL, name TEXT NOT NULL, created TEXT NOT NULL, seed BLOB NOT NULL); CREATE TABLE IF NOT EXISTS summaries (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, summary BLOB NOT NULL)")
+	_, err = catalog.Exec(`
+		CREATE TABLE IF NOT EXISTS sessions (
+			id TEXT PRIMARY KEY,
+			request TEXT UNIQUE NOT NULL,
+			name TEXT NOT NULL,
+			created TEXT NOT NULL,
+			seed BLOB NOT NULL,
+			device TEXT NOT NULL DEFAULT ''
+		);
+		CREATE TABLE IF NOT EXISTS summaries (
+			id TEXT PRIMARY KEY,
+			revision INTEGER NOT NULL,
+			summary BLOB NOT NULL
+		)`)
 	if err != nil {
 		return nil, errors.Join(err, catalog.Close())
 	}
+	if err := ensureDeviceColumn(catalog); err != nil {
+		return nil, errors.Join(err, catalog.Close())
+	}
 	return &Service{dir: dir, catalog: catalog, logs: make(map[string]*local)}, nil
+}
+
+func ensureDeviceColumn(db *sql.DB) error {
+	rows, err := db.Query("PRAGMA table_info(sessions)")
+	if err != nil {
+		return err
+	}
+	hasDevice := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull int
+		var dflt sql.NullString
+		var pk int
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if name == "device" {
+			hasDevice = true
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	if !hasDevice {
+		if _, err := db.Exec("ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func privateDatabaseFile(dir, name string) error {
@@ -112,129 +179,305 @@ func privateDatabaseFile(dir, name string) error {
 func (s *Service) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
 	var err error
 	for _, l := range s.logs {
 		err = errors.Join(err, l.db.Close())
 	}
 	clear(s.logs)
+	s.lru = nil
 	return errors.Join(err, s.catalog.Close())
+}
+
+func (s *Service) touchLRU(id string) {
+	if idx := slices.Index(s.lru, id); idx >= 0 {
+		s.lru = append(slices.Delete(s.lru, idx, idx+1), id)
+	} else {
+		s.lru = append(s.lru, id)
+	}
+	for len(s.lru) > maxCachedLogs {
+		evict := s.lru[0]
+		s.lru = s.lru[1:]
+		if l, ok := s.logs[evict]; ok {
+			_ = l.db.Close()
+			delete(s.logs, evict)
+		}
+	}
+}
+
+func (s *Service) beginCatalogRead() (*sql.Tx, error) {
+	return s.catalog.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 }
 
 // Create recovers an earlier creation on retry, including its original writer key.
 func (s *Service) Create(requestID, name string) (View, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.TrimSpace(requestID) == "" {
-		return View{}, errors.New("enter a session name and request ID")
+		return View{}, validationError("enter a session name and request ID")
 	}
 	seed := make([]byte, ed25519.SeedSize)
 	if _, err := rand.Read(seed); err != nil {
 		return View{}, err
 	}
 	id := string(stable("session", fmt.Sprintf("%x", seed)))
-	_, err := s.catalog.Exec("INSERT INTO sessions VALUES(?,?,?,?,?) ON CONFLICT(request) DO NOTHING", id, requestID, name, time.Now().Format(time.RFC3339Nano), seed)
-	if err != nil {
-		return View{}, err
-	}
-	var saved string
-	if err := s.catalog.QueryRow("SELECT id,name FROM sessions WHERE request=?", requestID).Scan(&id, &saved); err != nil {
-		return View{}, err
-	}
-	if saved != name {
-		return View{}, store.ErrRequestConflict
-	}
-	return s.Get(id)
+	device := writerDeviceID(seed)
+	created := time.Now().Format(time.RFC3339Nano)
+
+	var v View
+	err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.closed {
+			return errors.New("session service is closed")
+		}
+		tx, err := s.catalog.Begin()
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.Exec("INSERT INTO sessions(id,request,name,created,seed,device) VALUES(?,?,?,?,?,?) ON CONFLICT(request) DO NOTHING", id, requestID, name, created, seed, string(device)); err != nil {
+			return err
+		}
+		var saved string
+		if err := tx.QueryRow("SELECT id,name FROM sessions WHERE request=?", requestID).Scan(&id, &saved); err != nil {
+			return err
+		}
+		if saved != name {
+			return wrapCode(CodeConflict, store.ErrRequestConflict.Error(), store.ErrRequestConflict)
+		}
+		l, err := s.openLocked(tx, id, true)
+		if err != nil {
+			return err
+		}
+		evictOnFail := true
+		defer func() {
+			if evictOnFail {
+				_ = l.db.Close()
+				delete(s.logs, id)
+				if idx := slices.Index(s.lru, id); idx >= 0 {
+					s.lru = slices.Delete(s.lru, idx, idx+1)
+				}
+			}
+		}()
+		rev, err := l.db.Revision()
+		if err != nil {
+			return err
+		}
+		v, err = l.view()
+		if err != nil {
+			return err
+		}
+		if err := saveSummary(tx, rev, v.Summary); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		evictOnFail = false
+		return nil
+	}()
+	return v, err
 }
 
 // List returns local sessions with the most recently created first.
+// Historical databases not already open in memory are opened temporarily and
+// closed immediately so listing never leaks file descriptors.
 func (s *Service) List() ([]Summary, error) {
-	rows, err := s.catalog.Query("SELECT id,name,substr(created,1,10) FROM sessions ORDER BY julianday(created) DESC,rowid DESC")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("session service is closed")
+	}
+	rtx, err := s.beginCatalogRead()
 	if err != nil {
 		return nil, err
 	}
-	var entries []Summary
+	rows, err := rtx.Query("SELECT id,name,substr(created,1,10),seed,device FROM sessions ORDER BY julianday(created) DESC,rowid DESC")
+	if err != nil {
+		_ = rtx.Rollback()
+		return nil, err
+	}
+	type entry struct {
+		Summary
+		seed   []byte
+		device string
+	}
+	var entries []entry
 	for rows.Next() {
-		var e Summary
-		if err := rows.Scan(&e.ID, &e.Name, &e.Date); err != nil {
-			return nil, errors.Join(err, rows.Close())
+		var e entry
+		if err := rows.Scan(&e.ID, &e.Name, &e.Date, &e.seed, &e.device); err != nil {
+			_ = rows.Close()
+			_ = rtx.Rollback()
+			return nil, err
 		}
 		entries = append(entries, e)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		_ = rtx.Rollback()
 		return nil, err
 	}
-	out := make([]Summary, 0, len(entries))
-	for _, e := range entries {
-		id := e.ID
-		var summary Summary
-		err := s.with(id, func(l *local, tx *sql.Tx) error {
-			revision, err := l.db.Revision()
-			if err != nil {
-				return err
-			}
-			var data []byte
-			err = tx.QueryRow("SELECT summary FROM summaries WHERE id=? AND revision=?", id, revision).Scan(&data)
-			if err == nil {
-				return json.Unmarshal(data, &summary)
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			v, err := l.view()
-			if err != nil {
-				return err
-			}
-			summary = v.Summary
-			return saveSummary(tx, revision, summary)
-		})
-		if err != nil {
-			summary = e
-			summary.Unavailable = err.Error()
+	type cachedSummary struct {
+		rev  int64
+		data []byte
+	}
+	cached := make(map[string]cachedSummary, len(entries))
+	srows, err := rtx.Query("SELECT id,revision,summary FROM summaries")
+	if err != nil {
+		_ = rtx.Rollback()
+		return nil, err
+	}
+	for srows.Next() {
+		var id string
+		var cs cachedSummary
+		if err := srows.Scan(&id, &cs.rev, &cs.data); err != nil {
+			_ = srows.Close()
+			_ = rtx.Rollback()
+			return nil, err
 		}
-		out = append(out, summary)
+		cached[id] = cs
+	}
+	if err := errors.Join(srows.Err(), srows.Close()); err != nil {
+		_ = rtx.Rollback()
+		return nil, err
+	}
+	_ = rtx.Rollback()
+
+	out := make([]Summary, 0, len(entries))
+	type summaryUpdate struct {
+		rev     int64
+		summary Summary
+	}
+	var updates []summaryUpdate
+
+	for _, e := range entries {
+		sum, rev, dirty, err := s.summarizeEntryLocked(e.ID, e.Name, e.Date, e.seed, e.device, cached[e.ID].rev, cached[e.ID].data)
+		if err != nil {
+			sum = e.Summary
+			sum.Unavailable = err.Error()
+		} else if dirty {
+			updates = append(updates, summaryUpdate{rev: rev, summary: sum})
+		}
+		out = append(out, sum)
+	}
+	if len(updates) > 0 {
+		if wtx, err := s.catalog.Begin(); err == nil {
+			for _, u := range updates {
+				_ = saveSummary(wtx, u.rev, u.summary)
+			}
+			_ = wtx.Commit()
+		}
 	}
 	return out, nil
 }
 
-// with serializes court actions across windows and separate app processes.
+func (s *Service) summarizeEntryLocked(id, name, date string, seed []byte, device string, cachedRev int64, cachedData []byte) (Summary, int64, bool, error) {
+	l := s.logs[id]
+	temp := false
+	if l == nil {
+		if len(seed) != ed25519.SeedSize {
+			return Summary{}, 0, false, errors.New("invalid local writer seed")
+		}
+		db, err := store.OpenExisting(filepath.Join(s.dir, id+".sqlite"))
+		if err != nil {
+			return Summary{}, 0, false, err
+		}
+		dev := core.DeviceID(device)
+		if dev == "" {
+			// Legacy rows created before the device column existed used session ID as active writer.
+			dev = core.DeviceID(id)
+		}
+		l = &local{id: id, name: name, date: date, device: dev, key: ed25519.NewKeyFromSeed(seed), db: db}
+		temp = true
+	}
+	if temp {
+		defer func() { _ = l.db.Close() }()
+	}
+	revision, err := l.db.Revision()
+	if err != nil {
+		return Summary{}, 0, false, err
+	}
+	if len(cachedData) > 0 && cachedRev == revision {
+		var sum Summary
+		if err := json.Unmarshal(cachedData, &sum); err == nil {
+			return sum, revision, false, nil
+		}
+	}
+	v, err := l.view()
+	if err != nil {
+		return Summary{}, 0, false, err
+	}
+	return v.Summary, revision, true, nil
+}
+
+// openLocked loads a session into s.logs. Caller must hold s.mu.
+// Only createIfNew=true (used during Create) initializes a brand-new database file.
+func (s *Service) openLocked(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, id string, createIfNew bool) (*local, error) {
+	if l := s.logs[id]; l != nil {
+		s.touchLRU(id)
+		return l, nil
+	}
+	var seed []byte
+	var name, created, device string
+	if err := q.QueryRow("SELECT name,created,seed,device FROM sessions WHERE id=?", id).Scan(&name, &created, &seed, &device); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, notFoundError("session not found", err)
+		}
+		return nil, err
+	}
+	if len(seed) != ed25519.SeedSize {
+		return nil, errors.New("invalid local writer seed")
+	}
+	dev := core.DeviceID(device)
+	if dev == "" {
+		// Legacy rows created before the device column existed used session ID as active writer.
+		dev = core.DeviceID(id)
+	}
+	l := &local{id: id, name: name, date: created, device: dev, key: ed25519.NewKeyFromSeed(seed)}
+	var initialized bool
+	if err := q.QueryRow("SELECT EXISTS(SELECT 1 FROM summaries WHERE id=?)", id).Scan(&initialized); err != nil {
+		return nil, err
+	}
+	if !initialized && createIfNew {
+		if err := privateDatabaseFile(s.dir, id+".sqlite"); err != nil {
+			return nil, err
+		}
+	}
+	db, err := store.OpenExisting(filepath.Join(s.dir, id+".sqlite"))
+	if err != nil {
+		return nil, err
+	}
+	l.db = db
+	if !initialized && createIfNew {
+		if err := l.initialize(); err != nil {
+			return nil, errors.Join(err, l.db.Close())
+		}
+	}
+	s.logs[id] = l
+	s.touchLRU(id)
+	return l, nil
+}
+
+// with serializes court writes across windows and separate app processes.
 // The catalog's immediate transaction is also the inter-process court lock.
 func (s *Service) with(id string, fn func(*local, *sql.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return errors.New("session service is closed")
+	}
 	tx, err := s.catalog.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	l := s.logs[id]
-	if l == nil {
-		var seed []byte
-		l = &local{id: id, device: core.DeviceID(id)}
-		if err := tx.QueryRow("SELECT name,created,seed FROM sessions WHERE id=?", id).Scan(&l.name, &l.date, &seed); err != nil {
-			return err
-		}
-		if len(seed) != ed25519.SeedSize {
-			return errors.New("invalid local writer seed")
-		}
-		l.key = ed25519.NewKeyFromSeed(seed)
-		var initialized bool
-		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM summaries WHERE id=?)", id).Scan(&initialized); err != nil {
-			return err
-		}
-		if !initialized {
-			if err := privateDatabaseFile(s.dir, id+".sqlite"); err != nil {
-				return err
-			}
-		}
-		l.db, err = store.OpenExisting(filepath.Join(s.dir, id+".sqlite"))
-		if err != nil {
-			return err
-		}
-		if !initialized {
-			if err := l.initialize(); err != nil {
-				return errors.Join(err, l.db.Close())
-			}
-		}
-		s.logs[id] = l
+	l, err := s.openLocked(tx, id, false)
+	if err != nil {
+		return err
 	}
 	if err := fn(l, tx); err != nil {
 		return err
@@ -247,18 +490,72 @@ func saveSummary(tx *sql.Tx, revision int64, s Summary) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec("INSERT INTO summaries(id,revision,summary) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,summary=excluded.summary WHERE summaries.revision<>excluded.revision", s.ID, revision, data)
+	_, err = tx.Exec("INSERT INTO summaries(id,revision,summary) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,summary=excluded.summary WHERE summaries.revision<excluded.revision", s.ID, revision, data)
 	return err
 }
+
 func (l *local) write(req string, d store.EventDraft) error {
 	_, err := l.db.Write(l.device, l.key, req, d, time.Now().UnixMilli())
-	return err
+	return classifyStoreErr(err)
 }
+
 func (l *local) writeBatch(requests []store.WriteRequest) error {
 	_, err := l.db.WriteBatch(l.device, l.key, requests, time.Now().UnixMilli())
+	return classifyStoreErr(err)
+}
+
+func classifyStoreErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, store.ErrRequestConflict) {
+		return wrapCode(CodeConflict, store.ErrRequestConflict.Error(), err)
+	}
+	var se *Error
+	if errors.As(err, &se) {
+		return err
+	}
+	if errors.Is(err, store.ErrRejected) {
+		msg := err.Error()
+		if strings.Contains(msg, "must reference the latest") ||
+			strings.Contains(msg, "changed; review") ||
+			strings.Contains(msg, "must supersede") ||
+			strings.Contains(msg, "stale") {
+			return wrapCode(CodeStaleRevision, msg, err)
+		}
+		return wrapCode(CodeConflict, msg, err)
+	}
+	// Preserve storage/SQLite/I/O failures as internal errors so ClassifyError
+	// returns HTTP 500 with a safe generic message instead of 409 with raw SQL.
 	return err
 }
+
+func (l *local) hasAppliedRequest(reqID string) (bool, error) {
+	_, ok, err := l.db.AppliedRequest(reqID)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return true, nil
+	}
+	return l.db.HasLocalRequest(reqID)
+}
+
 func (l *local) state() (core.TournamentState, error) { return l.db.CurrentTournament() }
+
+func (l *local) courtID(st core.TournamentState) core.EntityID {
+	defaultCourt := stable(l.id, "court")
+	if c, ok := st.Courts[defaultCourt]; ok && c.DeviceID == l.device {
+		return defaultCourt
+	}
+	for _, id := range slices.Sorted(maps.Keys(st.Courts)) {
+		if st.Courts[id].DeviceID == l.device {
+			return id
+		}
+	}
+	return defaultCourt
+}
+
 func (l *local) initialize() error {
 	pub := l.key.Public().(ed25519.PublicKey)
 	if err := l.db.Bootstrap(l.device, pub); err != nil {
@@ -267,43 +564,59 @@ func (l *local) initialize() error {
 	if err := l.db.ActivateWriter(l.device, pub); err != nil {
 		return err
 	}
-	court, div := stable(l.id, "court"), stable(l.id, "division")
+	court := stable(l.id, "court")
+	freeDiv := stable(l.id, "division")
+	timing := core.DefaultTimingBudget()
 	drafts := []store.EventDraft{
-		{Type: core.TournamentCreated, Payload: core.Tournament{ID: core.EntityID(l.id), Name: l.name}},
+		{Type: core.TournamentCreated, Payload: core.Tournament{
+			ID:     core.EntityID(l.id),
+			Name:   l.name,
+			Date:   datePrefix(l.date),
+			Timing: &timing,
+		}},
 		{Type: core.CourtDefined, Payload: core.Court{ID: court, Name: "Court A", DeviceID: l.device}},
-		{Type: core.DivisionDefined, Payload: core.Division{ID: div, CourtID: court, Name: "Practice"}},
-		{Type: core.StageDefined, Payload: core.Stage{ID: stable(l.id, "stage"), DivisionID: div, Kind: core.FreeMatches, Name: "Free matches"}},
+		{Type: core.DivisionDefined, Payload: core.Division{ID: freeDiv, CourtID: court, Name: "Practice"}},
+		{Type: core.StageDefined, Payload: core.Stage{ID: stable(l.id, "stage"), DivisionID: freeDiv, Kind: core.FreeMatches, Name: "Free matches"}},
+		{Type: core.DivisionDefined, Payload: core.Division{ID: divisionID(l.id, "Juniors"), CourtID: court, Name: "Juniors", PlannedFormat: "round-robin"}},
+		{Type: core.DivisionDefined, Payload: core.Division{ID: divisionID(l.id, "Adults"), CourtID: court, Name: "Adults", PlannedFormat: "opening-split"}},
 	}
 	writes := make([]store.WriteRequest, 0, len(drafts))
-	for _, d := range drafts {
-		writes = append(writes, store.WriteRequest{ID: "setup/" + string(d.Type), Draft: d})
+	for i, d := range drafts {
+		writes = append(writes, store.WriteRequest{ID: fmt.Sprintf("setup/%d/%s", i, d.Type), Draft: d})
 	}
 	return l.writeBatch(writes)
 }
 
-// Get reads the current court from the durable projection.
-func (s *Service) Get(id string) (View, error) {
-	return s.change(id, func(*local) error { return nil })
+func divisionID(sessionID, group string) core.EntityID {
+	return stable(sessionID, "activity", group)
 }
+
+// Get reads the current court from the durable projection without acquiring a
+// catalog write lock or mutating the event log.
+func (s *Service) Get(id string) (View, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return View{}, errors.New("session service is closed")
+	}
+	rtx, err := s.beginCatalogRead()
+	if err != nil {
+		return View{}, err
+	}
+	defer func() { _ = rtx.Rollback() }()
+	l, err := s.openLocked(rtx, id, false)
+	if err != nil {
+		return View{}, err
+	}
+	return l.view()
+}
+
 func (s *Service) change(id string, fn func(*local) error) (View, error) {
 	var v View
 	err := s.with(id, func(l *local, tx *sql.Tx) error {
-		if !l.timingChecked {
-			state, err := l.state()
-			if err != nil {
-				return err
-			}
-			if state.PracticeTiming == nil {
-				if err := l.write("setup/practice-timing", store.EventDraft{Type: core.PracticeTimingChanged, Payload: state.ClubTiming()}); err != nil {
-					return err
-				}
-			}
-			l.timingChecked = true
-		}
 		if err := fn(l); err != nil {
 			return err
 		}
-		var err error
 		rev, err := l.db.Revision()
 		if err != nil {
 			return err
@@ -316,6 +629,7 @@ func (s *Service) change(id string, fn func(*local) error) (View, error) {
 	})
 	return v, err
 }
+
 func (l *local) view() (View, error) {
 	st, err := l.state()
 	if err != nil {
@@ -324,52 +638,50 @@ func (l *local) view() (View, error) {
 	if st.Tournament.ID != core.EntityID(l.id) {
 		return View{}, errors.New("event log identity differs from local session")
 	}
-	v := View{Summary: Summary{ID: l.id, Name: st.Tournament.Name, Date: l.date[:10], Court: st.Courts[stable(l.id, "court")].Name}, History: []Bout{}}
-	if st.PracticeDate != "" {
-		v.Date = st.PracticeDate
+	courtID := l.courtID(st)
+	date := st.Tournament.Date
+	if date == "" {
+		date = datePrefix(l.date)
 	}
-	v.Board = boardFor(st)
+	v := View{Summary: Summary{ID: l.id, Name: st.Tournament.Name, Date: date, Court: st.Courts[courtID].Name}, History: []Bout{}}
+	board, labels := boardAndLabelsFor(st)
+	v.Board = board
 	v.Total = len(v.Queue)
-	_, labels := rosterFor(st)
 	freeStage := stable(l.id, "stage")
-	for id, summary := range st.Matches {
-		if summary.StageID == freeStage {
+	for id, m := range st.Matches {
+		if m.StageID == freeStage {
 			v.Total++
 		}
-		if !summary.Started && summary.Result == nil {
+		if !m.Started && m.Result == nil {
 			continue
 		}
-		m, found, err := l.db.CurrentBout(id)
-		if err != nil {
-			return View{}, err
+		b := Bout{
+			ID:             string(id),
+			Red:            labels[m.RedID],
+			White:          labels[m.WhiteID],
+			Initials:       m.ConfirmedOperator,
+			LatestInitials: m.LatestOperator,
+			Match:          m,
 		}
-		if !found {
-			return View{}, fmt.Errorf("missing bout %s", id)
-		}
-		b := Bout{ID: string(id), Red: labels[m.RedID], White: labels[m.WhiteID], Match: m}
 		if m.Result == nil {
+			// Only track active bouts owned by this desk's court so multi-court
+			// logs with concurrent bouts on other courts never fail to open.
+			if m.CourtID != courtID {
+				continue
+			}
 			if v.Active != nil {
-				return View{}, errors.New("multiple bouts underway on the court")
+				return View{}, conflictError("multiple bouts underway on this court")
 			}
 			v.Active = &b
 			v.ActiveBout = b.ID
 			continue
 		}
-		e, err := l.db.RecordedEvent(m.ResultEvent)
-		if err != nil {
-			return View{}, err
-		}
-		b.LatestInitials = e.Operator
-		for e.Supersedes != nil {
-			e, err = l.db.RecordedEvent(*e.Supersedes)
-			if err != nil {
-				return View{}, err
-			}
-		}
-		b.Initials = e.Operator
 		v.History = append(v.History, b)
 	}
-	sort.Slice(v.History, func(i, j int) bool { return v.History[i].Match.ResultEvent.Seq < v.History[j].Match.ResultEvent.Seq })
+	sort.Slice(v.History, func(i, j int) bool {
+		a, b := v.History[i].Match, v.History[j].Match
+		return core.CompareEventOrder(a.ResultHLC, a.ResultEvent, b.ResultHLC, b.ResultEvent) < 0
+	})
 	v.Completed = len(v.History)
 	return v, nil
 }

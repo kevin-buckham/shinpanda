@@ -19,6 +19,115 @@ type DrawDefinition struct {
 	PoolCount int        `json:"pool_count,omitempty"`
 }
 
+// DrawEntityID derives a deterministic content-addressed UUIDv8 for draw entities.
+func DrawEntityID(stage EntityID, kind string, group, index int) EntityID {
+	return drawEntityID(stage, kind, group, index)
+}
+
+// PoolDrawMatchDefs returns the round-robin match definitions for a pool using the circle method.
+func PoolDrawMatchDefs(p Pool) []MatchDefinition {
+	matches := poolDrawMatches(p)
+	out := make([]MatchDefinition, len(matches))
+	for i, m := range matches {
+		out[i] = MatchDefinition{ID: m.ID, StageID: m.StageID, PoolID: m.PoolID, CourtID: m.CourtID, Round: m.Round, RedID: m.RedID, WhiteID: m.WhiteID}
+	}
+	return out
+}
+
+// EliminationDrawMatches returns the scheduled bracket pairings for an elimination stage.
+func EliminationDrawMatches(stage, court EntityID, order []EntityID) []ScheduledMatchDefinition {
+	return eliminationDraw(stage, court, order)
+}
+
+// OpeningSplitDraw holds the canonical entities for an opening-pairs championship/consolation draw.
+type OpeningSplitDraw struct {
+	Stages   []Stage
+	Pools    []Pool
+	Matches  []MatchDefinition
+	Schedule []ScheduledMatchDefinition
+}
+
+// OpeningSplitPlan deterministically plans opening pairs (plus an opening 3-person pool when odd),
+// a championship ladder, and a first-loss consolation ladder.
+func OpeningSplitPlan(divisionID, courtID EntityID, mainName, consolationName, openingPoolName string, entrants []EntityID) OpeningSplitDraw {
+	var out OpeningSplitDraw
+	if len(entrants) < 2 {
+		return out
+	}
+	mainID := drawEntityID(divisionID, "main", 0, 0)
+	consID := drawEntityID(divisionID, "consolation", 0, 0)
+	out.Stages = append(out.Stages,
+		Stage{ID: mainID, DivisionID: divisionID, Name: mainName, Kind: Elimination, CompetitorIDs: slices.Clone(entrants)},
+		Stage{ID: consID, DivisionID: divisionID, Name: consolationName, Kind: Elimination, ConsolationOf: mainID},
+	)
+	add := func(stageID EntityID, round, pos int, red, white ScheduleSlot) EntityID {
+		mid := drawEntityID(stageID, "match", round, pos)
+		out.Schedule = append(out.Schedule, ScheduledMatchDefinition{ID: mid, StageID: stageID, CourtID: courtID, Round: round, Position: pos, Red: red, White: white})
+		return mid
+	}
+	ladder := func(stageID EntityID, round int, field []ScheduleSlot) {
+		if len(field) < 2 {
+			return
+		}
+		seeds := seedPositions(len(field))
+		slots := make([]ScheduleSlot, len(seeds))
+		for i, n := range seeds {
+			if n <= len(field) {
+				slots[i] = field[n-1]
+			}
+		}
+		for len(slots) > 1 {
+			next := make([]ScheduleSlot, len(slots)/2)
+			for i := range next {
+				r, w := slots[2*i], slots[2*i+1]
+				switch {
+				case r == (ScheduleSlot{}):
+					next[i] = w
+				case w == (ScheduleSlot{}):
+					next[i] = r
+				default:
+					next[i] = ScheduleSlot{WinnerOf: add(stageID, round, i+1, r, w)}
+				}
+			}
+			slots = next
+			round++
+		}
+	}
+	direct := make([]ScheduleSlot, len(entrants))
+	for i, id := range entrants {
+		direct[i] = ScheduleSlot{CompetitorID: id}
+	}
+	var upper, lower []ScheduleSlot
+	paired := len(direct)
+	if paired%2 == 1 {
+		paired -= 3
+	}
+	for i := 0; i < paired; i += 2 {
+		mid := add(mainID, 1, i/2+1, direct[i], direct[i+1])
+		upper = append(upper, ScheduleSlot{WinnerOf: mid})
+		lower = append(lower, ScheduleSlot{FirstLossOf: mid})
+	}
+	if paired < len(direct) {
+		poolStageID := drawEntityID(divisionID, "opening-pool", 0, 0)
+		poolEntrants := slices.Clone(entrants[paired:])
+		out.Stages = append(out.Stages, Stage{
+			ID: poolStageID, DivisionID: divisionID, Name: openingPoolName, Kind: RoundRobin,
+			Rules:         RuleOverride{Tie: &TiePolicy{AllowHikiwake: true, AfterEncho: OutcomeHikiwake}},
+			CompetitorIDs: poolEntrants,
+		})
+		pool := Pool{ID: drawEntityID(poolStageID, "pool", 0, 0), StageID: poolStageID, CourtID: courtID, CompetitorIDs: poolEntrants}
+		out.Pools = append(out.Pools, pool)
+		out.Matches = append(out.Matches, PoolDrawMatchDefs(pool)...)
+		upper = append(upper, ScheduleSlot{PoolID: pool.ID, Rank: 1})
+		for _, rank := range []int{2, 3} {
+			lower = append(lower, ScheduleSlot{PoolID: pool.ID, Rank: rank})
+		}
+	}
+	ladder(consID, 1, lower)
+	ladder(mainID, 2, upper)
+	return out
+}
+
 // drawEntityID is a content-derived UUIDv8. The encoding is part of log replay.
 func drawEntityID(stage EntityID, kind string, group, index int) EntityID {
 	d := sha256.Sum256(fmt.Appendf(nil, "shinpanda/draw/v1/%s/%s/%d/%d", stage, kind, group, index))

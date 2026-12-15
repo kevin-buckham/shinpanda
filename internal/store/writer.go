@@ -25,6 +25,20 @@ type EventDraft struct {
 // ErrRequestConflict indicates that another intent used this request ID.
 var ErrRequestConflict = errors.New("request ID already used for different input")
 
+// ErrRejected indicates that the core domain model rejected the event during
+// preparation or admission (as opposed to a SQLite/storage failure).
+var ErrRejected = errors.New("event rejected")
+
+type rejectedError struct {
+	err error
+}
+
+func (e rejectedError) Error() string { return e.err.Error() }
+func (e rejectedError) Unwrap() error { return e.err }
+func (e rejectedError) Is(target error) bool {
+	return target == ErrRejected
+}
+
 // Write acknowledges an action only after its signed event and retry receipt
 // commit together. Request IDs are stable across operators' retries and log
 // recovery. The physical timestamp is sampled again on each attempt.
@@ -45,6 +59,9 @@ type WriteRequest struct {
 // WriteBatch commits all signed events, receipts and bout projections together.
 // A later draft in the command sees the earlier drafts' tentative state.
 func (s *Store) WriteBatch(device core.DeviceID, key ed25519.PrivateKey, requests []WriteRequest, physical int64) ([]core.Event, error) {
+	if len(requests) == 0 {
+		return nil, nil
+	}
 	s.reducerMu.Lock()
 	defer s.reducerMu.Unlock()
 	tx, err := s.db.Begin()
@@ -145,7 +162,7 @@ func (s *Store) writeTx(tx *sql.Tx, device core.DeviceID, key ed25519.PrivateKey
 	}
 	payload, err := reducer.Prepare(draft.Type, draft.Payload, draft.Operator, draft.Supersedes)
 	if err != nil {
-		return core.Event{}, fmt.Errorf("prepare event: %w", err)
+		return core.Event{}, rejectedError{err: err}
 	}
 	var seq uint64
 	if err := tx.QueryRow("SELECT COALESCE(MAX(seq),0) FROM events WHERE device=?", device).Scan(&seq); err != nil {
@@ -161,7 +178,7 @@ func (s *Store) writeTx(tx *sql.Tx, device core.DeviceID, key ed25519.PrivateKey
 	// Admission mutates the reducer. The batch owns it until commit and discards it on rollback.
 	s.reducer = nil
 	if err := reducer.Admit(event); err != nil {
-		return core.Event{}, fmt.Errorf("admit event: %w", err)
+		return core.Event{}, rejectedError{err: err}
 	}
 	if _, err := appendEvent(tx, event); err != nil {
 		return core.Event{}, fmt.Errorf("persist event: %w", err)

@@ -106,7 +106,7 @@ func (s TournamentState) rawPoolStandings(poolID EntityID) ([]Standing, bool, er
 	}
 	entries := make(map[EntityID]*Standing, len(pool.CompetitorIDs))
 	for _, id := range pool.CompetitorIDs {
-		if slices.Contains(s.PracticePoolExclusions[poolID], id) {
+		if slices.Contains(s.PoolExclusions[poolID], id) {
 			continue
 		}
 		if _, ok := entries[id]; ok {
@@ -117,7 +117,7 @@ func (s TournamentState) rawPoolStandings(poolID EntityID) ([]Standing, bool, er
 	duels := make(map[poolPair]int)
 	played := make(map[poolPair]bool)
 	for _, m := range s.Matches {
-		if m.PoolID != poolID || m.Result == nil || slices.Contains(s.PracticePoolExclusions[poolID], m.RedID) || slices.Contains(s.PracticePoolExclusions[poolID], m.WhiteID) {
+		if m.PoolID != poolID || m.Result == nil || slices.Contains(s.PoolExclusions[poolID], m.RedID) || slices.Contains(s.PoolExclusions[poolID], m.WhiteID) {
 			continue
 		}
 		result := m.Result

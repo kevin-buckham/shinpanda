@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -45,6 +46,17 @@ func ParseEventID(s string) (EventID, error) {
 		return EventID{}, fmt.Errorf("invalid event ID %q: invalid device or sequence", s)
 	}
 	return id, nil
+}
+
+// CompareEventOrder orders two events by canonical log order: HLC, then device ID, then sequence.
+func CompareEventOrder(aHLC HLC, aID EventID, bHLC HLC, bID EventID) int {
+	if order := aHLC.Compare(bHLC); order != 0 {
+		return order
+	}
+	if order := cmp.Compare(aID.Device, bID.Device); order != 0 {
+		return order
+	}
+	return cmp.Compare(aID.Seq, bID.Seq)
 }
 
 // RequestReceipt binds a durable retry ID to the digest of the original command.

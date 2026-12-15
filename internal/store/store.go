@@ -2,6 +2,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -265,6 +266,10 @@ func (s *Store) MaxHLC() (core.HLC, error) {
 		return core.HLC{}, fmt.Errorf("read maximum event timestamp: %w", err)
 	}
 	return hlc, nil
+}
+
+func (s *Store) beginRead() (*sql.Tx, error) {
+	return s.db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 }
 
 func rollback(tx *sql.Tx) {

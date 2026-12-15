@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // FoldTournament replays only accepted events. The identity supplied for the main table
@@ -68,7 +69,7 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 		return s.clearInjury(e, main)
 	case ClubCreated, ClubMemberDefined, ClubSessionLinked:
 		return fmt.Errorf("%s belongs to a club log", e.Type)
-	case PracticeSettingsChanged, PracticeDivisionChanged, PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged, TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
+	case TournamentSettingsChanged, CourtRenamed, WithdrawalRevised, PoolPlayoffRecorded, TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
 		ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined, LateArrivalPlaced, TeamEncounterDefined, TeamRepresentativesSelected, PoolsDrawn, BracketGenerated, FeedRuleDefined:
 		if e.ID.Device != main {
 			return fmt.Errorf("main table required for %s", e.Type)
@@ -103,8 +104,18 @@ func (s *TournamentState) structure(e Event) error {
 	// Only structural events reach this helper.
 	//exhaustive:ignore
 	switch e.Type {
-	case PracticeSettingsChanged, PracticeDivisionChanged, PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged:
-		return s.practiceEvent(e)
+	case TournamentSettingsChanged:
+		return s.applyTournamentSettings(e)
+	case CourtRenamed:
+		return s.applyCourtRename(e)
+	case WithdrawalRevised:
+		return s.applyWithdrawalRevision(e)
+	case PoolPlayoffRecorded:
+		p, err := decode[PoolPlayoffPlacement](e)
+		if err != nil {
+			return err
+		}
+		return s.recordPoolPlacement(e, p)
 	case ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined:
 		return s.scheduleEvent(e)
 	case LateArrivalPlaced:
@@ -121,6 +132,19 @@ func (s *TournamentState) structure(e Event) error {
 		if s.Tournament.ID != "" || !p.ID.Valid() || strings.TrimSpace(p.Name) == "" || (p.ClubID != "" && !p.ClubID.Valid()) {
 			return fmt.Errorf("invalid or duplicate tournament")
 		}
+		if p.Date != "" {
+			if _, err := time.Parse(time.DateOnly, p.Date); err != nil {
+				return fmt.Errorf("invalid tournament date %q", p.Date)
+			}
+		}
+		if err := p.Display.Validate(); err != nil {
+			return err
+		}
+		if p.Timing != nil {
+			if err := p.Timing.Validate(); err != nil {
+				return err
+			}
+		}
 		switch p.OfficialRecord {
 		case "":
 			p.OfficialRecord = PaperRecord
@@ -128,6 +152,7 @@ func (s *TournamentState) structure(e Event) error {
 		default:
 			return fmt.Errorf("unknown official record %q", p.OfficialRecord)
 		}
+		p.Name = strings.TrimSpace(p.Name)
 		s.Tournament = p
 		s.Authority = TableAuthority{Main: e.ID.Device, Revision: e.ID}
 	case DojoDefined:
@@ -171,11 +196,21 @@ func (s *TournamentState) structure(e Event) error {
 		if p.TeamFormat != "" && p.TeamFormat != PointMatch && p.TeamFormat != Kachinuki {
 			return fmt.Errorf("unknown team format %q", p.TeamFormat)
 		}
+		if p.PlannedFormat != "" {
+			switch p.PlannedFormat {
+			case "round-robin", "opening-split", "single", "team":
+			default:
+				return fmt.Errorf("unknown planned format %q", p.PlannedFormat)
+			}
+		}
 		if err := p.Rules.Validate(); err != nil {
 			return err
 		}
 		if err := p.PoolRules.Validate(); err != nil {
 			return err
+		}
+		if p.Order == 0 {
+			p.Order = len(s.Divisions) + 1
 		}
 		return setNew(s.Divisions, p.ID, p)
 	case StageDefined:
@@ -303,6 +338,19 @@ func (s *TournamentState) structure(e Event) error {
 		}
 		if p.Consolation != nil {
 			d.Consolation = *p.Consolation
+		}
+		if p.PlannedFormat != nil {
+			switch *p.PlannedFormat {
+			case "round-robin", "opening-split", "single", "team":
+			default:
+				return fmt.Errorf("unknown planned format %q", *p.PlannedFormat)
+			}
+			for _, stage := range s.Stages {
+				if stage.DivisionID == d.ID && stage.Kind != FreeMatches {
+					return fmt.Errorf("this division already has a draw")
+				}
+			}
+			d.PlannedFormat = *p.PlannedFormat
 		}
 		s.Divisions[d.ID] = d
 		s.refreshSchedule(e.ID)

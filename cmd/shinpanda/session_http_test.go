@@ -78,3 +78,79 @@ func TestClubFlowSurvivesClosingTheApp(t *testing.T) {
 		t.Fatalf("missing result %+v", row)
 	}
 }
+
+func TestHTTPStatusCodesAndStructuredErrors(t *testing.T) {
+	dir := t.TempDir()
+	host := "127.0.0.1:12345"
+	service, err := session.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = service.Close() })
+	app := appHandler(startCheck(dir, false, nil), host, filepath.Join(dir, "settings.json"), settings{}, nil, func() {}, service)
+
+	call := func(method, path, body string) (int, map[string]string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		app.ServeHTTP(w, r)
+		var out map[string]string
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+
+	// Unknown field on POST /api/sessions must be rejected with 400 validation.
+	if code, body := call("POST", "/api/sessions", `{"requestID":"r1","name":"Club","marks":[]}`); code != http.StatusBadRequest || body["code"] != "validation" {
+		t.Fatalf("unexpected create rejection: %d %+v", code, body)
+	}
+	// Missing session must return 404 not_found without leaking raw SQL errors.
+	if code, body := call("GET", "/api/sessions/does-not-exist", ""); code != http.StatusNotFound || body["code"] != "not_found" || strings.Contains(body["error"], "sql:") {
+		t.Fatalf("unexpected 404 response: %d %+v", code, body)
+	}
+	// Create a session and verify validation (400) vs missing undo mark (404).
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "http://"+host+"/api/sessions", strings.NewReader(`{"requestID":"c1","name":"Club"}`))
+	r.Header.Set("Content-Type", "application/json")
+	app.ServeHTTP(w, r)
+	var created map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/sessions/" + created["id"].(string)
+	if code, body := call("POST", path, `{"action":"bogus","requestID":"b1"}`); code != http.StatusBadRequest || body["code"] != "validation" {
+		t.Fatalf("unexpected bogus action: %d %+v", code, body)
+	}
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "http://"+host+path, strings.NewReader(`{"action":"start","requestID":"s1","red":"Ada","white":"Bea"}`))
+	r.Header.Set("Content-Type", "application/json")
+	app.ServeHTTP(w, r)
+	var started map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &started)
+	bout := started["activeBout"].(string)
+	if code, body := call("POST", path, `{"action":"undo","requestID":"u1","boutID":"`+bout+`","target":"missing/99","previous":"missing/99","reason":"mistake","initials":"AB"}`); code != http.StatusNotFound || body["code"] != "not_found" || strings.Contains(body["error"], "sql:") {
+		t.Fatalf("unexpected missing mark response: %d %+v", code, body)
+	}
+	// Mark + undo with Torikeshi and verify HTTP history displays human-readable label (not raw snake_case).
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "http://"+host+path, strings.NewReader(`{"action":"mark","requestID":"m1","boutID":"`+bout+`","side":"red","type":"men","initials":"AB"}`))
+	r.Header.Set("Content-Type", "application/json")
+	app.ServeHTTP(w, r)
+	var marked map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &marked)
+	rev := marked["bouts"].([]any)[0].(map[string]any)["revision"].(string)
+	w = httptest.NewRecorder()
+	r = httptest.NewRequest("POST", "http://"+host+path, strings.NewReader(`{"action":"undo","requestID":"u2","boutID":"`+bout+`","target":"`+rev+`","previous":"`+rev+`","reason":"torikeshi","initials":"AB"}`))
+	r.Header.Set("Content-Type", "application/json")
+	app.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("undo failed: %d %s", w.Code, w.Body)
+	}
+	var undone map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &undone)
+	hist := undone["bouts"].([]any)[0].(map[string]any)["history"].([]any)
+	reason := hist[len(hist)-1].(map[string]any)["reason"].(string)
+	if reason != "Torikeshi (referee cancelled point)" {
+		t.Fatalf("expected human-readable undo reason, got %q", reason)
+	}
+}

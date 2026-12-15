@@ -5,13 +5,10 @@ type EventType string
 
 // These event types are defined by the current event model.
 const (
-	PracticeSettingsChanged     EventType = "PracticeSettingsChanged"
-	PracticeDivisionChanged     EventType = "PracticeDivisionChanged"
-	PracticeAbsenceApplied      EventType = "PracticeAbsenceApplied"
-	PracticeRosterChanged       EventType = "PracticeRosterChanged"
-	PracticePoolRanked          EventType = "PracticePoolRanked"
-	PracticeActivityPrepared    EventType = "PracticeActivityPrepared"
-	PracticeTimingChanged       EventType = "PracticeTimingChanged"
+	TournamentSettingsChanged   EventType = "TournamentSettingsChanged"
+	CourtRenamed                EventType = "CourtRenamed"
+	WithdrawalRevised           EventType = "WithdrawalRevised"
+	PoolPlayoffRecorded         EventType = "PoolPlayoffRecorded"
 	TeamForfeitsConfirmed       EventType = "TeamForfeitsConfirmed"
 	MedicalClearanceRecorded    EventType = "MedicalClearanceRecorded"
 	TeamEncounterDefined        EventType = "TeamEncounterDefined"
@@ -76,7 +73,7 @@ const (
 // Known reports whether this version recognizes the event type.
 func (t EventType) Known() bool {
 	switch t {
-	case PracticeSettingsChanged, PracticeDivisionChanged, PracticePoolRanked, PracticeAbsenceApplied, PracticeRosterChanged, PracticeActivityPrepared, PracticeTimingChanged, TeamForfeitsConfirmed, MedicalClearanceRecorded, TeamEncounterDefined, TeamRepresentativesSelected, LateArrivalPlaced, MainChanged, BackupMainDesignated, CourtDeviceChanged, ScorecardCorrected, ResultCorrected, ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined,
+	case TournamentSettingsChanged, CourtRenamed, WithdrawalRevised, PoolPlayoffRecorded, TeamForfeitsConfirmed, MedicalClearanceRecorded, TeamEncounterDefined, TeamRepresentativesSelected, LateArrivalPlaced, MainChanged, BackupMainDesignated, CourtDeviceChanged, ScorecardCorrected, ResultCorrected, ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined,
 		ClubCreated, ClubMemberDefined, ClubSessionLinked, DojoDefined, PoolDefined, StageDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged, TeamEdited, TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled,
 		PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined,
 		OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced,

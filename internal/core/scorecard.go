@@ -243,7 +243,12 @@ func (s TournamentState) effectiveBoutRules(m Match) MatchRules {
 		return *m.Rules
 	}
 	stage := s.Stages[m.StageID]
-	return ResolveRules(s.Divisions[stage.DivisionID].Rules, stage.Rules, stage.RoundRules[m.Round])
+	divRules := s.Divisions[stage.DivisionID].Rules
+	if divRules.DurationSeconds == nil && s.Tournament.Timing != nil && s.Tournament.Timing.Minutes > 0 {
+		sec := s.Tournament.Timing.Minutes * 60
+		divRules.DurationSeconds = &sec
+	}
+	return ResolveRules(divRules, stage.Rules, stage.RoundRules[m.Round])
 }
 
 // PrepareMatchPayload records the pairing and effective rules currently visible to

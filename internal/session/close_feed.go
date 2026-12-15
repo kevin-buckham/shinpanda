@@ -1,7 +1,6 @@
 package session
 
 import (
-	"errors"
 	"strings"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
@@ -57,11 +56,11 @@ func emptyPlaceViews(st core.TournamentState, rows []QueueRow, names map[core.En
 func (s *Service) CloseEmptyPlace(id, req, initials string, p EmptyPlaceDecision) (View, error) {
 	initials = strings.TrimSpace(initials)
 	if strings.TrimSpace(req) == "" || initials == "" {
-		return View{}, errors.New("enter the volunteer's initials and a request ID")
+		return View{}, validationError("enter the volunteer's initials and a request ID")
 	}
 	revision, err := core.ParseEventID(p.Revision)
 	if err != nil {
-		return View{}, err
+		return View{}, validationError("invalid source result revision")
 	}
 	change := core.FeedChange{ScheduleSlotChange: core.ScheduleSlotChange{MatchID: p.MatchID, Side: p.Side, Slot: core.ScheduleSlot{Bye: true}}, CloseFirstLoss: &core.FirstLossClosure{SourceID: p.SourceID, ResultEvent: revision}}
 	return s.change(id, func(l *local) error {

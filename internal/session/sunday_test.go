@@ -54,7 +54,7 @@ func TestSundayDrawAndCorrectionAfterHandoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := view.Queue[0]
-	var entrant core.PracticeEntry
+	var entrant RosterEntry
 	for _, p := range view.Roster {
 		if p.ID == first.RedID {
 			entrant = p
@@ -224,7 +224,7 @@ func TestWithdrawAndReviseRemainingAssignments(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var roster []core.PracticeEntry
+		var roster []RosterEntry
 		for _, p := range v.Roster {
 			if p.Group == group {
 				roster = append(roster, p)

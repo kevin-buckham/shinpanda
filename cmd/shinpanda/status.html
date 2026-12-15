@@ -17,7 +17,7 @@
 <div><dt>Whole check</dt><dd>{{ms .Elapsed}}</dd></div></dl>
 {{else}}<p>The startup check was skipped for this launch.</p>{{end}}</section>
 <section><h2>Check this laptop on startup</h2>
-{{if .ConfigError}}<p role="alert" class="warn">Could not use the settings file. Check the path, permissions and JSON, then restart Shinpanda. {{.ConfigError}}</p>{{end}}
+{{if .ConfigError}}<p role="alert" class="warn">Could not use the settings file. Check the path, permissions and JSON, or reset it to defaults. {{.ConfigError}}</p><form method="post" action="/settings"><button name="action" value="reset">Reset settings to defaults</button></form>{{end}}
 <p>On launch, measure available memory and disk space, then try saving a score in a temporary folder beside your tournament data.</p>
 <form method="post" action="/settings">{{if .Enabled}}<button name="enabled" value="off">Turn off for future launches</button>{{else}}<button name="enabled" value="on">Turn on for future launches</button>{{end}}</form>
 <p><small>Settings file &nbsp;<code>{{.ConfigPath}}</code></small></p></section></main></html>

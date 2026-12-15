@@ -47,7 +47,7 @@ func TestOpeningPoolPlayoffSurvivesRestartAndSuppliesBothLadders(t *testing.T) {
 	if len(v.Playoffs) != 1 {
 		t.Fatalf("expected tied opening pool: %+v", v.Playoffs)
 	}
-	choice := v.Playoffs[0].PracticePoolPlacement
+	choice := v.Playoffs[0].PlayoffPlacement
 	slices.Reverse(choice.Order)
 	v, err = s.RankPool(id, "ranked", "CD", choice)
 	if err != nil {

@@ -13,3 +13,5 @@ func publishBackup(path, dest string) error {
 	}
 	return windows.MoveFileEx(from, to, windows.MOVEFILE_WRITE_THROUGH)
 }
+
+func syncBackupDir(string) error { return nil }

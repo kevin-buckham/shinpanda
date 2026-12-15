@@ -94,10 +94,13 @@ const (
 
 // Tournament identifies a tournament or practice session and its optional club.
 type Tournament struct {
-	OfficialRecord RecordOfAuthority `json:"official_record,omitempty"`
-	ID             EntityID          `json:"id"`
-	Name           string            `json:"name"`
-	ClubID         EntityID          `json:"club_id,omitempty"`
+	OfficialRecord RecordOfAuthority  `json:"official_record,omitempty"`
+	ID             EntityID           `json:"id"`
+	Name           string             `json:"name"`
+	Date           string             `json:"date,omitempty"`
+	ClubID         EntityID           `json:"club_id,omitempty"`
+	Display        DisplayPreferences `json:"display,omitzero"`
+	Timing         *TimingBudget      `json:"timing,omitempty"`
 }
 
 // Dojo identifies a competitor’s dojo within the tournament.
@@ -113,11 +116,17 @@ type Court struct {
 	DeviceID DeviceID `json:"device_id"`
 }
 
+// CourtRename updates a physical court's display name.
+type CourtRename struct {
+	CourtID EntityID `json:"court_id"`
+	Name    string   `json:"name"`
+}
+
 // Competitor is one tournament registration, optionally linked to a club member.
 type Competitor struct {
-	PracticeOrder int    `json:"practice_order,omitempty"`
-	PracticeGroup string `json:"practice_group,omitempty"`
-	NotReady      bool   `json:"not_ready,omitempty"`
+	RegistrationOrder int    `json:"registration_order,omitempty"`
+	DivisionGroup     string `json:"division_group,omitempty"`
+	NotReady          bool   `json:"not_ready,omitempty"`
 
 	ID           EntityID     `json:"id"`
 	Name         Name         `json:"name"`
@@ -132,17 +141,19 @@ type Competitor struct {
 
 // Division groups competitors by eligibility and supplies match and pool rules.
 type Division struct {
-	ID          EntityID         `json:"id"`
-	Name        string           `json:"name"`
-	CourtID     EntityID         `json:"court_id,omitempty"`
-	RankBand    string           `json:"rank_band,omitempty"`
-	AgeBand     string           `json:"age_band,omitempty"`
-	Gender      string           `json:"gender,omitempty"`
-	TeamFormat  TeamFormat       `json:"team_format,omitempty"`
-	Team        bool             `json:"team,omitempty"`
-	Rules       RuleOverride     `json:"rules"`
-	PoolRules   PoolRules        `json:"pool_rules"`
-	Consolation ConsolationRules `json:"consolation,omitzero"`
+	ID            EntityID         `json:"id"`
+	Name          string           `json:"name"`
+	CourtID       EntityID         `json:"court_id,omitempty"`
+	Order         int              `json:"order,omitempty"`
+	PlannedFormat string           `json:"planned_format,omitempty"`
+	RankBand      string           `json:"rank_band,omitempty"`
+	AgeBand       string           `json:"age_band,omitempty"`
+	Gender        string           `json:"gender,omitempty"`
+	TeamFormat    TeamFormat       `json:"team_format,omitempty"`
+	Team          bool             `json:"team,omitempty"`
+	Rules         RuleOverride     `json:"rules"`
+	PoolRules     PoolRules        `json:"pool_rules"`
+	Consolation   ConsolationRules `json:"consolation,omitzero"`
 }
 
 // StageKind identifies the format of an activity in a division.
@@ -197,7 +208,11 @@ type MatchDefinition struct {
 
 // Match combines the scheduled pairing, live tally and confirmed decision.
 type Match struct {
-	StartEvent EventID
+	StartEvent        EventID
+	StartHLC          HLC
+	ResultHLC         HLC
+	ConfirmedOperator string
+	LatestOperator    string
 
 	ResultSource                                 string      // Reported source of the current official score.
 	RulesRecorded                                bool        // The court signed its effective rules for this bout.
@@ -219,14 +234,9 @@ type Match struct {
 
 // TournamentState contains tournament entities and event diagnostics in canonical order.
 type TournamentState struct {
-	PlayoffDecisions       []PoolPlayoff
-	PracticeOmitted        map[EntityID]bool
-	PracticePoolExclusions map[EntityID][]EntityID
-	PracticeActivities     []PracticeActivity
-	PracticeTiming         *PracticeTiming
-	PracticeDate           string
-	PracticeDisplay        PracticeDisplay `json:",omitzero"`
-	PracticeDivisions      []PracticeDivision
+	PlayoffDecisions []PoolPlayoff
+	OmittedMatches   map[EntityID]bool
+	PoolExclusions   map[EntityID][]EntityID
 
 	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.
 	Clearances      map[EntityID]EventID
@@ -264,17 +274,20 @@ type CompetitorRef struct {
 
 // CompetitorPatch replaces only the named registration fields.
 type CompetitorPatch struct {
-	CompetitorID EntityID      `json:"competitor_id"`
-	Full         *string       `json:"full,omitempty"`
-	Nafuda       *string       `json:"nafuda,omitempty"`
-	Family       *string       `json:"family,omitempty"`
-	Given        *string       `json:"given,omitempty"`
-	Reading      *string       `json:"reading,omitempty"`
-	Romanized    *string       `json:"romanized,omitempty"`
-	SortKey      *string       `json:"sort_key,omitempty"`
-	Rank         *string       `json:"rank,omitempty"`
-	DojoID       *EntityID     `json:"dojo_id,omitempty"`
-	ExternalIDs  *[]ExternalID `json:"external_ids,omitempty"`
+	CompetitorID  EntityID      `json:"competitor_id"`
+	Full          *string       `json:"full,omitempty"`
+	Nafuda        *string       `json:"nafuda,omitempty"`
+	Family        *string       `json:"family,omitempty"`
+	Given         *string       `json:"given,omitempty"`
+	Reading       *string       `json:"reading,omitempty"`
+	Romanized     *string       `json:"romanized,omitempty"`
+	SortKey       *string       `json:"sort_key,omitempty"`
+	Rank          *string       `json:"rank,omitempty"`
+	DojoID        *EntityID     `json:"dojo_id,omitempty"`
+	DivisionGroup *string       `json:"division_group,omitempty"`
+	NotReady      *bool         `json:"not_ready,omitempty"`
+	Withdrawn     *bool         `json:"withdrawn,omitempty"`
+	ExternalIDs   *[]ExternalID `json:"external_ids,omitempty"`
 }
 
 // TeamPatch updates team fields independently.
@@ -286,11 +299,12 @@ type TeamPatch struct {
 
 // DivisionRuleChange replaces each supplied group of settings. An empty override restores inheritance.
 type DivisionRuleChange struct {
-	DivisionID  EntityID          `json:"division_id"`
-	Rules       *RuleOverride     `json:"rules,omitempty"`
-	TeamFormat  *TeamFormat       `json:"team_format,omitempty"`
-	PoolRules   *PoolRules        `json:"pool_rules,omitempty"`
-	Consolation *ConsolationRules `json:"consolation,omitempty"`
+	DivisionID    EntityID          `json:"division_id"`
+	Rules         *RuleOverride     `json:"rules,omitempty"`
+	TeamFormat    *TeamFormat       `json:"team_format,omitempty"`
+	PoolRules     *PoolRules        `json:"pool_rules,omitempty"`
+	Consolation   *ConsolationRules `json:"consolation,omitempty"`
+	PlannedFormat *string           `json:"planned_format,omitempty"`
 }
 
 // StageRuleChange replaces rules for a stage or one numbered round.

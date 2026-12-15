@@ -9,17 +9,52 @@ import (
 	"github.com/kevin-buckham/shinpanda/internal/core"
 )
 
+// DisplayView exposes the tournament's display preferences in camelCase JSON for the UI.
+type DisplayView struct {
+	NameOrder    string `json:"nameOrder,omitempty"`
+	MarkNotation string `json:"markNotation,omitempty"`
+}
+
+// DivisionView describes one individual division in the session desk.
+type DivisionView struct {
+	Group   string `json:"group"`
+	Format  string `json:"format,omitempty"`
+	Minutes int    `json:"minutes"`
+}
+
+// RosterEntry is the view DTO for one registered competitor on the session desk.
+type RosterEntry struct {
+	DisplayName string        `json:"displayName,omitempty"`
+	Given       *string       `json:"given,omitempty"`
+	Family      *string       `json:"family,omitempty"`
+	ID          core.EntityID `json:"id"`
+	Name        string        `json:"name"`
+	Group       string        `json:"group"`
+	Dojo        string        `json:"dojo"`
+	DojoID      core.EntityID `json:"dojoID,omitempty"`
+	Status      string        `json:"status"`
+}
+
+// AbsenceView describes a withdrawn competitor's unfought assignments awaiting organizer review.
+type AbsenceView struct {
+	DivisionID core.EntityID   `json:"divisionID"`
+	EntrantID  core.EntityID   `json:"entrantID"`
+	IDs        []core.EntityID `json:"ids"`
+	Group      string          `json:"group"`
+	Name       string          `json:"name"`
+}
+
 // Board is the session’s roster, draw, reporting order and placements.
 type Board struct {
-	core.PracticeDisplay
-	Divisions   []core.PracticeDivision      `json:"divisions"`
+	DisplayView
+	Divisions   []DivisionView               `json:"divisions"`
 	EmptyPlaces []emptyPlaceView             `json:"emptyPlaces,omitempty"`
 	Playoffs    []playoffView                `json:"playoffs,omitempty"`
-	Absences    []absenceView                `json:"absences"`
-	Roster      []core.PracticeEntry         `json:"roster"`
+	Absences    []AbsenceView                `json:"absences"`
+	Roster      []RosterEntry                `json:"roster"`
 	Activities  []ActivityView               `json:"activities"`
 	Queue       []QueueRow                   `json:"queue"`
-	Timing      core.PracticeTiming          `json:"timing"`
+	Timing      core.TimingBudget            `json:"timing"`
 	Placements  []Placement                  `json:"placements"`
 	Options     map[string][]PlacementOption `json:"options"`
 }
@@ -68,9 +103,9 @@ type QueueRow struct {
 	Conflict  bool          `json:"conflict"`
 }
 
-func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID]string) {
-	var roster []core.PracticeEntry
-	display := st.ClubDisplay()
+func rosterFor(st core.TournamentState) ([]RosterEntry, map[core.EntityID]string) {
+	var roster []RosterEntry
+	display := st.Display()
 	counts := map[string]int{}
 	for _, id := range slices.Sorted(maps.Keys(st.Competitors)) {
 		c := st.Competitors[id]
@@ -80,16 +115,27 @@ func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID
 		} else if c.NotReady || (c.ExpectedLate && !c.CheckedIn) {
 			status = "waiting"
 		}
-		group := c.PracticeGroup
+		group := c.DivisionGroup
 		if group == "" {
 			group = "Adults"
 		}
 		displayName := display.FormatName(c.Name)
-		roster = append(roster, core.PracticeEntry{DisplayName: displayName, ID: id, Name: c.Name.Full, Given: &c.Name.Given, Family: &c.Name.Family, Dojo: st.Dojos[c.DojoID].Name, DojoID: c.DojoID, Group: group, Status: status})
+		given, family := c.Name.Given, c.Name.Family
+		roster = append(roster, RosterEntry{
+			DisplayName: displayName,
+			ID:          id,
+			Name:        c.Name.Full,
+			Given:       &given,
+			Family:      &family,
+			Dojo:        st.Dojos[c.DojoID].Name,
+			DojoID:      c.DojoID,
+			Group:       group,
+			Status:      status,
+		})
 		counts[displayName]++
 	}
-	slices.SortStableFunc(roster, func(a, b core.PracticeEntry) int {
-		return cmp.Compare(st.Competitors[a.ID].PracticeOrder, st.Competitors[b.ID].PracticeOrder)
+	slices.SortStableFunc(roster, func(a, b RosterEntry) int {
+		return cmp.Compare(st.Competitors[a.ID].RegistrationOrder, st.Competitors[b.ID].RegistrationOrder)
 	})
 	labels := map[core.EntityID]string{}
 	duplicates := map[string]int{}
@@ -115,65 +161,146 @@ func rosterFor(st core.TournamentState) ([]core.PracticeEntry, map[core.EntityID
 	return roster, labels
 }
 
-type absenceView struct {
-	core.PracticeAbsence
-	Group string `json:"group"`
-	Name  string `json:"name"`
+func isFreeMatchesDivision(st core.TournamentState, div core.Division) bool {
+	if st.Tournament.ID != "" && div.ID == stable(string(st.Tournament.ID), "division") {
+		return true
+	}
+	hasFree, hasOther := false, false
+	for _, stage := range st.Stages {
+		if stage.DivisionID != div.ID {
+			continue
+		}
+		if stage.Kind == core.FreeMatches {
+			hasFree = true
+		} else {
+			hasOther = true
+		}
+	}
+	return hasFree && !hasOther
+}
+
+func divisionStages(st core.TournamentState, divID core.EntityID) []core.Stage {
+	var out []core.Stage
+	for _, id := range slices.Sorted(maps.Keys(st.Stages)) {
+		if stage := st.Stages[id]; stage.DivisionID == divID && stage.Kind != core.FreeMatches {
+			out = append(out, stage)
+		}
+	}
+	return out
+}
+
+func divisionFormat(st core.TournamentState, div core.Division, stages []core.Stage) string {
+	if div.Team {
+		return "team"
+	}
+	if div.PlannedFormat != "" {
+		return div.PlannedFormat
+	}
+	for _, stage := range stages {
+		if stage.Kind == core.TeamActivity {
+			return "team"
+		}
+		if stage.ConsolationOf != "" {
+			return "opening-split"
+		}
+	}
+	for _, stage := range stages {
+		if stage.Kind == core.RoundRobin {
+			return "round-robin"
+		}
+		if stage.Kind == core.Elimination {
+			return "single"
+		}
+	}
+	return ""
+}
+
+func divisionHasEntrant(st core.TournamentState, divID, entrantID core.EntityID) bool {
+	for _, stage := range st.Stages {
+		if stage.DivisionID == divID && stage.Kind != core.FreeMatches && slices.Contains(stage.CompetitorIDs, entrantID) {
+			return true
+		}
+	}
+	for _, pool := range st.Pools {
+		if st.Stages[pool.StageID].DivisionID == divID && slices.Contains(pool.CompetitorIDs, entrantID) {
+			return true
+		}
+	}
+	return false
 }
 
 func boardFor(st core.TournamentState) Board {
-	b := Board{PracticeDisplay: st.ClubDisplay(), Timing: st.ClubTiming(), Options: map[string][]PlacementOption{}}
+	b, _ := boardAndLabelsFor(st)
+	return b
+}
+
+func boardAndLabelsFor(st core.TournamentState) (Board, map[core.EntityID]string) {
+	disp := st.Display()
+	b := Board{
+		DisplayView: DisplayView{NameOrder: disp.NameOrder, MarkNotation: disp.MarkNotation},
+		Timing:      st.Timing(),
+		Options:     map[string][]PlacementOption{},
+	}
 	roster, names := rosterFor(st)
 	b.Roster = roster
 	b.Playoffs = playoffViews(st)
-	activities := slices.Clone(st.PracticeActivities)
-	order := []string{"Juniors", "Adults"}
-	configured := map[string]core.PracticeDivision{}
-	add := func(group string) {
-		if group != "" && group != "Team 1" && group != "Team 2" && !slices.Contains(order, group) {
-			order = append(order, group)
+
+	var allDivs []core.Division
+	for _, d := range st.Divisions {
+		if isFreeMatchesDivision(st, d) {
+			continue
+		}
+		allDivs = append(allDivs, d)
+	}
+	slices.SortFunc(allDivs, func(a, b core.Division) int {
+		if a.Team != b.Team {
+			if a.Team {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
+
+	for _, d := range allDivs {
+		if !d.Team && d.PlannedFormat != "team" {
+			minutes := 0
+			if d.Rules.DurationSeconds != nil && *d.Rules.DurationSeconds > 0 {
+				minutes = (*d.Rules.DurationSeconds + 59) / 60
+			}
+			b.Divisions = append(b.Divisions, DivisionView{Group: d.Name, Format: d.PlannedFormat, Minutes: minutes})
 		}
 	}
-	for _, d := range st.PracticeDivisions {
-		add(d.Group)
-		configured[d.Group] = d
-	}
-	for _, p := range roster {
-		add(p.Group)
-	}
-	for _, a := range activities {
-		add(a.Group)
-	}
-	for _, group := range order {
-		division := configured[group]
-		division.Group = group
-		b.Divisions = append(b.Divisions, division)
-	}
-	order = append(order, "Team 1", "Team 2")
-	slices.SortStableFunc(activities, func(a, b core.PracticeActivity) int {
-		return cmp.Compare(slices.Index(order, a.Group), slices.Index(order, b.Group))
-	})
-	for _, a := range activities {
+
+	for _, d := range allDivs {
+		stages := divisionStages(st, d.ID)
+		if len(stages) == 0 {
+			continue
+		}
+		format := divisionFormat(st, d, stages)
 		for _, p := range roster {
-			if ids := st.PendingAbsence(a.ID, p.ID); len(ids) > 0 {
-				b.Absences = append(b.Absences, absenceView{core.PracticeAbsence{DivisionID: a.ID, EntrantID: p.ID, IDs: ids}, a.Group, names[p.ID]})
+			if ids := st.PendingWithdrawal(d.ID, p.ID); len(ids) > 0 {
+				b.Absences = append(b.Absences, AbsenceView{DivisionID: d.ID, EntrantID: p.ID, IDs: ids, Group: d.Name, Name: names[p.ID]})
 			}
 		}
-		rows := activityQueue(st, a, names)
+		rows := activityQueue(st, d, format, names)
 		b.EmptyPlaces = append(b.EmptyPlaces, emptyPlaceViews(st, rows, names)...)
-		b.Activities = append(b.Activities, ActivityView{a.ID, a.Group, a.Format, len(rows)})
-		b.Placements = append(b.Placements, placements(st, a, rows, names)...)
+		b.Activities = append(b.Activities, ActivityView{ID: d.ID, Group: d.Name, Format: format, Count: len(rows)})
+		b.Placements = append(b.Placements, placements(st, d, format, rows, names)...)
 		b.Queue = append(b.Queue, rows...)
+
+		if d.Team {
+			continue
+		}
 		for _, p := range roster {
-			if p.Group != a.Group || p.Status == "withdrawn" || slices.Contains(a.Entrants, p.ID) {
+			if p.Group != d.Name || p.Status == "withdrawn" || divisionHasEntrant(st, d.ID, p.ID) {
 				continue
 			}
-			for _, id := range slices.Sorted(maps.Keys(st.Stages)) {
-				stage := st.Stages[id]
-				if stage.DivisionID != a.ID || stage.ConsolationOf != "" || stage.Name == "Opening pool" {
+			for _, stage := range stages {
+				if stage.ConsolationOf != "" || (format == "opening-split" && stage.Kind == core.RoundRobin) {
 					continue
 				}
-				for _, o := range st.LateOptions(id, p.ID) {
+				for _, o := range st.LateOptions(stage.ID, p.ID) {
 					desc := ""
 					switch o.Kind {
 					case core.LatePool:
@@ -193,20 +320,45 @@ func boardFor(st core.TournamentState) Board {
 					if o.Kind == core.LatePool {
 						added = len(st.Pools[o.PoolID].CompetitorIDs)
 					}
-					desc += fmt.Sprintf(" · +%d min", added*(st.BoutMinutes(a.Group)+b.Timing.Change))
-					b.Options[string(p.ID)] = append(b.Options[string(p.ID)], PlacementOption{o, a.Group, desc})
+					desc += fmt.Sprintf(" · +%d min", added*(st.DivisionBoutMinutes(d.ID)+b.Timing.Change))
+					b.Options[string(p.ID)] = append(b.Options[string(p.ID)], PlacementOption{o, d.Name, desc})
 				}
 			}
 		}
 	}
-	return b
+	return b, names
 }
 
-func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[core.EntityID]string) []QueueRow {
-	raw := st.DivisionReportingOrder(a.ID)
-	if a.Format == "team" {
+func eliminationRoundLabel(format string, stage core.Stage, round, pos, maxRound, roundSize int) string {
+	if round == 0 {
+		if roundSize > 1 {
+			return fmt.Sprintf("Play-in %d", pos)
+		}
+		return "Play-in"
+	}
+	if format == "opening-split" && stage.ConsolationOf == "" && round == 1 && maxRound > 1 {
+		return fmt.Sprintf("Opening pair %d", pos)
+	}
+	if maxRound > 0 {
+		switch maxRound - round {
+		case 0:
+			if roundSize == 1 {
+				return "Final"
+			}
+		case 1:
+			return fmt.Sprintf("Semifinal %d", pos)
+		case 2:
+			return fmt.Sprintf("Quarterfinal %d", pos)
+		}
+	}
+	return fmt.Sprintf("Round %d · Bout %d", round, pos)
+}
+
+func activityQueue(st core.TournamentState, div core.Division, format string, names map[core.EntityID]string) []QueueRow {
+	raw := st.DivisionReportingOrder(div.ID)
+	if format == "team" {
 		for _, p := range st.Schedule {
-			if st.Stages[p.StageID].DivisionID == a.ID {
+			if st.Stages[p.StageID].DivisionID == div.ID {
 				raw = append(raw, core.ReportingBout{ScheduledMatch: p, ReadyToCall: true})
 			}
 		}
@@ -215,13 +367,14 @@ func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[c
 		})
 	}
 	// Opening-pool ranks feed both ladders in an odd-sized split.
-	if a.Format == "opening-split" {
+	if format == "opening-split" {
 		slices.SortStableFunc(raw, func(x, y core.ReportingBout) int {
 			priority := func(r core.ReportingBout) int {
-				if st.Stages[r.StageID].Name == "Opening pool" {
+				stage := st.Stages[r.StageID]
+				if stage.Kind == core.RoundRobin {
 					return 1
 				}
-				if st.Stages[r.StageID].Kind == core.Elimination && r.Round == 1 && st.Stages[r.StageID].ConsolationOf == "" {
+				if stage.Kind == core.Elimination && r.Round == 1 && stage.ConsolationOf == "" {
 					return 0
 				}
 				return 2
@@ -231,29 +384,38 @@ func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[c
 	}
 	var rows []QueueRow
 	firstOpen := map[core.EntityID]int{}
-	stagesizes := map[core.EntityID]map[int]int{}
+	hasFirstOpen := map[core.EntityID]bool{}
+	stageSizes := map[core.EntityID]map[int]int{}
+	stageMaxRound := map[core.EntityID]int{}
+	for _, s := range st.Schedule {
+		if st.Stages[s.StageID].DivisionID == div.ID {
+			stageMaxRound[s.StageID] = max(stageMaxRound[s.StageID], s.Round)
+		}
+	}
 	available := func(id core.EntityID) bool {
 		p := st.Competitors[id]
 		return id != "" && !p.Withdrawn && !p.NotReady && (!p.ExpectedLate || p.CheckedIn) && len(st.InjuryHolds(id)) == 0
 	}
 	for _, p := range raw {
 		m := st.Matches[p.ID]
-		if st.PracticeOmitted[p.ID] || ((p.RedBye || p.WhiteBye) && m.ID == "") {
+		if st.OmittedMatches[p.ID] || ((p.RedBye || p.WhiteBye) && m.ID == "") {
 			continue
 		}
-		if stagesizes[p.StageID] == nil {
-			stagesizes[p.StageID] = map[int]int{}
+		if stageSizes[p.StageID] == nil {
+			stageSizes[p.StageID] = map[int]int{}
 		}
-		stagesizes[p.StageID][p.Round]++
-		if m.Result == nil && (firstOpen[p.StageID] == 0 || p.Round < firstOpen[p.StageID]) {
+		stageSizes[p.StageID][p.Round]++
+		stageMaxRound[p.StageID] = max(stageMaxRound[p.StageID], p.Round)
+		if m.Result == nil && (!hasFirstOpen[p.StageID] || p.Round < firstOpen[p.StageID]) {
 			firstOpen[p.StageID] = p.Round
+			hasFirstOpen[p.StageID] = true
 		}
 	}
 	labels := map[core.EntityID]string{}
 	index := map[core.EntityID]int{}
 	for _, p := range raw {
 		m := st.Matches[p.ID]
-		if st.PracticeOmitted[p.ID] || ((p.RedBye || p.WhiteBye) && m.ID == "") {
+		if st.OmittedMatches[p.ID] || ((p.RedBye || p.WhiteBye) && m.ID == "") {
 			continue
 		}
 		index[p.StageID]++
@@ -264,23 +426,9 @@ func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[c
 		}
 		label := fmt.Sprintf("Bout %d", index[p.StageID])
 		if stage.Kind == core.Elimination {
-			label = fmt.Sprintf("Round %d · Bout %d", p.Round, pos)
-			switch stagesizes[p.StageID][p.Round] {
-			case 4:
-				label = fmt.Sprintf("Quarterfinal %d", pos)
-			case 2:
-				label = fmt.Sprintf("Semifinal %d", pos)
-			case 1:
-				label = fmt.Sprintf("Round %d · Bout %d", p.Round, pos)
-				if p.Round == slices.Max(slices.Collect(maps.Keys(stagesizes[p.StageID]))) {
-					label = "Final"
-				}
-			}
-			if a.Format == "opening-split" && stage.ConsolationOf == "" && p.Round == 1 {
-				label = fmt.Sprintf("Opening pair %d", pos)
-			}
+			label = eliminationRoundLabel(format, stage, p.Round, pos, stageMaxRound[p.StageID], stageSizes[p.StageID][p.Round])
 		}
-		if a.Format == "team" && pos >= 1 && pos <= 5 {
+		if format == "team" && pos >= 1 && pos <= 5 {
 			label = []string{"Senpo", "Jiho", "Chuken", "Fukusho", "Taisho"}[pos-1]
 		}
 		red, white := p.RedID, p.WhiteID
@@ -288,10 +436,10 @@ func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[c
 			red, white = m.RedID, m.WhiteID
 		}
 		ready := p.ReadyToCall && m.Result == nil && !m.Started && available(red) && available(white) && !p.ParticipantConflict
-		if stage.Kind == core.Elimination && firstOpen[stage.ID] != p.Round {
+		if stage.Kind == core.Elimination && (!hasFirstOpen[stage.ID] || firstOpen[stage.ID] != p.Round) {
 			ready = false
 		}
-		rows = append(rows, QueueRow{ID: p.ID, StageID: p.StageID, Group: a.Group, Stage: stage.Name, Label: label, Position: pos, Round: p.Round, RedID: red, WhiteID: white, Red: names[red], White: names[white], Ready: ready, Done: m.Result != nil, Started: m.Started, Conflict: p.ParticipantConflict})
+		rows = append(rows, QueueRow{ID: p.ID, StageID: p.StageID, Group: div.Name, Stage: stage.Name, Label: label, Position: pos, Round: p.Round, RedID: red, WhiteID: white, Red: names[red], White: names[white], Ready: ready, Done: m.Result != nil, Started: m.Started, Conflict: p.ParticipantConflict})
 		labels[p.ID] = stage.Name + " " + label
 	}
 	feed := func(s core.ScheduleSlot) string {
@@ -341,11 +489,19 @@ func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[c
 		for end < len(rows) && rows[end].StageID == rows[start].StageID && rows[end].Round == rows[start].Round {
 			end++
 		}
-		var last uint64
+		var lastHLC core.HLC
+		var lastID core.EventID
+		hasStarted := false
 		split := start
 		for i := start; i < end; i++ {
-			if seq := st.Matches[rows[i].ID].StartEvent.Seq; seq > last {
-				last = seq
+			m := st.Matches[rows[i].ID]
+			if !m.StartEvent.Valid() {
+				continue
+			}
+			if !hasStarted || core.CompareEventOrder(m.StartHLC, m.StartEvent, lastHLC, lastID) > 0 {
+				hasStarted = true
+				lastHLC = m.StartHLC
+				lastID = m.StartEvent
 				split = i + 1
 			}
 		}
@@ -358,14 +514,14 @@ func activityQueue(st core.TournamentState, a core.PracticeActivity, names map[c
 	return rows
 }
 
-func placements(st core.TournamentState, a core.PracticeActivity, rows []QueueRow, names map[core.EntityID]string) []Placement {
+func placements(st core.TournamentState, div core.Division, format string, rows []QueueRow, names map[core.EntityID]string) []Placement {
 	var out []Placement
-	if a.Format == "team" {
+	if format == "team" {
 		return out
 	}
 	for _, id := range slices.Sorted(maps.Keys(st.Stages)) {
 		stage := st.Stages[id]
-		if stage.DivisionID != a.ID {
+		if stage.DivisionID != div.ID {
 			continue
 		}
 		if stage.Kind == core.RoundRobin {
@@ -373,20 +529,14 @@ func placements(st core.TournamentState, a core.PracticeActivity, rows []QueueRo
 				if st.Pools[pool].StageID != id {
 					continue
 				}
-				standings, err := st.PoolStandings(pool)
+				standings, complete, err := st.PoolStandingsStatus(pool)
 				if err != nil {
 					continue
 				}
-				pairs := len(standings) * (len(standings) - 1) / 2
-				for _, m := range st.Matches {
-					if m.PoolID == pool && m.Result != nil && !slices.Contains(st.PracticePoolExclusions[pool], m.RedID) && !slices.Contains(st.PracticePoolExclusions[pool], m.WhiteID) {
-						pairs--
-					}
-				}
 				for _, r := range standings {
-					p := Placement{Group: a.Group, Label: fmt.Sprintf("Pool place %d", r.Rank), Name: names[r.CompetitorID]}
+					p := Placement{Group: div.Name, Label: fmt.Sprintf("Pool place %d", r.Rank), Name: names[r.CompetitorID]}
 					switch {
-					case pairs > 0:
+					case !complete:
 						p.Pending = "Pool in progress"
 					case r.NeedsScore:
 						p.Pending = "Awaiting paper score"
@@ -403,7 +553,6 @@ func placements(st core.TournamentState, a core.PracticeActivity, rows []QueueRo
 		last := 0
 		review := map[core.EntityID]bool{}
 		for _, r := range rows {
-
 			if r.Conflict {
 				review[r.ID] = true
 			}
@@ -413,7 +562,7 @@ func placements(st core.TournamentState, a core.PracticeActivity, rows []QueueRo
 			label = "Consolation winner"
 		}
 		emit := func(label string, entrant, source core.EntityID) {
-			p := Placement{Group: a.Group, Label: label, Name: names[entrant]}
+			p := Placement{Group: div.Name, Label: label, Name: names[entrant]}
 			if review[source] {
 				p.Name = ""
 				p.Pending = "Pairing under review"
@@ -455,7 +604,7 @@ func placements(st core.TournamentState, a core.PracticeActivity, rows []QueueRo
 				}
 				for _, slot := range []core.ScheduleSlot{st.Schedule[r.ID].Red, st.Schedule[r.ID].White} {
 					semi := st.Matches[slot.WinnerOf]
-					if slot.WinnerOf == "" || st.Schedule[slot.WinnerOf].StageID != id || (a.Format == "opening-split" && st.Schedule[slot.WinnerOf].Round == 1) {
+					if slot.WinnerOf == "" || st.Schedule[slot.WinnerOf].StageID != id || (format == "opening-split" && st.Schedule[slot.WinnerOf].Round == 1) {
 						continue
 					}
 					var loser core.EntityID

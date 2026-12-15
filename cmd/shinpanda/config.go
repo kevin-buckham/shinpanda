@@ -96,6 +96,26 @@ func saveSettings(path string, value settings) error {
 		return err
 	}
 	fields["startup_check_enabled"] = json.RawMessage(strconv.FormatBool(value.StartupCheckEnabled))
+	return writeSettingsJSON(path, fields)
+}
+
+// resetSettings explicitly replaces a corrupt regular settings file with valid
+// defaults. It still refuses directories or special files like named pipes.
+func resetSettings(path string, value settings) error {
+	if info, err := os.Stat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			return errors.New("settings must be a regular file")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check settings file: %w", err)
+	}
+	fields := map[string]json.RawMessage{
+		"startup_check_enabled": json.RawMessage(strconv.FormatBool(value.StartupCheckEnabled)),
+	}
+	return writeSettingsJSON(path, fields)
+}
+
+func writeSettingsJSON(path string, fields map[string]json.RawMessage) error {
 	data, err := json.Marshal(fields)
 	if err != nil {
 		return fmt.Errorf("encode settings: %w", err)

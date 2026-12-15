@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // TeamForfeitConfirmation captures the progression the court saw at the end
@@ -78,7 +79,8 @@ func (s *TournamentState) confirmTeamForfeits(e Event) error {
 		outcome := RecordedOutcome{Kind: OutcomeFusen, Affected: affected}
 		rules := entry.Rules
 		result := DeriveResult(b.RedID, b.WhiteID, BoutScore{}, outcome, rules)
-		s.setMatch(Match{ID: b.ID, StageID: d.StageID, CourtID: d.CourtID, Round: d.Round, RedID: b.RedID, WhiteID: b.WhiteID, Called: s.TeamCalls[b.ID], Rules: &rules, RulesRecorded: true, ResultEvent: e.ID, Result: &result, Outcome: &outcome})
+		op := strings.TrimSpace(e.Operator)
+		s.setMatch(Match{ID: b.ID, StageID: d.StageID, CourtID: d.CourtID, Round: d.Round, RedID: b.RedID, WhiteID: b.WhiteID, Called: s.TeamCalls[b.ID], Rules: &rules, RulesRecorded: true, ResultEvent: e.ID, ResultHLC: e.HLC, ConfirmedOperator: op, LatestOperator: op, Result: &result, Outcome: &outcome})
 	}
 	s.freezeConsumedTeamForfeits(d.ID)
 	s.refreshSchedule(e.ID)

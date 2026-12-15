@@ -380,3 +380,39 @@ func requireOnlyBackup(t *testing.T, dir string) {
 		t.Fatalf("unexpected backup directory entries: %v", entries)
 	}
 }
+
+func TestReadTransactionsDoNotTakeWriteLocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log.db")
+	writer := openStoreAt(t, path)
+	reader := openStoreAt(t, path)
+	// Hold an exclusive write transaction open on writer.
+	tx, err := writer.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollback(tx)
+	if _, err := tx.Exec("UPDATE bout_projection SET revision = revision WHERE id = 1"); err != nil {
+		t.Fatal(err)
+	}
+	// Pure reads on reader must succeed without waiting for writer's lock.
+	if _, _, err := reader.PublicTrust(); err != nil {
+		t.Fatalf("PublicTrust blocked by write lock: %v", err)
+	}
+	if _, _, err := reader.RestoreLog(nil); err != nil {
+		t.Fatalf("RestoreLog blocked by write lock: %v", err)
+	}
+	if _, err := reader.CurrentTournament(); err != nil {
+		t.Fatalf("CurrentTournament blocked by write lock: %v", err)
+	}
+	if _, _, err := reader.AppliedRequest("missing"); err != nil {
+		t.Fatalf("AppliedRequest blocked by write lock: %v", err)
+	}
+}
+
+func TestEmptyWriteBatchNoop(t *testing.T) {
+	s := openStoreAt(t, filepath.Join(t.TempDir(), "log.db"))
+	events, err := s.WriteBatch("main", nil, nil, 1000)
+	if err != nil || len(events) != 0 {
+		t.Fatalf("WriteBatch(empty) = %v, %v", events, err)
+	}
+}

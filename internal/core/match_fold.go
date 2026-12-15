@@ -16,7 +16,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	if err != nil {
 		return err
 	}
-	if s.PracticeOmitted[ref.MatchID] {
+	if s.OmittedMatches[ref.MatchID] {
 		return fmt.Errorf("this assignment was closed after a withdrawal")
 	}
 	m, ok := s.Matches[ref.MatchID]
@@ -99,6 +99,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	case MatchStarted:
 		if !m.Started {
 			m.StartEvent = e.ID
+			m.StartHLC = e.HLC
 		}
 		m.Started = true
 	case ScorecardCorrected:
@@ -190,6 +191,12 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		}
 		m.Outcome = &p.Outcome
 		m.ResultEvent = e.ID
+		m.ResultHLC = e.HLC
+		op := strings.TrimSpace(e.Operator)
+		m.LatestOperator = op
+		if !resultEdit {
+			m.ConfirmedOperator = op
+		}
 		for _, flag := range result.Flags {
 			s.Diagnostics = append(s.Diagnostics, Diagnostic{e.ID, flag})
 		}
@@ -204,6 +211,9 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		m.Outcome = nil
 		m.InjuryEvent = EventID{}
 		m.ResultEvent = EventID{}
+		m.ResultHLC = HLC{}
+		m.ConfirmedOperator = ""
+		m.LatestOperator = ""
 	default:
 		return fmt.Errorf("unsupported match event %s", e.Type)
 	}

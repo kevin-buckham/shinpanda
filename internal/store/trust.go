@@ -108,7 +108,7 @@ func commit(tx *sql.Tx) error {
 
 // PublicTrust returns the original main table and enrolled verification keys.
 func (s *Store) PublicTrust() (core.DeviceID, core.KeyRing, error) {
-	tx, err := s.db.Begin()
+	tx, err := s.beginRead()
 	if err != nil {
 		return "", nil, fmt.Errorf("begin public trust read: %w", err)
 	}

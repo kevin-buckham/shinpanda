@@ -1,14 +1,17 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/kevin-buckham/shinpanda/internal/core"
 	"github.com/kevin-buckham/shinpanda/internal/startupcheck"
 	"github.com/kevin-buckham/shinpanda/internal/storagecheck"
 )
@@ -105,4 +108,42 @@ func testStatusHandler(s *scan, host, path string, prefs settings, err error, qu
 	mux := http.NewServeMux()
 	mountStatus(mux, s, path, prefs, err, quit)
 	return protectLocal(host, mux)
+}
+
+func TestCorruptSettingsCanBeResetFromStatusPage(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := startCheck(dir, false, nil)
+	h := testStatusHandler(s, "127.0.0.1:54321", path, settings{}, errors.New("decode settings"), func() {})
+	page := httptest.NewRecorder()
+	h.ServeHTTP(page, httptest.NewRequest("GET", "http://127.0.0.1:54321/status", nil))
+	if !strings.Contains(page.Body.String(), "Reset settings to defaults") {
+		t.Fatal("status page did not offer reset action for corrupt settings")
+	}
+	r := httptest.NewRequest("POST", "http://127.0.0.1:54321/settings", strings.NewReader(url.Values{"action": {"reset"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("reset status = %d", w.Code)
+	}
+	loaded, err := loadSettings(path)
+	if err != nil || !loaded.StartupCheckEnabled {
+		t.Fatalf("after reset: %+v, %v", loaded, err)
+	}
+}
+
+func TestProjectMarksHandlesEncho(t *testing.T) {
+	m := core.Match{RedID: "r", WhiteID: "w"}
+	got := projectMarks(m, []core.ScoreMark{
+		{Kind: core.PointAwarded, CompetitorID: "r", Target: "men"},
+		{Kind: core.EnchoStarted},
+		{Kind: core.HansokuGiven, CompetitorID: "w"},
+	})
+	if len(got) != 3 || got[1].Side != "" || got[1].Type != "encho" || got[2].Side != "white" || got[2].Type != "hansoku" {
+		t.Fatalf("unexpected projected marks: %+v", got)
+	}
 }

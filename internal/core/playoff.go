@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// PracticePoolPlacement records the finishing order the organizer observed in a playoff.
-type PracticePoolPlacement struct {
-	PoolID   EntityID   `json:"poolID"`
+// PoolPlayoffPlacement records the finishing order the organizer observed in a playoff.
+type PoolPlayoffPlacement struct {
+	PoolID   EntityID   `json:"pool_id"`
 	Rank     int        `json:"rank"`
 	Revision string     `json:"revision"`
 	Previous string     `json:"previous,omitempty"`
@@ -21,7 +21,7 @@ type PracticePoolPlacement struct {
 // PoolPlayoff is a group of tied competitors and the latest applicable signed decision.
 // Previous is the decision that an edit must replace. Initials are empty before a decision.
 type PoolPlayoff struct {
-	PracticePoolPlacement
+	PoolPlayoffPlacement
 	Initials string `json:"initials,omitempty"`
 }
 
@@ -34,6 +34,11 @@ func (s TournamentState) PoolPlayoffs(id EntityID) []PoolPlayoff {
 	return s.poolPlayoffs(id, rows)
 }
 
+// PoolStandingsStatus returns the pool's ranked rows and whether every eligible pair has a result.
+func (s TournamentState) PoolStandingsStatus(id EntityID) ([]Standing, bool, error) {
+	return s.poolStandings(id)
+}
+
 func (s TournamentState) poolRevision(id EntityID) string {
 	// Including the accepted result events invalidates a decision even after a mark-only correction.
 	pool := s.Pools[id]
@@ -44,12 +49,14 @@ func (s TournamentState) poolRevision(id EntityID) string {
 			refs[mid] = m.ResultEvent
 		}
 	}
+	exclusions := slices.Sorted(slices.Values(s.PoolExclusions[id]))
 	// encoding/json sorts string map keys. Every field below has a total JSON encoding.
 	data, _ := json.Marshal(struct {
-		Pool    Pool
-		Rules   PoolRules
-		Results map[EntityID]EventID
-	}{pool, div.PoolRules, refs})
+		Pool       Pool
+		Rules      PoolRules
+		Results    map[EntityID]EventID
+		Exclusions []EntityID
+	}{pool, div.PoolRules, refs, exclusions})
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])
 }
@@ -61,7 +68,7 @@ func (s TournamentState) poolPlayoffs(id EntityID, rows []Standing) []PoolPlayof
 			continue
 		}
 		if len(decisions) == 0 || decisions[len(decisions)-1].Rank != row.Rank {
-			decisions = append(decisions, PoolPlayoff{PracticePoolPlacement: PracticePoolPlacement{PoolID: id, Rank: row.Rank}})
+			decisions = append(decisions, PoolPlayoff{PoolPlayoffPlacement: PoolPlayoffPlacement{PoolID: id, Rank: row.Rank}})
 		}
 		i := len(decisions) - 1
 		decisions[i].Order = append(decisions[i].Order, row.CompetitorID)
@@ -82,7 +89,7 @@ func (s TournamentState) poolPlayoffs(id EntityID, rows []Standing) []PoolPlayof
 	return decisions
 }
 
-func (s *TournamentState) recordPoolPlacement(e Event, p PracticePoolPlacement) error {
+func (s *TournamentState) recordPoolPlacement(e Event, p PoolPlayoffPlacement) error {
 	if strings.TrimSpace(e.Operator) == "" {
 		return errors.New("enter the volunteer’s initials")
 	}
@@ -98,7 +105,7 @@ func (s *TournamentState) recordPoolPlacement(e Event, p PracticePoolPlacement) 
 		}
 		p.Order = slices.Clone(p.Order)
 		p.Previous = e.ID.String()
-		s.PlayoffDecisions = append(s.PlayoffDecisions, PoolPlayoff{PracticePoolPlacement: p, Initials: strings.TrimSpace(e.Operator)})
+		s.PlayoffDecisions = append(s.PlayoffDecisions, PoolPlayoff{PoolPlayoffPlacement: p, Initials: strings.TrimSpace(e.Operator)})
 		s.refreshSchedule(e.ID)
 		return nil
 	}

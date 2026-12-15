@@ -36,6 +36,12 @@ type BoutScore struct {
 	Encho        int `json:"encho"`
 }
 
+// Totals returns the combined ippon totals for red and white, including
+// points awarded from opponent hansoku (two hansoku = one ippon).
+func (s BoutScore) Totals() (red, white int) {
+	return s.RedIppon + s.WhiteHansoku/2, s.WhiteIppon + s.RedHansoku/2
+}
+
 // Validate checks the counters and whether the combined ippon totals fit.
 func (s BoutScore) Validate() error {
 	if s.RedIppon < 0 || s.WhiteIppon < 0 || s.RedHansoku < 0 || s.WhiteHansoku < 0 || s.Encho < 0 {
@@ -97,7 +103,7 @@ func (o RecordedOutcome) ValidateScore(red, white EntityID, score BoutScore, rul
 	if err := score.Validate(); err != nil {
 		return err
 	}
-	r, w := score.RedIppon+score.WhiteHansoku/2, score.WhiteIppon+score.RedHansoku/2
+	r, w := score.Totals()
 	if o.Kind == OutcomePoints && o.Winner == "" && r == w {
 		return errors.New("level score needs a recorded winner or draw")
 	}
@@ -129,8 +135,8 @@ func DeriveResult(red, white EntityID, score BoutScore, o RecordedOutcome, rules
 }
 
 func deriveResult(red, white EntityID, score BoutScore, o RecordedOutcome, rules MatchRules, unreported bool) MatchResult {
-	result := MatchResult{ScoreUnreported: unreported, Kind: o.Kind, RedIppon: score.RedIppon + score.WhiteHansoku/2, WhiteIppon: score.WhiteIppon + score.RedHansoku/2}
-	r, w := result.RedIppon, result.WhiteIppon
+	r, w := score.Totals()
+	result := MatchResult{ScoreUnreported: unreported, Kind: o.Kind, RedIppon: r, WhiteIppon: w}
 	if r > rules.IpponToWin || w > rules.IpponToWin || (r == rules.IpponToWin && w == rules.IpponToWin) {
 		result.Flags = append(result.Flags, "Score exceeds the match's ippon limit.")
 	}

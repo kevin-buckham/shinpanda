@@ -10,7 +10,7 @@ func (s *Store) CurrentTournament() (core.TournamentState, error) {
 	var state core.TournamentState
 	s.reducerMu.Lock()
 	defer s.reducerMu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.beginRead()
 	if err != nil {
 		return state, err
 	}
@@ -28,6 +28,32 @@ func (s *Store) CurrentTournament() (core.TournamentState, error) {
 		return state, err
 	}
 	return r.TournamentSnapshot()
+}
+
+// AppliedRequest reports whether a request ID has already been applied in the
+// verified canonical log (including across synced or recovered writers).
+func (s *Store) AppliedRequest(id string) (core.Event, bool, error) {
+	s.reducerMu.Lock()
+	defer s.reducerMu.Unlock()
+	tx, err := s.beginRead()
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	defer rollback(tx)
+	revision, _, err := projectionRevision(tx)
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	main, keys, err := publicTrust(tx)
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	r, err := s.verifiedReducer(tx, revision, main, keys)
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	e, ok := r.AppliedRequest(id)
+	return e, ok, nil
 }
 
 // RecordedEvent reads a signed envelope by its identity for attribution.

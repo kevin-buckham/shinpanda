@@ -75,14 +75,17 @@ func (s *TournamentState) roster(e Event, edits fieldHistory, main DeviceID) err
 		if !s.validCompetitor(p) {
 			return fmt.Errorf("invalid competitor name, dojo, club or external ID")
 		}
+		if p.RegistrationOrder == 0 {
+			p.RegistrationOrder = len(s.Competitors) + 1
+		}
 		return setNew(s.Competitors, p.ID, p)
 	case CompetitorEdited:
 		p, err := decode[CompetitorPatch](e)
 		if err != nil {
 			return err
 		}
-		if e.ID.Device != main && (p.Rank != nil || p.ExternalIDs != nil) {
-			return fmt.Errorf("rank and external IDs require main table")
+		if e.ID.Device != main && (p.Rank != nil || p.ExternalIDs != nil || p.Withdrawn != nil) {
+			return fmt.Errorf("rank, withdrawal and external IDs require main table")
 		}
 		c, ok := s.Competitors[p.CompetitorID]
 		if !ok {
@@ -96,8 +99,15 @@ func (s *TournamentState) roster(e Event, edits fieldHistory, main DeviceID) err
 		patchString(&c.Name.Reading, p.Reading)
 		patchString(&c.Name.SortKey, p.SortKey)
 		patchString(&c.Rank, p.Rank)
+		patchString(&c.DivisionGroup, p.DivisionGroup)
 		if p.DojoID != nil {
 			c.DojoID = *p.DojoID
+		}
+		if p.NotReady != nil {
+			c.NotReady = *p.NotReady
+		}
+		if p.Withdrawn != nil {
+			c.Withdrawn = *p.Withdrawn
 		}
 		if p.ExternalIDs != nil {
 			c.ExternalIDs = *p.ExternalIDs
