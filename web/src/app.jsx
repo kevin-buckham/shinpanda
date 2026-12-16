@@ -11,6 +11,7 @@ import {
   Previous,
   MarkNotation,
   OperatorContext,
+  winnerLabel,
 } from './Court'
 import Glossary from './Glossary'
 import LaptopStatusModal from './LaptopStatusModal'
@@ -340,6 +341,26 @@ function PracticeGuide({ onReset }) {
   )
 }
 
+function PairNames({ red, white, winner }) {
+  return (
+    <span className="pair-names">
+      <span className={'pair-side-name' + (winner === 'red' ? ' is-winner' : '')}>
+        <span className="tasuki-dot red" aria-label="Red" />
+        {red || 'Awaiting competitor'}
+      </span>
+      <span className="pair-sep" aria-hidden="true">
+        vs
+      </span>
+      <span
+        className={'pair-side-name' + (winner === 'white' ? ' is-winner' : '')}
+      >
+        <span className="tasuki-dot white" aria-label="White" />
+        {white || 'Awaiting competitor'}
+      </span>
+    </span>
+  )
+}
+
 function Order({
   session,
   call,
@@ -350,6 +371,7 @@ function Order({
   onPlan,
 }) {
   const queue = session.queue || []
+  const boutByID = new Map((session.bouts || []).map((b) => [b.id, b]))
   const firstReadyByRound = new Map()
   for (const q of queue) {
     const key = `${q.stageID}:${q.round}`
@@ -363,16 +385,33 @@ function Order({
       q.ready &&
       firstReadyByRound.has(roundKey) &&
       firstReadyByRound.get(roundKey) !== q.id
+    const finished = q.done ? boutByID.get(q.id) : null
     return (
       <article key={q.id} className={q.ready || q.done ? '' : 'waiting'}>
         <small>{[q.group, q.stage, q.label].filter(Boolean).join(' · ')}</small>
         <h3>
-          {q.red || q.redFeed || 'Awaiting competitor'} /{' '}
-          {q.white || q.whiteFeed || 'Awaiting competitor'}
+          <PairNames
+            red={q.red || q.redFeed}
+            white={q.white || q.whiteFeed}
+            winner={finished?.winner}
+          />
         </h3>
         {q.conflict && <strong>Pairing needs review</strong>}
         {q.done ? (
-          <button onClick={() => inspect(q.id)}>View scorecard</button>
+          <div className="row spread">
+            {finished && (
+              <span className="bout-outcome-line">
+                <strong>{winnerLabel(finished)}</strong>
+                {finished.scoreKnown && (
+                  <span className="muted">
+                    {' '}
+                    · {finished.redPoints}–{finished.whitePoints}
+                  </span>
+                )}
+              </span>
+            )}
+            <button onClick={() => inspect(q.id)}>View scorecard</button>
+          </div>
         ) : q.ready ? (
           <div className="buttons">
             {!session.activeBout && (
@@ -849,7 +888,9 @@ function App() {
 
   const bouts = session?.bouts || []
   const active = bouts.find((b) => b.id === session?.activeBout)
-  const completedCount = bouts.filter((b) => b.winner).length
+  const completedBouts = bouts.filter((b) => b.winner)
+  const completedCount = completedBouts.length
+  const lastCompleted = completedBouts[completedBouts.length - 1] || null
   const hasDraw = (session?.activities || []).length > 0
   const isSimpleWhiteboard = session?.mode === 'whiteboard' && !hasDraw
 
@@ -1108,7 +1149,11 @@ function App() {
                         send={send}
                       />
                     ) : quickBout || !upcoming.length ? (
-                      <Pair send={send} roster={session.roster || []} />
+                      <Pair
+                        send={send}
+                        roster={session.roster || []}
+                        lastBout={lastCompleted}
+                      />
                     ) : null}
                     {upcoming.length > 0 && (
                       <section>
@@ -1119,8 +1164,10 @@ function App() {
                               {q.group} · {q.label}
                             </small>
                             <h3>
-                              {q.red || q.redFeed || 'Awaiting competitor'} /{' '}
-                              {q.white || q.whiteFeed || 'Awaiting competitor'}
+                              <PairNames
+                                red={q.red || q.redFeed}
+                                white={q.white || q.whiteFeed}
+                              />
                             </h3>
                             {q.ready && !paper && (
                               <div className="buttons">

@@ -549,7 +549,9 @@ export default function Preparation({
   ];
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState("");
+  const [filter, setFilter] = useState("");
   const [pendingLateIDs, setPendingLateIDs] = useState([]);
+  const query = filter.trim().toLowerCase();
 
   async function submit(data) {
     try {
@@ -610,21 +612,51 @@ export default function Preparation({
       </section>
       <section>
         <h2>Registered competitors</h2>
-        <label className="all-divisions">
-          <input
-            type="checkbox"
-            checked={showAll}
-            onChange={(e) => setShowAll(e.target.checked)}
-          />
-          Show all divisions
-        </label>
-        {(showAll ? groups : [group]).map((division) => {
-          const people = roster.filter((p) => p.group === division);
+        <div className="roster-tools">
+          <label className="all-divisions">
+            <input
+              type="checkbox"
+              checked={showAll || Boolean(query)}
+              disabled={Boolean(query)}
+              onChange={(e) => setShowAll(e.target.checked)}
+            />
+            Show all divisions
+          </label>
+          {roster.length >= 8 && (
+            <input
+              type="search"
+              className="roster-search"
+              aria-label="Filter registered competitors"
+              placeholder="Filter name or dojo…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+        </div>
+        {query &&
+          !roster.some(
+            (p) =>
+              entrantLabel(p, roster).toLowerCase().includes(query) ||
+              (p.dojo || "").toLowerCase().includes(query),
+          ) && <p className="muted">No matching competitors.</p>}
+        {(showAll || query ? groups : [group]).map((division) => {
+          const divisionPeople = roster.filter((p) => p.group === division);
+          const people = query
+            ? divisionPeople.filter(
+                (p) =>
+                  entrantLabel(p, roster).toLowerCase().includes(query) ||
+                  (p.dojo || "").toLowerCase().includes(query),
+              )
+            : divisionPeople;
+          if (query && people.length === 0) return null;
           const saved = session.activities?.some((a) => a.group === division);
           return (
             <div key={division} className="prep-group">
               <h3>
-                {division} <small>({people.length})</small>
+                {division}{" "}
+                <small>
+                  ({query ? `${people.length}/${divisionPeople.length}` : people.length})
+                </small>
               </h3>
               {people.length === 0 && <p>No competitors yet.</p>}
               {people.map((p) =>

@@ -92,22 +92,96 @@ function defaultOutcomeFor(b, paper) {
   return ''
 }
 
-export function Pair({ send, roster = [], showTitle = true }) {
+export function Pair({ send, roster = [], showTitle = true, lastBout = null }) {
   const [selected, choose] = useState({ red: '', white: '' })
+  const [names, setNames] = useState({ red: '', white: '' })
+  const whiteInputRef = useRef(null)
+
+  function findRosterID(name) {
+    if (!name) return ''
+    const matches = roster.filter(
+      (p) => p.name === name && p.status !== 'withdrawn',
+    )
+    return matches.length === 1 ? matches[0].id : ''
+  }
+
+  function startRematch() {
+    if (!lastBout) return
+    const redID = findRosterID(lastBout.red)
+    const whiteID = findRosterID(lastBout.white)
+    send({
+      action: 'start',
+      red: lastBout.red,
+      white: lastBout.white,
+      ...(redID ? { redID } : {}),
+      ...(whiteID ? { whiteID } : {}),
+    })
+  }
+
+  function keepWinner() {
+    if (!lastBout || !lastBout.winner || lastBout.winner === 'draw') return
+    const winnerName = lastBout[lastBout.winner]
+    if (!winnerName) return
+    const winnerID = findRosterID(winnerName)
+    if (winnerID) {
+      choose({ red: winnerID, white: '' })
+      setNames({ red: '', white: '' })
+    } else {
+      choose({ red: '', white: '' })
+      setNames({ red: winnerName, white: '' })
+    }
+    requestAnimationFrame(() => whiteInputRef.current?.focus())
+  }
+
+  const canKeepWinner =
+    lastBout &&
+    !lastBout.isTeam &&
+    lastBout.winner &&
+    lastBout.winner !== 'draw' &&
+    Boolean(lastBout[lastBout.winner])
+
   return (
     <form
       className="pair-form"
       onSubmit={(e) => {
         e.preventDefault()
-        const data = fields(e.currentTarget)
+        const payload = { action: 'start' }
         sides.forEach((s) => {
-          if (selected[s])
-            data[s] = roster.find((p) => p.id === selected[s]).name
+          if (selected[s]) {
+            const p = roster.find((x) => x.id === selected[s])
+            payload[s + 'ID'] = selected[s]
+            payload[s] = p ? p.name : ''
+          } else {
+            payload[s] = names[s].trim()
+          }
         })
-        send({ action: 'start', ...data })
+        if (!payload.red || !payload.white) return
+        send(payload)
       }}
     >
-      {showTitle && <h2>Start a bout</h2>}
+      <div className="row spread">
+        {showTitle && <h2>Start a bout</h2>}
+        {lastBout && !lastBout.isTeam && (
+          <div className="buttons">
+            <button
+              type="button"
+              onClick={startRematch}
+              title={`Start ${lastBout.red} vs ${lastBout.white} again`}
+            >
+              Rematch
+            </button>
+            {canKeepWinner && (
+              <button
+                type="button"
+                onClick={keepWinner}
+                title={`Keep ${lastBout[lastBout.winner]} on Red and pick next challenger`}
+              >
+                Winner stays ({lastBout[lastBout.winner]})
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       <div className="columns">
         {sides.map((side) => (
           <div key={side} className={'pair-side ' + side}>
@@ -139,9 +213,14 @@ export function Pair({ send, roster = [], showTitle = true }) {
               <label>
                 {side === 'red' ? 'Red (aka)' : 'White (shiro)'} competitor
                 <input
+                  ref={side === 'white' ? whiteInputRef : undefined}
                   required
                   name={side}
                   autoComplete="off"
+                  value={names[side]}
+                  onChange={(e) =>
+                    setNames((cur) => ({ ...cur, [side]: e.target.value }))
+                  }
                   placeholder={side === 'red' ? 'e.g. Mara Chen' : 'e.g. Emi Kato'}
                 />
               </label>
@@ -161,6 +240,9 @@ export function ResultForm({
   paper = false,
   onCancel,
   extraAction,
+  tiedAtExpiry = false,
+  canExtend = false,
+  onStartEncho,
 }) {
   const notation = useContext(MarkNotation)
   const { operatorName, attributionPolicy } = useContext(OperatorContext)
@@ -270,6 +352,52 @@ export function ResultForm({
           {onCancel && (
             <button type="button" onClick={onCancel}>
               Cancel
+            </button>
+          )}
+        </div>
+      )}
+      {compactLive && tiedAtExpiry && (
+        <div
+          className="tied-quick-bar buttons"
+          role="group"
+          aria-label="Quick tied-bout decisions"
+        >
+          <span className="confirm-label">Tied at time:</span>
+          {canExtend && onStartEncho && (
+            <button type="button" onClick={onStartEncho}>
+              Start Encho
+            </button>
+          )}
+          <button
+            type="button"
+            aria-pressed={outcome === 'red-hantei'}
+            onClick={() => {
+              setTouchedOutcome(true)
+              setOutcome('red-hantei')
+            }}
+          >
+            Red Hantei
+          </button>
+          <button
+            type="button"
+            aria-pressed={outcome === 'white-hantei'}
+            onClick={() => {
+              setTouchedOutcome(true)
+              setOutcome('white-hantei')
+            }}
+          >
+            White Hantei
+          </button>
+          {b.allowDraw && (
+            <button
+              type="button"
+              aria-pressed={outcome === 'draw'}
+              onClick={() => {
+                setTouchedOutcome(true)
+                setOutcome('draw')
+              }}
+            >
+              Draw
             </button>
           )}
         </div>
@@ -648,12 +776,29 @@ export function Court({ bout: b, send, assignment }) {
     }
   }, [b.marks, selectedMark])
 
+  // Esc closes open inline popovers/confirmations without touching active dialogs.
+  useEffect(() => {
+    if (!selectedMark && !confirmSwap && !extraMarkOpen) return
+    function onKey(e) {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
+      setSelectedMark(null)
+      setConfirmSwap(false)
+      setExtraMarkOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedMark, confirmSwap, extraMarkOpen])
+
   const displaySides = flipped ? ['white', 'red'] : ['red', 'white']
   const undoableMarks = (b.marks || []).filter(
     (m) => m.type !== 'encho' && m.origin && !m.torikeshi,
   )
   const lastUndoable = undoableMarks[undoableMarks.length - 1]
   const showConfirmPanel = paper || decided || expired || manualConfirm
+  const canExtendEncho =
+    (b.encho || 0) < (b.enchoLimit ?? -1) || (b.enchoLimit ?? -1) < 0
+  const tiedAtExpiry =
+    expired && !paper && !decided && b.redPoints === b.whitePoints
 
   function ensureOperator(isCorrectionOrOverride) {
     if (
@@ -1007,6 +1152,15 @@ export function Court({ bout: b, send, assignment }) {
             bout={b}
             send={send}
             paper={paper}
+            tiedAtExpiry={tiedAtExpiry}
+            canExtend={canExtendEncho}
+            onStartEncho={() =>
+              send({
+                action: 'encho',
+                boutID: b.id,
+                initials: operatorName || '',
+              })
+            }
             onCancel={
               !paper && !decided && !expired
                 ? () => setManualConfirm(false)

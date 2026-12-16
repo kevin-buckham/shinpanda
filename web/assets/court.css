@@ -760,6 +760,49 @@ small {
   padding: 0.6rem 0.8rem;
   margin: 0.5rem 0 0;
 }
+.tied-quick-bar {
+  margin-bottom: 0.55rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--border);
+}
+.pair-names {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+  font-weight: 500;
+}
+.pair-side-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.pair-side-name.is-winner {
+  font-weight: 800;
+}
+.pair-sep {
+  color: var(--muted);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+.tasuki-dot {
+  display: inline-block;
+  width: 0.68rem;
+  height: 0.68rem;
+  border-radius: 999px;
+  flex: none;
+}
+.tasuki-dot.red {
+  background: var(--red);
+  border: 1.5px solid var(--red);
+}
+.tasuki-dot.white {
+  background: #ffffff;
+  border: 1.5px solid #48566e;
+}
+.bout-outcome-line {
+  font-size: 0.92rem;
+}
 .paper-mode-group {
   margin: 0.75rem 0;
 }
@@ -1407,6 +1450,10 @@ small {
 }
 [data-theme='dark'] .waiting {
   background: #0f1728;
+}
+[data-theme='dark'] .tasuki-dot.white {
+  background: #ffffff;
+  border-color: #cbd5e8;
 }
 [data-theme='dark'] [role='alert'] {
   background: #2e171d;

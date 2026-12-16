@@ -112,6 +112,37 @@ export default function Timer({
     return () => clearInterval(id)
   }, [clock.end, soundOn])
 
+  const prevEnchoRef = useRef(bout.encho || 0)
+  useEffect(() => {
+    const nextEncho = bout.encho || 0
+    if (nextEncho > prevEnchoRef.current) {
+      const duration = bout.enchoSeconds || 180
+      setConfirmReset(false)
+      setClock((c) =>
+        c.period >= nextEncho
+          ? c
+          : {
+              end: 0,
+              period: nextEncho,
+              duration,
+              remaining: duration,
+            },
+      )
+    }
+    prevEnchoRef.current = nextEncho
+  }, [bout.encho, bout.enchoSeconds])
+
+  useEffect(() => {
+    if (!confirmReset && !setupOpen) return
+    function onKey(e) {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
+      setConfirmReset(false)
+      setSetupOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmReset, setupOpen])
+
   const period = Math.max(clock.period, bout.encho || 0)
   const decided =
     period > 0

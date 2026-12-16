@@ -138,6 +138,21 @@
   margin: 0.4rem 0;
   background: transparent;
 }
+.club-prep .roster-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+.club-prep .roster-search {
+  width: auto;
+  flex: 1 1 11rem;
+  max-width: 16rem;
+  padding: 0.38rem 0.6rem;
+  font-size: 0.92rem;
+}
 .club-prep .all-divisions {
   display: flex;
   align-items: center;
