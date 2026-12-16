@@ -740,7 +740,7 @@ export function Court({ bout: b, send, assignment }) {
                 onClick={() => setFlipped((f) => !f)}
                 title="Desk display only: flip left/right to match the floor without changing Red/White records"
               >
-                ⇄ Flip
+                ⇄ Flip view
               </button>
               {!b.isTeam && (
                 <button

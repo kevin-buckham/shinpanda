@@ -388,7 +388,7 @@ function Order({
                 onClick={() => call(q, false, true)}
                 title="Start this bout and rotate earlier bouts in this round to the end"
               >
-                Start here
+                Rotate &amp; score
               </button>
             )}
           </div>
@@ -486,7 +486,7 @@ function DaySummary({ session }) {
           <p className="muted">
             {session.completed}/{session.total} bouts ·{' '}
             {(session.roster || []).length} competitors · {activities.length}{' '}
-            {activities.length === 1 ? 'division' : 'divisions'}
+            {activities.length === 1 ? 'activity' : 'activities'}
           </p>
         </div>
         <div className="buttons export-bar">
@@ -939,7 +939,9 @@ function App() {
             >
               {operatorName
                 ? `${formatInitials(operatorName)} · Switch`
-                : 'Sign in'}
+                : attrPolicy === 'all'
+                  ? 'Sign in (required)'
+                  : 'Sign in'}
             </button>
           )}
           <button type="button" onClick={() => setGlossaryOpen(true)}>

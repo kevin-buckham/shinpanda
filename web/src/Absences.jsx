@@ -23,7 +23,10 @@ export default function Absences({ session, submit, people }) {
           <h4>
             {name} withdrawn · {ids.length} {ids.length === 1 ? 'bout' : 'bouts'} (−{minutes} min)
           </h4>
-          <p className="muted">{policy[activity?.format]}</p>
+          <p className="muted">
+            {policy[activity?.format]} Earlier bouts stay on record; no fusen
+            (forfeit) is awarded.
+          </p>
           <ul>
             {rows.map((row, i) => (
               <li key={ids[i]}>
