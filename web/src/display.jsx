@@ -107,7 +107,15 @@ function AJKFLedger({ bout, scoreline, notation, leftSide }) {
   )
 }
 
-function ModernSideCard({ side, name, points, sideLine, notation, isWinner }) {
+function ModernSideCard({
+  side,
+  name,
+  points,
+  sideLine,
+  notation,
+  isWinner,
+  showingFinal,
+}) {
   const isRed = side === 'red'
   let shownEncho = false
   return (
@@ -119,9 +127,14 @@ function ModernSideCard({ side, name, points, sideLine, notation, isWinner }) {
       }
     >
       <div className="tv-side-head">
-        <span className={'tv-tasuki-pill ' + side}>
-          {isRed ? 'RED · AKA' : 'WHITE · SHIRO'}
-        </span>
+        <div className="tv-side-badges">
+          <span className={'tv-tasuki-pill ' + side}>
+            {isRed ? 'RED · AKA' : 'WHITE · SHIRO'}
+          </span>
+          {showingFinal && isWinner && (
+            <span className="tv-winner-badge">WINNER</span>
+          )}
+        </div>
         <div className="tv-marks-inline">
           {sideLine.points.map((pt, i) => {
             const needEncho = pt.encho && !shownEncho
@@ -184,6 +197,7 @@ function DisplayApp() {
     }
   })
   const [controlsHidden, setControlsHidden] = useState(false)
+  const [clearedBoutID, setClearedBoutID] = useState('')
   const [wallTime, setWallTime] = useState(() => wallFmt.format(new Date()))
   const [clockState, setClockState] = useState(null)
   const [now, setNow] = useState(Date.now)
@@ -334,12 +348,18 @@ function DisplayApp() {
 
   const notation = session?.markNotation || 'latin'
   const queue = session?.queue || []
-  const assignment = active ? queue.find((q) => q.id === active.id) : null
+  const completed = bouts.filter((b) => b.winner)
+  const lastCompleted = completed[completed.length - 1] || null
+  const displayBout =
+    active ||
+    (lastCompleted && lastCompleted.id !== clearedBoutID ? lastCompleted : null)
+  const showingFinal = Boolean(!active && displayBout)
+  const assignment = displayBout
+    ? queue.find((q) => q.id === displayBout.id)
+    : null
   const upcoming = queue
     .filter((q) => !q.done && q.id !== active?.id)
     .slice(0, prefs.layout === 'call' ? 6 : 3)
-  const completed = bouts.filter((b) => b.winner)
-  const lastCompleted = completed[completed.length - 1] || null
 
   const remaining = clockState
     ? clockState.end
@@ -350,11 +370,12 @@ function DisplayApp() {
   const clockExpired = remaining === 0
   const period = Math.max(clockState?.period || 0, active?.encho || 0)
 
-  const scoreline = active
-    ? projectScoreline(active.marks || [], circleRule)
+  const scoreline = displayBout
+    ? projectScoreline(displayBout.marks || [], circleRule)
     : null
   const leftSide = prefs.leftSide
   const rightSide = leftSide === 'red' ? 'white' : 'red'
+  const showDeck = prefs.layout === 'call' || upcoming.length > 0
 
   const metaHeading = assignment
     ? [assignment.group, assignment.stage, assignment.label]
@@ -363,13 +384,15 @@ function DisplayApp() {
     : session?.name || 'Shinpanda'
 
   function renderActiveBlock() {
-    if (!active) {
+    if (!displayBout) {
       const nextReady = upcoming.find((q) => q.ready) || upcoming[0]
       return (
         <section className="tv-idle" aria-label="Between bouts">
           <div className="tv-idle-inner">
             <span className="tv-idle-kicker">
-              {nextReady ? 'Up next on ' + (session?.court || 'Court A') : 'Standby'}
+              {nextReady
+                ? 'Up next on ' + (session?.court || 'Court A')
+                : 'Standby'}
             </span>
             {nextReady ? (
               <div className="tv-idle-pair">
@@ -401,40 +424,73 @@ function DisplayApp() {
 
     if (prefs.style === 'ajkf') {
       return (
-        <section className="tv-ajkf-board" aria-label="Live scoreboard">
-          <div className={'tv-ajkf-fighter left ' + leftSide}>
-            <span className="tv-ajkf-tag">
-              {leftSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'}
-            </span>
-            <h2 className="tv-ajkf-name">{active[leftSide]}</h2>
+        <section
+          className={'tv-ajkf-board' + (showingFinal ? ' is-final' : '')}
+          aria-label={showingFinal ? 'Final scoreboard' : 'Live scoreboard'}
+        >
+          <div
+            className={
+              'tv-ajkf-fighter left ' +
+              leftSide +
+              (showingFinal && displayBout.winner === leftSide
+                ? ' is-winner'
+                : '')
+            }
+          >
+            <div className="tv-side-badges">
+              <span className="tv-ajkf-tag">
+                {leftSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'}
+              </span>
+              {showingFinal && displayBout.winner === leftSide && (
+                <span className="tv-winner-badge">WINNER</span>
+              )}
+            </div>
+            <h2 className="tv-ajkf-name">{displayBout[leftSide]}</h2>
           </div>
           <AJKFLedger
-            bout={active}
+            bout={displayBout}
             scoreline={scoreline}
             notation={notation}
             leftSide={leftSide}
           />
-          <div className={'tv-ajkf-fighter right ' + rightSide}>
-            <span className="tv-ajkf-tag">
-              {rightSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'}
-            </span>
-            <h2 className="tv-ajkf-name">{active[rightSide]}</h2>
+          <div
+            className={
+              'tv-ajkf-fighter right ' +
+              rightSide +
+              (showingFinal && displayBout.winner === rightSide
+                ? ' is-winner'
+                : '')
+            }
+          >
+            <div className="tv-side-badges">
+              {showingFinal && displayBout.winner === rightSide && (
+                <span className="tv-winner-badge">WINNER</span>
+              )}
+              <span className="tv-ajkf-tag">
+                {rightSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'}
+              </span>
+            </div>
+            <h2 className="tv-ajkf-name">{displayBout[rightSide]}</h2>
           </div>
         </section>
       )
     }
 
     return (
-      <section className="tv-modern-board" aria-label="Live scoreboard">
+      <section
+        className={'tv-modern-board' + (showingFinal ? ' is-final' : '')}
+        aria-label={showingFinal ? 'Final scoreboard' : 'Live scoreboard'}
+      >
         {[leftSide, rightSide].map((side) => (
           <ModernSideCard
             key={side}
             side={side}
-            name={active[side]}
-            points={active[side + 'Points'] || 0}
+            name={displayBout[side]}
+            points={displayBout[side + 'Points'] || 0}
             sideLine={scoreline[side]}
             notation={notation}
-            isWinner={active.winner === side}
+            isWinner={displayBout.winner === side}
+            showingFinal={showingFinal}
           />
         ))}
       </section>
@@ -567,6 +623,19 @@ function DisplayApp() {
               <option value="bout">1st / bout</option>
             </select>
           </label>
+          {!active && lastCompleted && (
+            <button
+              type="button"
+              onClick={() =>
+                setClearedBoutID((cur) =>
+                  cur === lastCompleted.id ? '' : lastCompleted.id,
+                )
+              }
+              title="Toggle between keeping the last completed bout on screen and Standby"
+            >
+              {showingFinal ? 'Clear result' : 'Show last result'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -606,7 +675,7 @@ function DisplayApp() {
           </div>
           <div className="tv-meta">{metaHeading}</div>
           <div className="tv-clocks">
-            {active && remaining !== null && (
+            {active && remaining !== null ? (
               <div
                 className={
                   'tv-bout-clock ' +
@@ -633,12 +702,19 @@ function DisplayApp() {
                       : 'STOP'}
                 </span>
               </div>
-            )}
+            ) : showingFinal ? (
+              <div className="tv-final-banner" role="status">
+                <span className="tv-final-pill">FINAL</span>
+                <strong>{outcomeSummary(displayBout)}</strong>
+              </div>
+            ) : null}
             <span className="tv-wall-time">{wallTime}</span>
           </div>
         </div>
 
-        <div className="tv-content">
+        <div
+          className={'tv-content' + (!showDeck ? ' single-stage' : '')}
+        >
           {prefs.layout === 'call' ? (
             <>
               {renderDeckBlock()}
@@ -647,7 +723,7 @@ function DisplayApp() {
           ) : (
             <>
               {renderActiveBlock()}
-              {renderDeckBlock()}
+              {showDeck && renderDeckBlock()}
             </>
           )}
         </div>
