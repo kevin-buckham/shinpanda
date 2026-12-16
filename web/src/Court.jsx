@@ -656,46 +656,56 @@ export function Court({ bout: b, send, assignment }) {
           )}
         </div>
         <div className="buttons court-toolbar">
-          <button
-            type="button"
-            aria-pressed={flipped}
-            onClick={() => setFlipped((f) => !f)}
-            title="Desk display only: matches physical left and right without changing Red/White in the match log"
-          >
-            {flipped ? '⇄ Flipped (White left)' : '⇄ Flip left/right'}
-          </button>
-          {!b.isTeam &&
-            (!confirmSwap ? (
+          {confirmSwap ? (
+            <span
+              className="inline-confirm"
+              role="group"
+              aria-label="Confirm tasuki swap"
+            >
+              <span className="confirm-label">
+                Swap Red &amp; White sides and marks?
+              </span>
+              <button type="button" className="danger" onClick={doSwap}>
+                Confirm swap
+              </button>
+              <button type="button" onClick={() => setConfirmSwap(false)}>
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  if ((b.marks || []).length > 0) setConfirmSwap(true)
-                  else doSwap()
-                }}
-                title="Use if competitors lined up in the wrong Red/White tasuki"
+                aria-pressed={flipped}
+                onClick={() => setFlipped((f) => !f)}
+                title="Desk display only: matches physical left and right without changing Red/White in the match log"
               >
-                Swap Red/White tasuki
+                {flipped ? '⇄ Flipped (White left)' : '⇄ Flip left/right'}
               </button>
-            ) : (
-              <span className="inline-confirm">
-                <button type="button" className="danger" onClick={doSwap}>
-                  Confirm tasuki swap
+              {!b.isTeam && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if ((b.marks || []).length > 0) setConfirmSwap(true)
+                    else doSwap()
+                  }}
+                  title="Use if competitors lined up in the wrong Red/White tasuki"
+                >
+                  Swap Red/White tasuki
                 </button>
-                <button type="button" onClick={() => setConfirmSwap(false)}>
-                  Cancel
-                </button>
-              </span>
-            ))}
-          <button
-            type="button"
-            aria-pressed={showHints}
-            onClick={() => setShowHints((h) => !h)}
-          >
-            {showHints ? 'Hide target hints' : 'Target hints'}
-          </button>
-          <button type="button" onClick={() => setPaper(!paper)}>
-            {paper ? 'Score live' : 'Record from paper'}
-          </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={showHints}
+                onClick={() => setShowHints((h) => !h)}
+              >
+                {showHints ? 'Hide target hints' : 'Target hints'}
+              </button>
+              <button type="button" onClick={() => setPaper(!paper)}>
+                {paper ? 'Score live' : 'Record from paper'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 

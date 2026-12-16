@@ -408,8 +408,14 @@ small {
 }
 .inline-confirm {
   display: inline-flex;
-  gap: 0.4rem;
+  gap: 0.5rem;
   align-items: center;
+  flex-wrap: wrap;
+}
+.confirm-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 @keyframes expiry {
   50% {

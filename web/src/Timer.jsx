@@ -251,25 +251,15 @@ export default function Timer({
           </strong>
         </div>
         <div className="buttons clock-controls">
-          <button
-            type="button"
-            className={clock.end ? 'clock-btn stop' : 'clock-btn primary'}
-            disabled={remaining === 0 || decided}
-            onClick={toggle}
-          >
-            {clock.end ? 'Stop (Space)' : 'Start (Space)'}
-          </button>
-          {!clock.end && canExtend && (
-            <button type="button" onClick={startEnchoPeriod}>
-              Prepare Encho
-            </button>
-          )}
-          {!confirmReset ? (
-            <button type="button" onClick={() => setConfirmReset(true)}>
-              Reset
-            </button>
-          ) : (
-            <span className="inline-confirm">
+          {confirmReset ? (
+            <span
+              className="inline-confirm"
+              role="group"
+              aria-label="Confirm clock reset"
+            >
+              <span className="confirm-label">
+                Reset to {formatClock(clock.duration)}?
+              </span>
               <button
                 type="button"
                 className="danger"
@@ -284,30 +274,49 @@ export default function Timer({
                 Cancel
               </button>
             </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={clock.end ? 'clock-btn stop' : 'clock-btn primary'}
+                disabled={remaining === 0 || decided}
+                onClick={toggle}
+              >
+                {clock.end ? 'Stop (Space)' : 'Start (Space)'}
+              </button>
+              {!clock.end && canExtend && (
+                <button type="button" onClick={startEnchoPeriod}>
+                  Prepare Encho
+                </button>
+              )}
+              <button type="button" onClick={() => setConfirmReset(true)}>
+                Reset
+              </button>
+              <button
+                type="button"
+                aria-expanded={setupOpen}
+                onClick={() => {
+                  setSetupOpen((o) => {
+                    if (!o) {
+                      setDurationDraft(formatClock(clock.duration))
+                      setDurationErr('')
+                    }
+                    return !o
+                  })
+                }}
+              >
+                Timer setup
+              </button>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => setHidden(true)}
+                title="Hide clock when using a separate physical stopwatch"
+              >
+                Hide clock
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            aria-expanded={setupOpen}
-            onClick={() => {
-              setSetupOpen((o) => {
-                if (!o) {
-                  setDurationDraft(formatClock(clock.duration))
-                  setDurationErr('')
-                }
-                return !o
-              })
-            }}
-          >
-            Timer setup
-          </button>
-          <button
-            type="button"
-            className="ghost-btn"
-            onClick={() => setHidden(true)}
-            title="Hide clock when using a separate physical stopwatch"
-          >
-            Hide clock
-          </button>
         </div>
       </div>
 
