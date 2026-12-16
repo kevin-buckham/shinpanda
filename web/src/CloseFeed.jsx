@@ -18,7 +18,7 @@ function ClosePlace({ place, act }) {
   }
   return <details>
     <summary>{place.destination} · Review empty place</summary>
-    <p>The result of {place.source} leaves {place.loser} ineligible for consolation. Closing the {place.decision.side} place gives the other side a bye. If the result on the paper sheet differs, correct the opener in Results.</p>
+    <p className="muted">{place.loser} is ineligible from {place.source}. Closing the {place.decision.side} place grants a bye.</p>
     <form onSubmit={submit}>
       {(required || operatorName) && (
         <label>
@@ -31,7 +31,7 @@ function ClosePlace({ place, act }) {
           />
         </label>
       )}
-      <button>Close this place as a bye</button>
+      <button>Close as bye</button>
       {error && <p role="alert">{error}</p>}
     </form>
   </details>

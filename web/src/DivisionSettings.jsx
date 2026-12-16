@@ -48,7 +48,7 @@ function TeamForm({ roster, activities, submit }) {
   if (!group) return null;
   return (
     <details>
-      <summary>Prepare {group.toLowerCase()} · five-a-side training</summary>
+      <summary>Add {group} (5-a-side)</summary>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -61,10 +61,7 @@ function TeamForm({ roster, activities, submit }) {
             });
         }}
       >
-        <p>
-          Five individual results in lineup order. Players can appear again in
-          another position.
-        </p>
+        <p className="muted">Five individual bouts in lineup order.</p>
         {Array.from({ length: 5 }, (_, i) => (
           <div className="prep-fields" key={i}>
             {["redLine", "whiteLine"].map((side) => (
@@ -102,7 +99,7 @@ function TeamForm({ roster, activities, submit }) {
             ))}
           </div>
         ))}
-        <button>Save five-position lineup</button>
+        <button>Save lineup</button>
       </form>
     </details>
   );
@@ -132,7 +129,7 @@ function DivisionDuration({ row, timing, submit }) {
           onChange={(e) => setMinutes(e.target.value)}
         />
       </label>
-      <button>Save bout length</button>
+      <button>Save</button>
     </form>
   );
 }
@@ -268,12 +265,8 @@ export function Divisions({
                 {row.duration} min per bout + {timing.change} min changeover
               </p>
               {!row.saved && row.entrants.length < 2 && (
-                <p>
-                  A draw needs at least two competitors. Add{" "}
-                  {row.entrants.length === 0
-                    ? "two competitors"
-                    : "one more competitor"}{" "}
-                  to {row.group}.
+                <p className="muted">
+                  Add at least 2 competitors to create a draw.
                 </p>
               )}
               <div className="buttons">
@@ -330,9 +323,7 @@ export function Divisions({
               </strong>{" "}
               of {timing.budget} min available
             </p>
-            <small>
-              Includes setup, rotations, delays and discussion on one court.
-            </small>
+            <small>Includes setup, rotations, and breaks.</small>
           </article>
           {plan.teams.map((a) => (
             <article key={a.id}>
@@ -421,7 +412,7 @@ export function SessionSettings({ session, act }) {
             <input name="court" required defaultValue={expected.court} />
           </label>
         </div>
-        <h3>Volunteer sign-in &amp; attribution</h3>
+        <h3>Volunteer sign-in</h3>
         <div className="prep-fields">
           <label>
             Require volunteer name
@@ -429,26 +420,21 @@ export function SessionSettings({ session, act }) {
               name="attributionPolicy"
               defaultValue={expected.attributionPolicy}
             >
-              <option value="none">
-                Not required (quick club / in-house play)
-              </option>
+              <option value="none">Not required (club play)</option>
               <option value="corrections">
-                Corrections &amp; referee overrides only
+                Corrections &amp; overrides only
               </option>
-              <option value="all">
-                All bouts &amp; corrections (recommended for formal taikai)
-              </option>
+              <option value="all">All bouts &amp; corrections (taikai)</option>
             </select>
           </label>
         </div>
-        <p>
-          Signed-in volunteers are recorded by full name in the event log and
-          shown as compact initials on court.
+        <p className="muted">
+          Full name saved in log; initials shown on court.
         </p>
         <h3>Display</h3>
         <div className="prep-fields">
           <label>
-            Competitor name order
+            Name order
             <select name="nameOrder" defaultValue={expected.nameOrder}>
               <option value="as-written">As entered</option>
               <option value="family-first">Family name first</option>
@@ -458,12 +444,11 @@ export function SessionSettings({ session, act }) {
           <label>
             Scorecard marks
             <select name="markNotation" defaultValue={expected.markNotation}>
-              <option value="latin">Latin · M K D T</option>
-              <option value="kana">Japanese kana · メ コ ド ツ</option>
+              <option value="latin">Latin (M K D T)</option>
+              <option value="kana">Kana (メ コ ド ツ)</option>
             </select>
           </label>
         </div>
-        <p>Names with only a full name are always shown as entered.</p>
         <h3>Time budget</h3>
         <div className="prep-fields">
           {timingFields.map(([key, label]) => (
@@ -480,7 +465,7 @@ export function SessionSettings({ session, act }) {
             </label>
           ))}
         </div>
-        <button className="primary">Save session settings</button>
+        <button className="primary">Save settings</button>
       </form>
       <Feedback {...command} />
     </fieldset>

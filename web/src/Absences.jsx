@@ -1,12 +1,10 @@
 import React from 'react'
 
 const policy = {
-  'round-robin':
-    'Remove their remaining calls and exclude them from pool standings. Earlier completed bouts stay on record.',
-  single: 'Turn each unfought bracket match into a bye for their opponent.',
-  'opening-split':
-    'Turn unfought bracket positions into byes, and omit them from pool standings if in an opening pool.',
-  team: 'Skip the withdrawn entrant’s unfought training positions.',
+  'round-robin': 'Remove remaining calls and omit from pool standings.',
+  single: 'Convert unfought bracket bouts into byes.',
+  'opening-split': 'Convert unfought bouts to byes and omit from pool standings.',
+  team: 'Skip unfought training positions.',
 }
 
 export default function Absences({ session, submit, people }) {
@@ -23,19 +21,9 @@ export default function Absences({ session, submit, people }) {
       return (
         <aside key={group + entrantID} className="absence-callout" role="region" aria-label="Revise withdrawn competitor schedule">
           <h4>
-            {name} is withdrawn — revise {ids.length} remaining {group}{' '}
-            {ids.length === 1 ? 'bout' : 'bouts'}?
+            {name} withdrawn · {ids.length} {ids.length === 1 ? 'bout' : 'bouts'} (−{minutes} min)
           </h4>
-          <p>
-            {policy[activity?.format]} No fusen (forfeit) will be awarded unless
-            the referees separately decide one.
-          </p>
-          <p>
-            <strong>
-              {ids.length} pending {ids.length === 1 ? 'bout' : 'bouts'} · −
-              {minutes} min from schedule
-            </strong>
-          </p>
+          <p className="muted">{policy[activity?.format]}</p>
           <ul>
             {rows.map((row, i) => (
               <li key={ids[i]}>
@@ -55,7 +43,7 @@ export default function Absences({ session, submit, people }) {
             className="primary"
             onClick={() => submit({ action: 'absence', entrantID, group, ids })}
           >
-            Update schedule for withdrawal
+            Update schedule
           </button>
         </aside>
       )

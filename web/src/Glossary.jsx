@@ -137,19 +137,16 @@ export default function Glossary({ open, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="row spread">
-          <h2>Kendo &amp; Desk Glossary</h2>
+          <h2>Glossary</h2>
           <button type="button" onClick={onClose}>
             Close
           </button>
         </div>
-        <p className="muted">
-          Quick plain-language reference for new volunteers at the court table.
-        </p>
         <label>
-          Filter terms
+          Search
           <input
             type="search"
-            placeholder="Search e.g. hansoku, encho, men…"
+            placeholder="e.g. hansoku, encho, men…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoFocus

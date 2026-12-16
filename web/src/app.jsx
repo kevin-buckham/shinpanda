@@ -93,8 +93,7 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
     <>
       <h1>Shinpanda</h1>
       <p className="lead">
-        Offline-first kendo scoring and tournament desk. Everything is saved
-        locally in a signed append-only log.
+        Offline kendo scoring and tournament desk. Saved locally.
       </p>
 
       {warnings.length > 0 && (
@@ -104,27 +103,27 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
             <p key={w}>{w}</p>
           ))}
           <button type="button" onClick={openStatus}>
-            Review laptop status
+            Review status
           </button>
         </aside>
       )}
 
       {realSessions.length > 0 && (
         <section className="welcome-continue">
-          <h2>Continue a session</h2>
+          <h2>Continue</h2>
           {realSessions.map((s, i) => (
             <article key={s.id} className="session-card">
               <div className="row spread">
                 <div>
                   <h3>{s.name}</h3>
                   {s.unavailable ? (
-                    <p role="status">Session unavailable · {s.unavailable}</p>
+                    <p role="status">Unavailable · {s.unavailable}</p>
                   ) : (
                     <p className="muted">
                       {dateLabel(s.date)} · {s.court || 'Court A'} ·{' '}
-                      {s.completed} of {s.total} bouts complete
+                      {s.completed}/{s.total} bouts
                       {s.mode === 'whiteboard' && ' · Quick bouts'}
-                      {s.mode === 'taikai' && ' · Full taikai'}
+                      {s.mode === 'taikai' && ' · Taikai'}
                     </p>
                   )}
                 </div>
@@ -142,15 +141,16 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
       )}
 
       <section className="welcome-doors" aria-label="Start a new session">
-        <h2>Start something new</h2>
+        <h2>Start new</h2>
         <div className="columns door-grid">
           <article className="door-card">
-            <span className="door-kicker">Zero setup</span>
-            <h3>Quick bouts (Whiteboard)</h3>
-            <p>
-              Jump straight to live Red vs White scoring with two names. You can
-              organize already-entered names into divisions and a draw anytime.
-            </p>
+            <div>
+              <span className="door-kicker">Zero setup</span>
+              <h3>Quick bouts</h3>
+              <p className="muted">
+                Score Red vs White right away with two names.
+              </p>
+            </div>
             <form
               className="door-form"
               onSubmit={(e) => {
@@ -171,18 +171,18 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
                   defaultValue="Quick practice"
                 />
               </label>
-              <button className="primary">Start quick bouts</button>
+              <button className="primary">Start</button>
             </form>
           </article>
 
           <article className="door-card">
-            <span className="door-kicker">Structured setup</span>
-            <h3>Plan a taikai (tournament)</h3>
-            <p>
-              Guided setup for divisions, rosters, draws, reporting order, and
-              exportable results — from a simple 1-court club day to a formal
-              taikai.
-            </p>
+            <div>
+              <span className="door-kicker">Structured</span>
+              <h3>Plan a taikai</h3>
+              <p className="muted">
+                Divisions, rosters, draws, and exportable results.
+              </p>
+            </div>
             <form
               className="door-form"
               onSubmit={(e) => {
@@ -217,7 +217,7 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
                     checked={planPreset === 'club'}
                     onChange={() => selectPreset('club')}
                   />
-                  Simplified club day (1 court, volunteer sign-in optional)
+                  Club day (sign-in optional)
                 </label>
                 <label className="check">
                   <input
@@ -227,10 +227,10 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
                     checked={planPreset === 'taikai'}
                     onChange={() => selectPreset('taikai')}
                   />
-                  Full taikai (volunteer sign-in required for audit trail)
+                  Full taikai (sign-in required)
                 </label>
               </fieldset>
-              <button className="primary">Plan a taikai</button>
+              <button className="primary">Create event</button>
             </form>
           </article>
         </div>
@@ -239,12 +239,11 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
       <article className="practice-card">
         <div className="row spread">
           <div>
-            <span className="door-kicker">New to Shinpanda?</span>
-            <h3>Practice Mode (Safe Sandbox)</h3>
-            <p>
-              Explore with 8 fictional competitors, pre-built draws, a sample
-              completed bout, and a 5-step volunteer checklist. Reset anytime
-              without affecting real sessions.
+            <span className="door-kicker">Sandbox</span>
+            <h3>Practice Mode</h3>
+            <p className="muted">
+              8 sample competitors, draws, and a quick walkthrough. Reset
+              anytime.
             </p>
           </div>
           <div className="buttons">
@@ -253,11 +252,11 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
               className="primary"
               onClick={() => openPractice(false)}
             >
-              {existingPractice ? 'Resume Practice Mode' : 'Try Practice Mode'}
+              {existingPractice ? 'Resume practice' : 'Try practice'}
             </button>
             {existingPractice && (
               <button type="button" onClick={() => openPractice(true)}>
-                Reset sandbox
+                Reset
               </button>
             )}
           </div>
@@ -265,17 +264,10 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
       </article>
 
       <details>
-        <summary>Join a tournament · Phase 3 preview</summary>
-        <p>
-          A future release will connect this laptop to a running multi-court
-          tournament over LAN (6-character code) or USB.
-        </p>
-      </details>
-      <details>
-        <summary>Open from file or USB · Phase 3 preview</summary>
-        <p>
-          A setup file starts a new event. A saved tournament resumes the
-          existing event.
+        <summary>Multi-court &amp; USB · Phase 3 preview</summary>
+        <p className="muted">
+          Future release: join a multi-court tournament over LAN or open/resume
+          an event from a USB file.
         </p>
       </details>
     </>
@@ -291,24 +283,13 @@ function PracticeGuide({ onReset }) {
     }
   })
   const steps = [
-    ['call', 'Call a ready bout from Up next on the Court tab.'],
-    [
-      'score',
-      'Start the clock (Spacebar), tap a strike (e.g. M · Men), then try Undo or click a mark chip to change Men → Kote.',
-    ],
-    [
-      'confirm',
-      'Score a deciding 2nd ippon and confirm the bout result in the automatic confirmation strip.',
-    ],
-    [
-      'correct',
-      'Open the Results tab, inspect a completed bout, and try Correct this result against paper.',
-    ],
-    [
-      'export',
-      'Download the Excel (.xlsx) or CSV report, or preview Print / Save as PDF from Results.',
-    ],
+    ['call', 'Call a bout from Up next on Court.'],
+    ['score', 'Start clock (Space), tap a strike, try Undo or click a mark chip.'],
+    ['confirm', 'Record a 2nd ippon and click Confirm result.'],
+    ['correct', 'Open Results and try Correct result on a completed bout.'],
+    ['export', 'Try Excel (.xlsx), CSV, or Print / PDF from Results.'],
   ]
+  const completedSteps = steps.filter(([id]) => done[id]).length
   function toggle(id) {
     const next = { ...done, [id]: !done[id] }
     setDone(next)
@@ -320,11 +301,8 @@ function PracticeGuide({ onReset }) {
     <aside className="practice-banner" role="region" aria-label="Practice mode banner">
       <div className="row spread">
         <div>
-          <strong>Practice Mode · Fictional Sandbox</strong>
-          <small>
-            {' '}
-            Safe to experiment — nothing here touches real tournament logs.
-          </small>
+          <strong>Practice Mode</strong>
+          <small> · Safe sandbox, separate from real sessions.</small>
         </div>
         <button
           type="button"
@@ -336,11 +314,13 @@ function PracticeGuide({ onReset }) {
             onReset()
           }}
         >
-          Reset sandbox
+          Reset
         </button>
       </div>
       <details>
-        <summary>5-step volunteer walkthrough checklist</summary>
+        <summary>
+          Walkthrough checklist ({completedSteps}/{steps.length})
+        </summary>
         <ul className="practice-checklist">
           {steps.map(([id, text]) => (
             <li key={id}>
@@ -400,9 +380,7 @@ function Order({
                 Score live
               </button>
             )}
-            <button onClick={() => call(q, true, false)}>
-              Record from paper
-            </button>
+            <button onClick={() => call(q, true, false)}>Paper entry</button>
             {!session.activeBout && !draw && isLaterInRound && (
               <button
                 type="button"
@@ -410,17 +388,15 @@ function Order({
                 onClick={() => call(q, false, true)}
                 title="Start this bout and rotate earlier bouts in this round to the end"
               >
-                Start round from here
+                Start here
               </button>
             )}
           </div>
         ) : (
           <div>
-            <p>{q.started ? 'On court' : 'Awaiting call'}</p>
+            <p>{q.started ? 'On court' : 'Waiting'}</p>
             {!q.started && !q.conflict && q.redID && q.whiteID && (
-              <button onClick={() => call(q, true, false)}>
-                Record from paper
-              </button>
+              <button onClick={() => call(q, true, false)}>Paper entry</button>
             )}
           </div>
         )}
@@ -451,12 +427,12 @@ function Order({
       </div>
       {!visible.length && (
         <div>
-          <p>
+          <p className="muted">
             {groupFilter && draw
-              ? `No bouts in the ${groupFilter} draw yet.`
+              ? `No bouts in ${groupFilter} yet.`
               : 'No bouts scheduled yet.'}
           </p>
-          <button onClick={onPlan}>Plan matches in Divisions</button>
+          <button onClick={onPlan}>Open Divisions</button>
         </div>
       )}
       {visible.map((group) => (
@@ -506,19 +482,19 @@ function DaySummary({ session }) {
     <section className="day-summary">
       <div className="row spread">
         <div>
-          <h2>Day summary &amp; exports</h2>
+          <h2>Results &amp; exports</h2>
           <p className="muted">
-            {session.completed} of {session.total} bouts complete ·{' '}
+            {session.completed}/{session.total} bouts ·{' '}
             {(session.roster || []).length} competitors · {activities.length}{' '}
-            {activities.length === 1 ? 'activity' : 'activities'}
+            {activities.length === 1 ? 'division' : 'divisions'}
           </p>
         </div>
         <div className="buttons export-bar">
           <a className="btn-link primary" href={`${base}/export.xlsx`}>
-            Download Excel (.xlsx)
+            Excel (.xlsx)
           </a>
           <a className="btn-link" href={`${base}/export.csv`}>
-            Download CSV
+            CSV
           </a>
           <a
             className="btn-link"
@@ -526,14 +502,14 @@ function DaySummary({ session }) {
             target="_blank"
             rel="noreferrer"
           >
-            Print / Save as PDF
+            Print / PDF
           </a>
         </div>
       </div>
 
       {placements.length > 0 && (
         <div className="summary-block">
-          <h3>Placements &amp; awards</h3>
+          <h3>Placements</h3>
           <table className="summary-table">
             <thead>
               <tr>
@@ -636,8 +612,8 @@ function OperatorSwitcher({ open, name, onSave, onClose }) {
           </button>
         </div>
         <p className="muted">
-          Enter your full name (e.g. Kevin Buckham). Logs record your full name;
-          compact initials ({formatInitials(draft) || 'KB'}) appear on court.
+          Full name is saved in the log; initials ({formatInitials(draft) || 'KB'})
+          show on court.
         </p>
         <form
           onSubmit={(e) => {
@@ -656,7 +632,7 @@ function OperatorSwitcher({ open, name, onSave, onClose }) {
             />
           </label>
           <div className="buttons">
-            <button className="primary">Save volunteer</button>
+            <button className="primary">Save</button>
             {name && (
               <button
                 type="button"
@@ -697,19 +673,17 @@ function QuitDialog({ open, activeBout, onCancel }) {
         <h2>Quit Shinpanda?</h2>
         {activeBout ? (
           <p role="alert">
-            A bout ({activeBout.red} vs {activeBout.white}) is currently live on
-            court. Your saved marks are safe on disk and will reopen when you
-            launch Shinpanda again, but closing now stops the local server.
+            Bout in progress ({activeBout.red} vs {activeBout.white}). Saved
+            marks are safe on disk, but quitting stops the local server.
           </p>
         ) : (
-          <p>
-            This closes the local Shinpanda server. All saved sessions remain
-            safely stored on this laptop.
+          <p className="muted">
+            Stops the local server. All sessions stay saved on this laptop.
           </p>
         )}
         <div className="buttons">
           <form method="post" action="/quit">
-            <button className="danger">Quit Shinpanda</button>
+            <button className="danger">Quit</button>
           </form>
           <button type="button" onClick={onCancel}>
             Stay open
@@ -1111,7 +1085,7 @@ function App() {
                   <>
                     {paper ? (
                       <article>
-                        <h2>Record from paper</h2>
+                        <h2>Paper entry</h2>
                         <h3>
                           {paper.red} / {paper.white}
                         </h3>
@@ -1157,7 +1131,7 @@ function App() {
                                   </button>
                                 )}
                                 <button onClick={() => call(q, true, false)}>
-                                  Record from paper
+                                  Paper entry
                                 </button>
                               </div>
                             )}

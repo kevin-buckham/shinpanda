@@ -11,8 +11,8 @@ import { hasListComma, previewPeople } from "./registration.mjs";
 
 const statuses = {
   ready: "Ready",
-  waiting: "Temporarily away (skip for now)",
-  withdrawn: "Withdrawn (leaving event)",
+  waiting: "Temporarily away",
+  withdrawn: "Withdrawn",
 };
 
 const shortStatuses = {
@@ -43,12 +43,9 @@ function LatePlacementCard({ person, roster, options, submit, onDismiss }) {
 
   return (
     <aside className="late-callout" role="region" aria-label="Place late arrival">
-      <h4>
-        Place {entrantLabel(person, roster)} into {options[0]?.group} now?
-      </h4>
+      <h4>Place late arrival: {entrantLabel(person, roster)}</h4>
       <p className="muted">
-        This division already has a draw. Choose how to include this late
-        arrival, or leave them unplaced for now.
+        {options[0]?.group} already has a draw.
       </p>
       <form
         onSubmit={async (e) => {
@@ -106,10 +103,10 @@ function LatePlacementCard({ person, roster, options, submit, onDismiss }) {
         )}
         <div className="buttons">
           <button className="primary" disabled={choice === ""}>
-            Accept placement
+            Place now
           </button>
           <button type="button" onClick={onDismiss}>
-            Leave unplaced for now
+            Later
           </button>
         </div>
       </form>
@@ -167,7 +164,7 @@ function EditPerson({
         <h4>Edit {entrantLabel(person, roster)}</h4>
         <div className="prep-fields">
           <label>
-            Name as entered
+            Name
             <input
               value={draft.name}
               required
@@ -221,22 +218,18 @@ function EditPerson({
               </div>
             ))}
             {draft.status === "waiting" && (
-              <p>
-                Their upcoming bouts will be skipped until you mark them Ready
-                again.
-              </p>
+              <p>Upcoming bouts will be skipped until marked Ready.</p>
             )}
             {draft.status === "withdrawn" && (
               <p>
-                After saving, you can revise their remaining bouts into byes or
-                remove them from pool standings. Award a fusen (forfeit) on the
-                court only if the referees decide one.
+                After saving, revise remaining bouts to byes or remove from pool
+                standings.
               </p>
             )}
           </div>
         )}
         <div className="prep-actions">
-          <button className="primary">Save changes</button>
+          <button className="primary">Save</button>
           <button type="button" onClick={close}>
             Cancel
           </button>
@@ -299,7 +292,7 @@ function EditPerson({
                 </select>
               </label>
             )}
-          <button disabled={choice === ""}>Accept placement</button>
+          <button disabled={choice === ""}>Place now</button>
         </form>
       )}
     </div>
@@ -309,10 +302,9 @@ function EditPerson({
 function NameParts({ values, change }) {
   return (
     <details className="name-parts">
-      <summary>Optional name parts (given / family)</summary>
-      <p>
-        When both parts are filled in, the court can show them in the order
-        selected in Session settings.
+      <summary>Given / family name (optional)</summary>
+      <p className="muted">
+        Used when a custom name order is set in Session settings.
       </p>
       <label>
         Given name
@@ -439,7 +431,7 @@ function Register({ group, submit, onRegistered }) {
               {one ? (
                 <>
                   <label>
-                    Name as entered
+                    Name
                     <input
                       required
                       ref={input}
@@ -453,7 +445,7 @@ function Register({ group, submit, onRegistered }) {
               ) : (
                 <>
                   <label>
-                    Paste or type one name per line
+                    One name per line
                     <textarea
                       ref={input}
                       rows={5}
@@ -464,25 +456,25 @@ function Register({ group, submit, onRegistered }) {
                   </label>
                   {containsComma && (
                     <label>
-                      Commas detected — how should they be read?
+                      Commas detected
                       <select
                         value={separator}
                         onChange={(e) => setSeparator(e.target.value)}
                       >
                         <option value="">Choose how to read commas</option>
                         <option value="lines">
-                          Keep commas inside names (e.g. “Family, Given”)
+                          Keep inside names (“Family, Given”)
                         </option>
                         <option value="commas">
-                          Split names on commas and line breaks
+                          Split names on commas &amp; lines
                         </option>
                       </select>
                     </label>
                   )}
                   <details className="name-parts">
-                    <summary>Name order options (optional)</summary>
+                    <summary>Name order (optional)</summary>
                     <label>
-                      Name order in this list
+                      Order in list
                       <select
                         value={order}
                         onChange={(e) => setOrder(e.target.value)}
@@ -492,9 +484,8 @@ function Register({ group, submit, onRegistered }) {
                         <option value="given-first">Given name first</option>
                       </select>
                     </label>
-                    <p className="entry-hint">
-                      For multi-word parts, paste two spreadsheet columns. Names
-                      without a clear split stay whole.
+                    <p className="entry-hint muted">
+                      Paste two spreadsheet columns for multi-word parts.
                     </p>
                   </details>
                   {paste.trim() !== "" && (
@@ -527,7 +518,7 @@ function Register({ group, submit, onRegistered }) {
                 </>
               )}
               <label>
-                {one ? "Dojo (optional)" : "Dojo for this list (optional)"}
+                Dojo (optional)
                 <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
               </label>
               <button className="primary" disabled={!count}>

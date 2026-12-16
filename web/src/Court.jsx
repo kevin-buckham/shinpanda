@@ -266,9 +266,7 @@ export function ResultForm({
     >
       {!compactLive && (
         <div className="row spread">
-          <h3>
-            {correct ? 'Correct official result' : 'Record from paper'}
-          </h3>
+          <h3>{correct ? 'Correct result' : 'Paper entry'}</h3>
           {onCancel && (
             <button type="button" onClick={onCancel}>
               Cancel
@@ -1071,8 +1069,8 @@ export function Previous({ bouts, send, opened, hideEmpty = false }) {
   if (hideEmpty && bouts.length === 0) return null
   return (
     <section>
-      <h2>Previous results</h2>
-      {bouts.length === 0 && <p>No completed bouts yet.</p>}
+      <h2>Completed bouts</h2>
+      {bouts.length === 0 && <p className="muted">No completed bouts yet.</p>}
       {bouts.map((b) => (
         <details key={b.id} open={opened === b.id || undefined}>
           <summary>
@@ -1143,7 +1141,7 @@ export function Previous({ bouts, send, opened, hideEmpty = false }) {
             </>
           )}
           <details>
-            <summary>Correct this result</summary>
+            <summary>Correct result</summary>
             <ResultForm key={b.revision} correct bout={b} send={send} />
           </details>
         </details>

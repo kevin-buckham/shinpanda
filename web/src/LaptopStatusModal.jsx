@@ -69,7 +69,7 @@ export default function LaptopStatusModal({ open, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="row spread">
-          <h2>Laptop settings &amp; status</h2>
+          <h2>Laptop status</h2>
           <button type="button" onClick={onClose}>
             Close
           </button>
@@ -145,7 +145,7 @@ export default function LaptopStatusModal({ open, onClose }) {
               )}
             </section>
             <section className="status-card">
-              <h3>Check this laptop on startup</h3>
+              <h3>Startup check</h3>
               {status.configError && (
                 <div role="alert" className="warn-box">
                   <p>
@@ -160,9 +160,8 @@ export default function LaptopStatusModal({ open, onClose }) {
                   </button>
                 </div>
               )}
-              <p>
-                On launch, measures available memory and disk space and saves a
-                disposable rehearsal score beside your tournament data.
+              <p className="muted">
+                Runs a quick memory, disk, and test-write check on launch.
               </p>
               <div className="buttons">
                 <button
@@ -171,12 +170,10 @@ export default function LaptopStatusModal({ open, onClose }) {
                   disabled={saving}
                   onClick={() => update({ enabled: !status.enabled })}
                 >
-                  {status.enabled
-                    ? 'Turn off for future launches'
-                    : 'Turn on for future launches'}
+                  {status.enabled ? 'Disable on startup' : 'Enable on startup'}
                 </button>
                 <a href="/status" target="_blank" rel="noreferrer">
-                  Open standalone status page
+                  Open full page
                 </a>
               </div>
               <p className="muted">

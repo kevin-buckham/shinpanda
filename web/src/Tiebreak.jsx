@@ -48,7 +48,7 @@ function PlayoffForm({ playoff, session, act }) {
           />
         </label>
       )}
-      <button>Save playoff places</button>{error && <p role="alert">{error}</p>}
+      <button>Save places</button>{error && <p role="alert">{error}</p>}
     </form>
   </details>
 }
