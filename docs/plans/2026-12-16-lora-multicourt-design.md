@@ -71,10 +71,10 @@ Multiple **Timing & scoring** laptops may be enrolled for the same court (e.g. `
 - **One Active Scorer per court at a time:** Both laptops stay live-synced, so Laptop 2 always has the current bout, marks, and queue ready.
 - **Calm standby bar on the non-active laptop:**
   > *Court D is currently scored on **Court D (Laptop 1)** (synced 2s ago).* **`[ Take over Court D ]`**
-- **1-click handoff (no trip to Head Table):**
+- **1-click handoff between bouts (no trip to Head Table):**
   - Clicking **`Take over Court D`** emits a signed `CourtDeviceChanged` event.
-  - Laptop 2 immediately unlocks scoring with the exact live marks (and carries over the latest clock snapshot if mid-bout).
-  - Laptop 1 automatically switches to read-only *"Court D moved to Laptop 2"* so two volunteers can never double-enter a strike.
+  - Laptop 2 immediately becomes the active scorer ready to call the next bout; Laptop 1 automatically switches to read-only *"Court D moved to Laptop 2"* so two volunteers can never double-score.
+  - *(Note: Seamless live mid-bout clock handoff is deferred to a future pass — normal battery/shift swaps happen between bouts. In an unexpected mid-bout crash, synced marks are already on Laptop 2 and the volunteer can enter remaining time or use a physical stopwatch.)*
 - **Unplugging/moving a single dongle:** If Court D only has one dongle and Laptop 1's battery is dying, unplug the dongle from Laptop 1, plug it into Laptop 2 (Shinpanda reconfigures it in ~300 ms), and click **`Take over Court D`**.
 - **Dead-battery / offline crash:** **`Take over Court D`** still works immediately when Laptop 1 is offline, displaying *"Last sync from Laptop 1 was Xs ago"* so the volunteer can check the score against paper. Any late-reconnecting conflicting marks are flagged for review without silently breaking brackets.
 
