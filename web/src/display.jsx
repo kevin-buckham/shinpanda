@@ -14,9 +14,15 @@ function loadPrefs() {
       layout: raw.layout === 'call' ? 'call' : 'score',
       style: raw.style === 'ajkf' ? 'ajkf' : 'modern',
       leftSide: raw.leftSide === 'white' ? 'white' : 'red',
+      showClock: raw.showClock === true,
     }
   } catch {
-    return { layout: 'score', style: 'modern', leftSide: 'red' }
+    return {
+      layout: 'score',
+      style: 'modern',
+      leftSide: 'red',
+      showClock: false,
+    }
   }
 }
 
@@ -183,10 +189,13 @@ function DisplayApp() {
     const qLayout = initialQuery.get('layout')
     const qStyle = initialQuery.get('style')
     const qLeft = initialQuery.get('left')
+    const qClock = initialQuery.get('clock')
     return {
       layout: qLayout === 'call' || qLayout === 'score' ? qLayout : saved.layout,
       style: qStyle === 'ajkf' || qStyle === 'modern' ? qStyle : saved.style,
       leftSide: qLeft === 'white' || qLeft === 'red' ? qLeft : saved.leftSide,
+      showClock:
+        qClock === '1' ? true : qClock === '0' ? false : saved.showClock,
     }
   })
   const [circleRule, setCircleRule] = useState(() => {
@@ -623,6 +632,18 @@ function DisplayApp() {
               <option value="bout">1st / bout</option>
             </select>
           </label>
+          <label title="Hidden by default so spectators cannot call out time remaining">
+            Clock
+            <select
+              value={prefs.showClock ? 'show' : 'hide'}
+              onChange={(e) =>
+                setPrefs((p) => ({ ...p, showClock: e.target.value === 'show' }))
+              }
+            >
+              <option value="hide">Hidden (default)</option>
+              <option value="show">Show timer</option>
+            </select>
+          </label>
           {!active && lastCompleted && (
             <button
               type="button"
@@ -675,7 +696,7 @@ function DisplayApp() {
           </div>
           <div className="tv-meta">{metaHeading}</div>
           <div className="tv-clocks">
-            {active && remaining !== null ? (
+            {active && prefs.showClock && remaining !== null ? (
               <div
                 className={
                   'tv-bout-clock ' +
@@ -701,6 +722,10 @@ function DisplayApp() {
                       ? 'LIVE'
                       : 'STOP'}
                 </span>
+              </div>
+            ) : active && period > 0 ? (
+              <div className="tv-encho-banner" role="status">
+                <span>ENCHO{period > 1 ? ` ${period}` : ''}</span>
               </div>
             ) : showingFinal ? (
               <div className="tv-final-banner" role="status">
