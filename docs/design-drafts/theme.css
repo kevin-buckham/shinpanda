@@ -31,28 +31,28 @@ header .top > a {
   outline-offset: 2px;
 }
 
-/* Dark theme variables across all draft pages — Refined Sumi-Ink Charcoal */
+/* Dark theme variables across all draft pages — Kendo Aizome (Indigo / Bogu Navy) */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #e6edf6;
-  --muted: #94a3b8;
-  --quiet: #94a3b8;
-  --paper: #0e1116;
-  --ground: #0e1116;
-  --line: #28303e;
-  --rule: #262e3d;
-  --green: #28a07e;
-  --forest: #1f8468;
-  --mint: #162b28;
-  --lime: #19382c;
+  --ink: #e8eef9;
+  --muted: #93a6c7;
+  --quiet: #93a6c7;
+  --paper: #0b101d;
+  --ground: #0b101d;
+  --line: #253452;
+  --rule: #253452;
+  --green: #3e72cc;
+  --forest: #2b59a8;
+  --mint: #162645;
+  --lime: #1b3159;
   --red: #d9383c;
   --blue: #60a5fa;
-  color: #e6edf6;
-  background: #0e1116;
+  color: #e8eef9;
+  background: #0b101d;
 }
 [data-theme="dark"] body {
-  background: #0e1116;
-  color: #e6edf6;
+  background: #0b101d;
+  color: #e8eef9;
 }
 [data-theme="dark"] .shinpanda-mark {
   background: #f4f2eb;
@@ -65,27 +65,27 @@ header .top > a {
   padding: 6px 10px;
 }
 [data-theme="dark"] .shinpanda-theme-toggle {
-  background: #1f2633;
-  border-color: #3b465c;
+  background: #1a253d;
+  border-color: #394d75;
   color: #fde68a;
 }
 
 /* Gallery (index.html) */
 [data-theme="dark"] body > header {
-  border-bottom-color: #262e3d;
+  border-bottom-color: #222e47;
 }
 [data-theme="dark"] article {
-  background: #161b24;
-  border-color: #262e3d;
+  background: #131c30;
+  border-color: #253452;
 }
 [data-theme="dark"] .preview {
-  border-bottom-color: #262e3d;
+  border-bottom-color: #253452;
 }
 [data-theme="dark"] .tasks {
-  border-top-color: #262e3d;
+  border-top-color: #253452;
 }
 [data-theme="dark"] a {
-  color: #6ee7c2;
+  color: #8ab8ff;
 }
 
 /* Shared controls, dialogs, ladders, timer */
@@ -93,151 +93,151 @@ header .top > a {
 [data-theme="dark"] input,
 [data-theme="dark"] select,
 [data-theme="dark"] textarea {
-  background: #1e2532;
-  color: #e6edf6;
-  border-color: #343f52;
+  background: #1a253d;
+  color: #e8eef9;
+  border-color: #324468;
 }
 [data-theme="dark"] button:hover:not(:disabled) {
-  background: #273142;
+  background: #223150;
 }
 [data-theme="dark"] button.primary,
 [data-theme="dark"] button.wb-primary,
 [data-theme="dark"] button.main {
-  background: #1f8468;
-  border-color: #28a07e;
+  background: #2b59a8;
+  border-color: #3e72cc;
   color: #ffffff;
 }
 [data-theme="dark"] button.link {
   background: transparent;
   border-color: transparent;
-  color: #6ee7c2;
+  color: #8ab8ff;
 }
 [data-theme="dark"] dialog,
 [data-theme="dark"] dialog.ts-dialog {
-  background: #161b24;
-  color: #e6edf6;
-  border-color: #313c4f;
+  background: #131c30;
+  color: #e8eef9;
+  border-color: #2f4166;
   color-scheme: dark;
 }
 [data-theme="dark"] .ts-dialog input,
 [data-theme="dark"] .ts-dialog select,
 [data-theme="dark"] .ts-dialog button {
-  background: #1e2532;
-  color: #e6edf6;
-  border-color: #343f52;
+  background: #1a253d;
+  color: #e8eef9;
+  border-color: #324468;
 }
 [data-theme="dark"] .ts-dialog .ts-actions button[type="submit"] {
-  background: #1f8468;
+  background: #2b59a8;
   color: #ffffff;
 }
 [data-theme="dark"] .dl-controls button {
-  background: #1e2532;
-  color: #e6edf6;
-  border-color: #343f52;
+  background: #1a253d;
+  color: #e8eef9;
+  border-color: #324468;
 }
 [data-theme="dark"] .dl-controls button[aria-pressed="true"] {
-  background: #1f8468;
+  background: #2b59a8;
   color: #ffffff;
-  border-color: #28a07e;
+  border-color: #3e72cc;
 }
 [data-theme="dark"] .dl-card {
-  background: #19202b;
-  color: #e6edf6;
-  border-color: #2f394b;
+  background: #17223a;
+  color: #e8eef9;
+  border-color: #2d3e60;
 }
 [data-theme="dark"] .dl-win {
-  color: #6ee7c2;
+  color: #8ab8ff;
 }
 [data-theme="dark"] .dl-unresolved {
-  color: #7c8b9e;
+  color: #798eb3;
 }
 [data-theme="dark"] .dl-report li {
-  border-bottom-color: #262e3d;
+  border-bottom-color: #253452;
 }
 [data-theme="dark"] .bout-clock-panel[data-clock-state="Clock stopped"] {
   color: #f8fafc;
-  background: #171c26;
+  background: #141e33;
   box-shadow: inset 4px 0 0 #f5b430, inset 0 0 0 1px rgba(245, 180, 48, 0.35);
 }
 [data-theme="dark"] .bout-clock-panel[data-clock-state="Time expired"] {
   color: #fff7ed;
-  background: #241618;
+  background: #26161d;
   box-shadow: inset 4px 0 0 #f97316, inset 0 0 0 1px rgba(249, 115, 22, 0.5);
 }
 
 /* Whiteboard (whiteboard.html + whiteboard-desk.css) */
 [data-theme="dark"] .wb-mast {
-  background: #131720;
-  border-bottom: 1px solid #262e3d;
+  background: #101728;
+  border-bottom: 1px solid #222e47;
 }
 [data-theme="dark"] .wb-panel {
-  background: #161b24;
-  border-color: #262e3d;
+  background: #131c30;
+  border-color: #253452;
 }
 [data-theme="dark"] .wb-budget {
-  background: #142220;
+  background: #14223e;
 }
 [data-theme="dark"] .wb-track {
-  background: #25303f;
+  background: #223150;
 }
 [data-theme="dark"] .wb-bout {
-  border-top-color: #262e3d;
+  border-top-color: #253452;
 }
 [data-theme="dark"] .wb-group:first-child > summary strong {
   color: #93c5fd;
 }
 [data-theme="dark"] .wb-group:last-child > summary strong {
-  color: #6ee7c2;
+  color: #7dd3fc;
 }
 [data-theme="dark"] .wb .wb-format:has(:checked) {
-  background: #182b29;
+  background: #192b4d;
 }
 [data-theme="dark"] .wb-pair .wb-feed {
-  color: #94a3b8;
+  color: #93a6c7;
 }
 [data-theme="dark"] .wb-desk {
-  background: #161b24;
-  color: #e6edf6;
-  border-color: #313c4f;
+  background: #131c30;
+  color: #e8eef9;
+  border-color: #2f4166;
 }
 [data-theme="dark"] .wb-sides section {
-  background: #1b212b;
-  border-color: #475569;
+  background: #1b253b;
+  border-color: #4f648a;
   border-top-color: #f8fafc;
 }
 [data-theme="dark"] .wb-sides .wb-red {
-  background: #241317;
-  border-color: #6e292e;
+  background: #26141b;
+  border-color: #752c35;
   border-top-color: #e5484d;
 }
 [data-theme="dark"] .wb-red small {
   color: #fda4af;
 }
 [data-theme="dark"] .wb-clock {
-  border-block-color: #262e3d;
+  border-block-color: #253452;
 }
 
 /* Court Desk (court-first.html) */
 [data-theme="dark"] .top {
-  background: #131720;
-  border-bottom: 1px solid #262e3d;
+  background: #101728;
+  border-bottom: 1px solid #222e47;
 }
 [data-theme="dark"] .court,
 [data-theme="dark"] .panel {
-  background: #161b24;
-  border-color: #262e3d;
+  background: #131c30;
+  border-color: #253452;
 }
 [data-theme="dark"] .badge {
-  background: #1f2735;
-  color: #cbd5e1;
+  background: #1c2945;
+  color: #cbd5e8;
 }
 [data-theme="dark"] .live {
-  background: #163b2d;
-  color: #a7f3d0;
+  background: #1b3663;
+  color: #bfdbfe;
 }
 [data-theme="dark"] .side {
-  background: #1b212b;
-  border-color: #cbd5e1;
+  background: #1b253b;
+  border-color: #cbd5e8;
   color: #f8fafc;
 }
 [data-theme="dark"] .side.red {
@@ -252,45 +252,45 @@ header .top > a {
 }
 [data-theme="dark"] .record li,
 [data-theme="dark"] .queueitem {
-  border-bottom-color: #262e3d;
+  border-bottom-color: #253452;
 }
 [data-theme="dark"] .callout,
 [data-theme="dark"] .on-deck {
-  background: #152926;
-  color: #d1fae5;
+  background: #162645;
+  color: #dbeafe;
 }
 
 /* Floor Board (board-first.html) */
 [data-theme="dark"] .court-head {
-  background: #1b212d;
+  background: #18233b;
 }
 [data-theme="dark"] .letter {
-  background: #1e3330;
-  color: #a7f3d0;
+  background: #1d3259;
+  color: #c7ddff;
 }
 [data-theme="dark"] .detail,
 [data-theme="dark"] #queues .on-court,
 [data-theme="dark"] #awards tbody th {
-  background: #161b24;
-  color: #e6edf6;
+  background: #131c30;
+  color: #e8eef9;
 }
 [data-theme="dark"] .row {
-  border-bottom-color: #262e3d;
+  border-bottom-color: #253452;
 }
 [data-theme="dark"] .row.active {
-  background: #162a27;
+  background: #17294a;
 }
 [data-theme="dark"] .toolbar {
-  background: #1a2c29;
+  background: #182a4a;
 }
 [data-theme="dark"] .detail .side {
-  background: #1b212b;
+  background: #1b253b;
 }
 
 /* Scoresheet (scoresheet.html) */
 [data-theme="dark"] header {
-  background: #131720;
-  border-bottom-color: #262e3d;
+  background: #101728;
+  border-bottom-color: #222e47;
 }
 [data-theme="dark"] .sheet,
 [data-theme="dark"] .rail,
@@ -298,43 +298,43 @@ header .top > a {
 [data-theme="dark"] .inspector,
 [data-theme="dark"] .card,
 [data-theme="dark"] table {
-  background: #161b24;
-  color: #e6edf6;
-  border-color: #262e3d;
+  background: #131c30;
+  color: #e8eef9;
+  border-color: #253452;
 }
 [data-theme="dark"] .sheet {
-  box-shadow: 2px 3px 0 #07090d;
+  box-shadow: 2px 3px 0 #050914;
 }
 [data-theme="dark"] .scroll th:first-child {
-  background: #161b24;
+  background: #131c30;
 }
 [data-theme="dark"] .tabs button {
-  background: #1b222e;
-  border-color: #262e3d;
-  color: #cbd5e1;
+  background: #18233b;
+  border-color: #253452;
+  color: #cbd5e8;
 }
 [data-theme="dark"] .tabs button[aria-pressed="true"] {
-  background: #161b24;
-  border-bottom-color: #161b24;
+  background: #131c30;
+  border-bottom-color: #131c30;
   color: #ffffff;
 }
 [data-theme="dark"] .mark {
-  background: #17273b;
+  background: #172947;
   color: #93c5fd;
-  border-color: #355882;
+  border-color: #3a64a8;
 }
 [data-theme="dark"] .paper-note {
-  background: #241e14;
+  background: #24211b;
   border-left-color: #f5b430;
   color: #fde68a;
 }
 [data-theme="dark"] dialog .preview {
-  background: #172536;
-  border-color: #355882;
+  background: #172947;
+  border-color: #3a64a8;
   color: #dbeafe;
 }
 [data-theme="dark"] .ledger .current {
-  background: #19293d;
+  background: #192d52;
 }
 [data-theme="dark"] .ledger .pen {
   color: #fbbf24;
@@ -344,39 +344,39 @@ header .top > a {
   background: transparent;
 }
 [data-theme="dark"] #entry-actions fieldset {
-  background: #241317;
+  background: #26141b;
   border-inline-start-color: #e5484d;
 }
 [data-theme="dark"] #entry-actions fieldset + fieldset {
-  background: #1b212b;
+  background: #1b253b;
   border-inline-start-color: #f8fafc;
 }
 [data-theme="dark"] #entry-actions button {
-  background: #1e2532;
-  color: #e6edf6;
-  border-color: #3d4a60;
+  background: #1a253d;
+  color: #e8eef9;
+  border-color: #384c73;
 }
 [data-theme="dark"] #entry-actions button:hover:not(:disabled) {
-  background: #293345;
+  background: #243456;
 }
 [data-theme="dark"] .score-strip .outstanding {
-  background: #332610;
+  background: #332714;
   color: #fde68a;
 }
 [data-theme="dark"] tr.selected,
 [data-theme="dark"] .selected {
-  background: #19293d !important;
+  background: #192d52 !important;
 }
 [data-theme="dark"] .sheet-row,
 [data-theme="dark"] .bout-row {
-  border-bottom-color: #262e3d;
+  border-bottom-color: #253452;
 }
 [data-theme="dark"] .behind {
   color: #fb923c;
 }
 [data-theme="dark"] .court[aria-pressed="true"] {
-  background: #1f8468;
-  border-color: #28a07e;
+  background: #2b59a8;
+  border-color: #3e72cc;
   color: #ffffff;
 }
 [data-theme="dark"] .side-label {
