@@ -157,28 +157,28 @@
 [data-theme="dark"] .club-prep input,
 [data-theme="dark"] .club-prep select,
 [data-theme="dark"] .club-prep textarea {
-  border-color: #3f524c;
-  background: #212c29;
-  color: #eef3ef;
+  border-color: #343f52;
+  background: #1e2532;
+  color: #e6edf6;
 }
 [data-theme="dark"] .club-prep .prep-row {
-  border-bottom-color: #2f3e39;
+  border-bottom-color: #262e3d;
 }
 [data-theme="dark"] .club-prep .prep-editor {
-  background: #1f2a27;
+  background: #1b222e;
 }
 [data-theme="dark"] .club-prep [role="alert"] {
-  color: #ffdcd6;
+  color: #fecaca;
 }
 [data-theme="dark"] .entry-tabs {
-  border-bottom-color: #3b4d47;
+  border-bottom-color: #2f394b;
 }
 [data-theme="dark"] .club-prep .entry-tabs button[aria-selected="true"] {
-  color: #8fd4be;
+  color: #6ee7c2;
 }
 [data-theme="dark"] .club-prep button.primary:disabled,
 [data-theme="dark"] .division-setup button:disabled {
-  color: #7c8d86;
-  border-color: #31403b;
-  background: #1c2523;
+  color: #64748b;
+  border-color: #262e3d;
+  background: #161b24;
 }
