@@ -67,7 +67,7 @@ header .top > a {
 [data-theme="dark"] .shinpanda-theme-toggle {
   background: #1a253d;
   border-color: #394d75;
-  color: #fde68a;
+  color: #f5d88a;
 }
 
 /* Gallery (index.html) */
@@ -157,7 +157,7 @@ header .top > a {
 [data-theme="dark"] .bout-clock-panel[data-clock-state="Clock stopped"] {
   color: #f8fafc;
   background: #141e33;
-  box-shadow: inset 4px 0 0 #f5b430, inset 0 0 0 1px rgba(245, 180, 48, 0.35);
+  box-shadow: inset 4px 0 0 #d6b15c, inset 0 0 0 1px rgba(214, 177, 92, 0.36);
 }
 [data-theme="dark"] .bout-clock-panel[data-clock-state="Time expired"] {
   color: #fff7ed;

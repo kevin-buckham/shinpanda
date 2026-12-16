@@ -45,7 +45,7 @@
 .club-prep .prep-row {
   width: 100%;
   border: 0;
-  border-bottom: 1px solid #d7ded7;
+  border-bottom: 1px solid #dfd8ca;
   background: transparent;
   color: inherit;
   display: flex;
@@ -59,7 +59,7 @@
   font-weight: 400;
 }
 .club-prep .prep-editor {
-  background: #f1f4f0;
+  background: #f4f1e8;
   padding: 0.75rem;
 }
 .club-prep .prep-actions {
@@ -96,8 +96,8 @@
   font-weight: 600;
 }
 .club-prep .entry-tabs button[aria-selected="true"] {
-  color: #233c32;
-  border-bottom-color: currentColor;
+  color: var(--accent, #1b355e);
+  border-bottom-color: var(--gold, #b68c32);
 }
 .club-prep .entry-tabs button:focus-visible {
   outline: 2px solid currentColor;
@@ -175,6 +175,7 @@
 }
 [data-theme="dark"] .club-prep .entry-tabs button[aria-selected="true"] {
   color: #8ab8ff;
+  border-bottom-color: #d6b15c;
 }
 [data-theme="dark"] .club-prep button.primary:disabled,
 [data-theme="dark"] .division-setup button:disabled {

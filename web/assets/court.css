@@ -1,7 +1,25 @@
+/* Default preset: Aizome & Kinran (bogu indigo, washi paper, antique gold, vermilion & silver-white) */
 :root {
+  --bg: #f6f2e9;
+  --surface: #fffdf8;
+  --surface-alt: #f8f5ed;
+  --ink: #18202e;
+  --muted: #525e72;
+  --border: #d8d0c1;
+  --control-border: #a7b1c2;
+  --accent: #1b355e;
+  --accent-hover: #132645;
+  --accent-soft: #e8eef7;
+  --accent-border: #8fa6c9;
+  --accent-ink: #17335c;
+  --gold: #b68c32;
+  --gold-soft: #fbf4e1;
+  --gold-ink: #6e4e08;
+  --red: #ad2629;
+  --red-ink: #941c20;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #1c2826;
-  background: #f6f4ec;
+  color: var(--ink);
+  background: var(--bg);
   line-height: 1.5;
 }
 * {
@@ -23,8 +41,8 @@ nav,
 header {
   padding: 0.65rem max(4vw, calc((100vw - 1020px) / 2));
   justify-content: space-between;
-  border-bottom: 1px solid #c9c4b5;
-  background: #fffdf7;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -38,7 +56,7 @@ header b {
   font:
     700 1.4rem Georgia,
     serif;
-  color: #16372f;
+  color: var(--accent);
 }
 header form {
   margin: 0;
@@ -80,19 +98,19 @@ h3 {
   font-size: 1.15rem;
 }
 .lead {
-  color: #46544f;
+  color: var(--muted);
   font-size: 1.05rem;
   max-width: 64ch;
   margin-bottom: 1.35rem;
 }
 .muted {
-  color: #505e59;
+  color: var(--muted);
 }
 article,
 main form,
 details {
-  background: #fffef9;
-  border: 1px solid #d4d0c4;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1.15rem;
   margin: 0.85rem 0;
@@ -119,14 +137,14 @@ textarea {
 }
 button,
 a {
-  color: #1c4c40;
+  color: var(--accent-ink);
 }
 button,
 input,
 textarea,
 select,
 .btn-link {
-  border: 1px solid #9fa9a1;
+  border: 1px solid var(--control-border);
   border-radius: 6px;
   padding: 0.52rem 0.85rem;
   background: #fff;
@@ -144,13 +162,13 @@ button,
 button:hover:not(:disabled),
 button[aria-current],
 .btn-link:hover {
-  background: #e1e9dc;
+  background: var(--accent-soft);
 }
 button[aria-pressed='true']:not(.theme-toggle) {
-  background: #dce9df;
-  border-color: #1f5346;
-  color: #12362d;
-  box-shadow: inset 0 0 0 1px #1f5346;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 button:disabled {
   opacity: 0.52;
@@ -159,30 +177,30 @@ button:disabled {
 button.primary,
 .btn-link.primary {
   color: #fff;
-  background: #1f5346;
-  border-color: #1f5346;
+  background: var(--accent);
+  border-color: var(--accent);
 }
 button.primary:hover:not(:disabled),
 .btn-link.primary:hover {
-  background: #164035;
+  background: var(--accent-hover);
 }
 button.danger {
   color: #fff;
-  background: #9f2d20;
-  border-color: #9f2d20;
+  background: var(--red);
+  border-color: var(--red);
 }
 button.danger:hover:not(:disabled) {
-  background: #7f2117;
+  background: #8a1b1e;
 }
 button.ghost-btn {
   background: transparent;
-  border-color: #c5cbc3;
-  color: #41514b;
+  border-color: #c8c1b2;
+  color: var(--muted);
   font-weight: 500;
 }
 button.secondary-btn {
-  background: #eef2ea;
-  border-color: #95a89b;
+  background: #eff2f8;
+  border-color: var(--accent-border);
 }
 button:focus-visible,
 a:focus-visible,
@@ -225,7 +243,7 @@ textarea {
 }
 .eyebrow,
 small {
-  color: #505d57;
+  color: var(--muted);
   letter-spacing: 0.03em;
 }
 .eyebrow {
@@ -236,9 +254,9 @@ small {
 
 /* Header volunteer pill */
 .operator-pill {
-  background: #eaf1e5;
-  border-color: #95ae9c;
-  color: #163d33;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
   font-size: 0.9rem;
 }
 
@@ -251,7 +269,7 @@ small {
   flex-direction: column;
   justify-content: space-between;
   border-width: 2px;
-  border-color: #c7cfc6;
+  border-color: #cfc8b9;
 }
 .door-kicker {
   display: inline-block;
@@ -259,7 +277,7 @@ small {
   font-size: 0.73rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #1f5346;
+  color: var(--accent);
   margin-bottom: 0.25rem;
 }
 .preset-radios {
@@ -271,12 +289,12 @@ small {
   margin-bottom: 0.2rem;
 }
 .practice-card {
-  background: #f1f6ee;
-  border-color: #9ab3a0;
+  background: #f0f4fa;
+  border-color: var(--accent-border);
 }
 .practice-banner {
-  background: #edf5ea;
-  border: 2px solid #7ca387;
+  background: #edf2fa;
+  border: 2px solid #7f9cc4;
   border-radius: 10px;
   padding: 0.9rem 1.1rem;
   margin-bottom: 1rem;
@@ -284,7 +302,7 @@ small {
 .practice-banner details {
   margin: 0.6rem 0 0;
   padding: 0.65rem 0.9rem;
-  background: #fffef9;
+  background: var(--surface);
 }
 .practice-checklist {
   list-style: none;
@@ -293,14 +311,14 @@ small {
 }
 .practice-checklist .done-step {
   text-decoration: line-through;
-  color: #62726c;
+  color: #6b7688;
 }
 
 /* Tabs */
 .tabs {
   margin: 0.75rem 0 1.25rem;
   padding-bottom: 0.45rem;
-  border-bottom: 1px solid #ccc7b9;
+  border-bottom: 1px solid var(--border);
   column-gap: 0.25rem;
   row-gap: 0.2rem;
 }
@@ -311,12 +329,13 @@ small {
 }
 .tabs button[aria-current],
 .session-settings[aria-current] {
-  background: #dfe9d9;
-  border-color: #9eb0a2;
-  color: #12362d;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  border-bottom: 2px solid var(--gold);
+  color: var(--accent-ink);
 }
 .tab-count {
-  background: #1f5346;
+  background: var(--accent);
   color: #fff;
   font-size: 0.75rem;
   border-radius: 999px;
@@ -351,15 +370,16 @@ small {
 .timer-collapsed {
   padding: 0.5rem 0.85rem;
   margin: 0.65rem 0;
-  border: 1px dashed #b9c2b8;
+  border: 1px dashed #bfb9aa;
   border-radius: 8px;
-  background: #f5f5ee;
+  background: var(--surface-alt);
 }
 .clock-panel {
   padding: 0.7rem 1rem;
   border-radius: 8px;
-  border: 1px solid #b8c5b6;
-  background: #e9f3e5;
+  border: 1px solid var(--accent-border);
+  border-left: 4px solid var(--accent);
+  background: #ebf1fa;
 }
 .inline-clock {
   display: flex;
@@ -379,7 +399,7 @@ small {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #2f4b42;
+  color: var(--accent-ink);
 }
 .clock {
   font-size: 2.25rem;
@@ -397,12 +417,12 @@ small {
   text-align: center;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  background: rgba(25, 92, 68, 0.14);
-  color: #144d38;
+  background: rgba(27, 53, 94, 0.14);
+  color: var(--accent-ink);
 }
 .clock-panel.stopped .clock-state {
-  background: rgba(168, 114, 14, 0.18);
-  color: #6c4600;
+  background: rgba(182, 140, 50, 0.2);
+  color: var(--gold-ink);
 }
 .clock-panel.expired .clock-state {
   background: rgba(184, 62, 25, 0.2);
@@ -419,25 +439,27 @@ small {
   min-width: 7.8rem;
 }
 .clock-panel.stopped {
-  background: #fff2b8;
-  border-color: #d7bc59;
+  background: var(--gold-soft);
+  border-color: #d9bf7a;
+  border-left: 4px solid var(--gold);
 }
 .clock-panel.expired {
-  background: #ffd79e;
-  border-color: #b85d19;
+  background: #fde5d1;
+  border-color: #c86428;
+  border-left: 4px solid #c84a1e;
   animation: expiry 0.9s ease-in-out 3;
 }
 .clock-btn.stop {
-  background: #a33322;
-  border-color: #a33322;
+  background: var(--red);
+  border-color: var(--red);
   color: #fff;
 }
 .timer-setup {
   margin-top: 0.6rem;
   padding: 0.85rem 1rem;
-  border: 1px solid #c9d0c6;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #faf9f3;
+  background: var(--surface-alt);
 }
 .timer-setup form {
   align-items: flex-end;
@@ -506,13 +528,13 @@ small {
   gap: 0.75rem;
 }
 .red-panel {
-  background: linear-gradient(180deg, #fff1ee 0%, #fff8f6 100%);
-  border: 2px solid #b32820;
+  background: linear-gradient(180deg, #fff2f0 0%, #fff9f8 100%);
+  border: 2px solid var(--red);
   border-top-width: 10px;
 }
 .white-panel {
-  background: linear-gradient(180deg, #ffffff 0%, #f9f8f3 100%);
-  border: 2px solid #57635f;
+  background: linear-gradient(180deg, #ffffff 0%, #f8f9fc 100%);
+  border: 2px solid #48566e;
   border-top-width: 10px;
 }
 .side-top {
@@ -531,13 +553,13 @@ small {
   border-radius: 999px;
 }
 .tasuki-badge.red {
-  background: #b32820;
+  background: var(--red);
   color: #fff;
 }
 .tasuki-badge.white {
   background: #fff;
-  color: #202c29;
-  border: 2px solid #495652;
+  color: #18202e;
+  border: 2px solid #48566e;
 }
 .score-box {
   display: flex;
@@ -551,15 +573,15 @@ small {
   font-variant-numeric: tabular-nums;
 }
 .red-panel .score-num {
-  color: #9e1e17;
+  color: var(--red-ink);
 }
 .white-panel .score-num {
-  color: #1b2826;
+  color: #18202e;
 }
 .hansoku-tally {
   font-size: 1.35rem;
   font-weight: 800;
-  color: #b45309;
+  color: #a66c0c;
   letter-spacing: 0.08em;
 }
 .competitor-name {
@@ -586,24 +608,24 @@ small {
 }
 .red-panel .strike-btn {
   background: #fff;
-  border-color: #c86d67;
-  color: #6f1510;
+  border-color: #c96e6f;
+  color: #701518;
 }
 .red-panel .strike-btn:hover:not(:disabled) {
-  background: #fde2de;
+  background: #fde3e2;
 }
 .white-panel .strike-btn {
   background: #fff;
-  border-color: #7c8b85;
-  color: #162a26;
+  border-color: #7d8ba3;
+  color: #18202e;
 }
 .white-panel .strike-btn:hover:not(:disabled) {
-  background: #e5ece8;
+  background: #e9eef7;
 }
 .strike-hint {
   font-size: 0.74rem;
   font-weight: 500;
-  color: #5b6863;
+  color: #5b677b;
 }
 .hansoku-btn {
   width: 100%;
@@ -611,18 +633,18 @@ small {
   flex-direction: column;
   align-items: center;
   padding: 0.55rem 0.75rem;
-  background: #fff9e6;
-  border: 1.5px solid #c9961a;
-  color: #6c4300;
+  background: var(--gold-soft);
+  border: 1.5px solid var(--gold);
+  color: var(--gold-ink);
   font-weight: 700;
 }
 .hansoku-btn:hover:not(:disabled) {
-  background: #fcecb8;
+  background: #f5e6be;
 }
 .hansoku-btn small {
   font-weight: 500;
   font-size: 0.75rem;
-  color: #7c5209;
+  color: #7c5c16;
 }
 
 /* Mark Chips & 1-Click Undo (UX-3) */
@@ -688,8 +710,8 @@ small {
 
 /* Confirmation & Special Outcomes (UX-5, UX-7, UX-9) */
 .decided-banner {
-  background: #e6f4ea;
-  border-left: 4px solid #1f6b45;
+  background: #e9f0fa;
+  border-left: 4px solid var(--accent);
   padding: 0.85rem 1rem;
   border-radius: 6px;
   margin: 0.85rem 0;
@@ -701,11 +723,11 @@ small {
   flex-wrap: wrap;
   margin-top: 0.85rem;
   padding-top: 0.75rem;
-  border-top: 1px solid #dedad0;
+  border-top: 1px solid var(--border);
 }
 .result-form {
-  background: #f9fbf8;
-  border-color: #9bb5a3;
+  background: #f8fafd;
+  border-color: var(--accent-border);
 }
 .paper-mode-group {
   margin: 0.75rem 0;
@@ -721,7 +743,7 @@ small {
 }
 .radio-pill {
   padding: 0.4rem 0.75rem;
-  border: 1px solid #adb7ae;
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: #fff;
   margin: 0;
@@ -740,20 +762,20 @@ small {
   font-size: 0.78rem;
   font-weight: 700;
   border-radius: 999px;
-  background: #e3ece0;
-  color: #1f4c3d;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 .flag-notice {
-  background: #fff2dc;
-  border-left: 4px solid #b45309;
+  background: var(--gold-soft);
+  border-left: 4px solid var(--gold);
   padding: 0.5rem 0.75rem;
   border-radius: 4px;
 }
 
 /* Late Arrival & Absence Callouts (UX-8, UX-9) */
 .late-callout {
-  background: #eef6ff;
-  border: 2px solid #3b76b8;
+  background: #eef4fc;
+  border: 2px solid #3566ab;
   border-radius: 10px;
   padding: 1rem 1.15rem;
   margin: 0.85rem 0;
@@ -766,8 +788,8 @@ small {
   margin: 0.85rem 0;
 }
 .triage-preview {
-  background: #f8f5ec;
-  border-left: 4px solid #967a3f;
+  background: var(--gold-soft);
+  border-left: 4px solid var(--gold);
   padding: 0.65rem 0.85rem;
   margin: 0.65rem 0;
   border-radius: 4px;
@@ -775,8 +797,8 @@ small {
 
 /* Day Summary & Export Tables (D27) */
 .day-summary {
-  background: #fffef9;
-  border: 1px solid #cfd6cb;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 1.2rem;
   margin-bottom: 1.25rem;
@@ -794,10 +816,11 @@ small {
 .summary-table td {
   text-align: left;
   padding: 0.48rem 0.6rem;
-  border-bottom: 1px solid #e1e4dc;
+  border-bottom: 1px solid #e3ddd0;
 }
 .summary-table th {
-  background: #edf3ea;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
@@ -805,7 +828,7 @@ small {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(20, 32, 30, 0.52);
+  background: rgba(16, 23, 40, 0.54);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -813,8 +836,8 @@ small {
   z-index: 100;
 }
 .modal-panel {
-  background: #fffef9;
-  border: 1px solid #bfc6bc;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 1.35rem;
   width: min(720px, 100%);
@@ -833,22 +856,22 @@ small {
 }
 .glossary-list div {
   padding: 0.5rem 0;
-  border-top: 1px solid #e3e6de;
+  border-top: 1px solid #e3ddd0;
 }
 .glossary-list dt {
   font-weight: 700;
-  color: #164439;
+  color: var(--accent);
 }
 .glossary-list dd {
   margin: 0.2rem 0 0;
-  color: #364540;
+  color: #3a4659;
 }
 .status-card {
-  border: 1px solid #d4d9d0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.9rem 1rem;
   margin: 0.85rem 0;
-  background: #fafaf4;
+  background: var(--surface-alt);
 }
 .status-dl {
   margin: 0.5rem 0 0;
@@ -857,7 +880,7 @@ small {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
-  border-top: 1px solid #dfe4dc;
+  border-top: 1px solid #e3ddd0;
   padding: 0.4rem 0;
 }
 .status-dl dd {
@@ -866,8 +889,9 @@ small {
   font-variant-numeric: tabular-nums;
 }
 .warn-box {
-  background: #fff3da;
-  border: 1px solid #d49e3a;
+  background: var(--gold-soft);
+  border: 1px solid #d4b060;
+  border-left: 4px solid var(--gold);
   border-radius: 8px;
   padding: 0.85rem 1rem;
   margin: 0.85rem 0;
@@ -926,18 +950,35 @@ small {
 
 /* Theme toggle button */
 .theme-toggle {
-  background: #f0efe8;
-  border-color: #a9b2aa;
-  color: #1c2c28;
+  background: #f2eee4;
+  border-color: #c2b8a3;
+  color: var(--accent-ink);
   font-size: 0.9rem;
   white-space: nowrap;
 }
 
-/* Dark View — Kendo Aizome (Indigo / Bogu Navy) */
+/* Dark View — Kendo Aizome & Kinran (Indigo / Bogu Navy + Antique Gold) */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  color: #e8eef9;
-  background: #0b101d;
+  --bg: #0a0f1c;
+  --surface: #121a2d;
+  --surface-alt: #162036;
+  --ink: #e8eef9;
+  --muted: #93a6c7;
+  --border: #253452;
+  --control-border: #324468;
+  --accent: #29539e;
+  --accent-hover: #3466bd;
+  --accent-soft: #1b2f54;
+  --accent-border: #4c7dd4;
+  --accent-ink: #90b9ff;
+  --gold: #d6b15c;
+  --gold-soft: #172036;
+  --gold-ink: #f5d88a;
+  --red: #e5484d;
+  --red-ink: #ff7b82;
+  color: var(--ink);
+  background: var(--bg);
 }
 [data-theme='dark'] header {
   background: #101728;
@@ -1090,6 +1131,7 @@ small {
 [data-theme='dark'] .session-settings[aria-current] {
   background: #1c3159;
   border-color: #4472c4;
+  border-bottom: 2px solid var(--gold);
   color: #eff6ff;
 }
 [data-theme='dark'] .tab-count {
@@ -1124,16 +1166,16 @@ small {
 }
 [data-theme='dark'] .clock-panel.stopped {
   background: #141e33;
-  border-color: rgba(245, 180, 48, 0.34);
-  border-left: 4px solid #f5b430;
+  border-color: rgba(214, 177, 92, 0.36);
+  border-left: 4px solid var(--gold);
   color: #f8fafc;
 }
 [data-theme='dark'] .clock-panel.stopped .clock-period {
   color: #c2d1eb;
 }
 [data-theme='dark'] .clock-panel.stopped .clock-state {
-  background: rgba(245, 180, 48, 0.18);
-  color: #fcd34d;
+  background: rgba(214, 177, 92, 0.18);
+  color: var(--gold-ink);
 }
 [data-theme='dark'] .clock-panel.expired {
   background: #26161d;
@@ -1206,13 +1248,13 @@ small {
   color: #9cb0d1;
 }
 [data-theme='dark'] .hansoku-btn {
-  background: #172036;
-  border-color: rgba(245, 180, 48, 0.58);
-  color: #fcd34d;
+  background: var(--gold-soft);
+  border-color: rgba(214, 177, 92, 0.62);
+  color: var(--gold-ink);
 }
 [data-theme='dark'] .hansoku-btn:hover:not(:disabled) {
-  background: #242633;
-  border-color: #f5b430;
+  background: #222636;
+  border-color: var(--gold);
 }
 [data-theme='dark'] .hansoku-btn small {
   color: #cbd5e8;

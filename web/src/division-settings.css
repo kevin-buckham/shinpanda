@@ -25,10 +25,10 @@
   padding: 0.7rem 0.9rem;
 }
 .division-list button[aria-pressed="true"] {
-  border-color: #34554d;
-  box-shadow: inset 3px 0 #34554d;
-  background: #ecf1ed;
-  color: #213c34;
+  border-color: var(--accent, #1b355e);
+  box-shadow: inset 3px 0 var(--gold, #b68c32);
+  background: var(--accent-soft, #e8eef7);
+  color: var(--accent-ink, #17335c);
 }
 .division-list span {
   display: block;
@@ -67,7 +67,7 @@
 }
 [data-theme="dark"] .division-list button[aria-pressed="true"] {
   border-color: #4c7dd4;
-  box-shadow: inset 3px 0 #5b8ef0;
+  box-shadow: inset 3px 0 #d6b15c;
   background: #1b2f54;
   color: #eff6ff;
 }
