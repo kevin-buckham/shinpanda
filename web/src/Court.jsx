@@ -680,7 +680,7 @@ export function Court({ bout: b, send, assignment }) {
                 onClick={() => setFlipped((f) => !f)}
                 title="Desk display only: matches physical left and right without changing Red/White in the match log"
               >
-                {flipped ? '⇄ Flipped (White left)' : '⇄ Flip left/right'}
+                ⇄ Flip left/right
               </button>
               {!b.isTeam && (
                 <button
@@ -698,8 +698,9 @@ export function Court({ bout: b, send, assignment }) {
                 type="button"
                 aria-pressed={showHints}
                 onClick={() => setShowHints((h) => !h)}
+                title="Show or hide English target hints (Head, Wrist, Torso, Throat)"
               >
-                {showHints ? 'Hide target hints' : 'Target hints'}
+                Target hints
               </button>
               <button type="button" onClick={() => setPaper(!paper)}>
                 {paper ? 'Score live' : 'Record from paper'}

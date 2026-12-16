@@ -243,7 +243,7 @@ export default function Timer({
           <strong role="status" className="clock-state">
             {remaining === 0
               ? notation === 'kana'
-                ? '時間です！ (Jikan desu!)'
+                ? '時間です'
                 : 'TIME!'
               : clock.end
                 ? 'Running'
@@ -284,8 +284,17 @@ export default function Timer({
               >
                 {clock.end ? 'Stop (Space)' : 'Start (Space)'}
               </button>
-              {!clock.end && canExtend && (
-                <button type="button" onClick={startEnchoPeriod}>
+              {canExtend && (
+                <button
+                  type="button"
+                  disabled={Boolean(clock.end)}
+                  title={
+                    clock.end
+                      ? 'Stop the clock first to prepare Encho'
+                      : 'Prepare an Encho (overtime) period'
+                  }
+                  onClick={startEnchoPeriod}
+                >
                   Prepare Encho
                 </button>
               )}

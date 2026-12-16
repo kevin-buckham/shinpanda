@@ -966,7 +966,7 @@ function App() {
               {operatorName
                 ? `Scoring as: ${formatInitials(operatorName)} · Switch`
                 : attrPolicy === 'none'
-                  ? 'Volunteer sign-in (optional)'
+                  ? 'Sign in (optional)'
                   : 'Sign in volunteer'}
             </button>
           )}

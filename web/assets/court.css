@@ -99,7 +99,9 @@ details {
 }
 details form,
 .door-form,
-.late-callout form {
+.late-callout form,
+.timer-setup form,
+.prep-editor form {
   border: 0;
   padding: 0;
   margin: 0.5rem 0 0;
@@ -143,6 +145,12 @@ button:hover:not(:disabled),
 button[aria-current],
 .btn-link:hover {
   background: #e1e9dc;
+}
+button[aria-pressed='true']:not(.theme-toggle) {
+  background: #dce9df;
+  border-color: #1f5346;
+  color: #12362d;
+  box-shadow: inset 0 0 0 1px #1f5346;
 }
 button:disabled {
   opacity: 0.52;
@@ -384,6 +392,10 @@ small {
   font-size: 0.92rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  min-width: 5.2rem;
+}
+.clock-btn {
+  min-width: 8.6rem;
 }
 .clock-panel.stopped {
   background: #fff2b8;
@@ -405,6 +417,22 @@ small {
   border: 1px solid #c9d0c6;
   border-radius: 8px;
   background: #faf9f3;
+}
+.timer-setup form {
+  align-items: flex-end;
+  margin: 0.6rem 0;
+}
+.timer-setup form label {
+  margin: 0;
+}
+.marks-editor .row {
+  margin-bottom: 0.45rem;
+}
+.marks-editor label {
+  margin: 0;
+}
+.modal-panel .buttons form {
+  margin: 0;
 }
 .inline-confirm {
   display: inline-flex;
@@ -529,7 +557,7 @@ small {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 3.35rem;
+  min-height: 3.85rem;
   padding: 0.55rem 0.65rem;
   font-size: 1.05rem;
   font-weight: 700;
@@ -911,7 +939,9 @@ small {
 }
 [data-theme='dark'] details form,
 [data-theme='dark'] .door-form,
-[data-theme='dark'] .late-callout form {
+[data-theme='dark'] .late-callout form,
+[data-theme='dark'] .timer-setup form,
+[data-theme='dark'] .prep-editor form {
   background: transparent;
 }
 [data-theme='dark'] button,
@@ -931,6 +961,12 @@ small {
 [data-theme='dark'] button[aria-current],
 [data-theme='dark'] .btn-link:hover {
   background: #2b3c37;
+}
+[data-theme='dark'] button[aria-pressed='true']:not(.theme-toggle) {
+  background: #23453a;
+  border-color: #4aa387;
+  color: #edf7f2;
+  box-shadow: inset 0 0 0 1px #4aa387;
 }
 [data-theme='dark'] button.primary,
 [data-theme='dark'] .btn-link.primary {
@@ -1228,6 +1264,11 @@ small {
 }
 [data-theme='dark'] .waiting {
   background: #161d1c;
+}
+[data-theme='dark'] [role='alert'] {
+  background: #3b1e1a;
+  border-left-color: #e06c5c;
+  color: #ffdcd6;
 }
 [data-theme='dark'] [role='alert'] {
   background: #3b1c17;
