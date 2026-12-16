@@ -154,3 +154,31 @@
   background: #eeefe9;
   cursor: default;
 }
+[data-theme="dark"] .club-prep input,
+[data-theme="dark"] .club-prep select,
+[data-theme="dark"] .club-prep textarea {
+  border-color: #3f524c;
+  background: #212c29;
+  color: #eef3ef;
+}
+[data-theme="dark"] .club-prep .prep-row {
+  border-bottom-color: #2f3e39;
+}
+[data-theme="dark"] .club-prep .prep-editor {
+  background: #1f2a27;
+}
+[data-theme="dark"] .club-prep [role="alert"] {
+  color: #ffdcd6;
+}
+[data-theme="dark"] .entry-tabs {
+  border-bottom-color: #3b4d47;
+}
+[data-theme="dark"] .club-prep .entry-tabs button[aria-selected="true"] {
+  color: #8fd4be;
+}
+[data-theme="dark"] .club-prep button.primary:disabled,
+[data-theme="dark"] .division-setup button:disabled {
+  color: #7c8d86;
+  border-color: #31403b;
+  background: #1c2523;
+}

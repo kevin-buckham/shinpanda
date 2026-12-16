@@ -65,3 +65,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+[data-theme="dark"] .division-list button[aria-pressed="true"] {
+  border-color: #4d9a81;
+  box-shadow: inset 3px 0 #4d9a81;
+  background: #20352e;
+  color: #e6f5ee;
+}
+[data-theme="dark"] .division-setup .division-duration {
+  border-top-color: #2f3e39;
+}

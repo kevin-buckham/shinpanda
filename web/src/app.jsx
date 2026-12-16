@@ -742,6 +742,40 @@ function App() {
       return ''
     }
   })
+  const [theme, setTheme] = useState(() => {
+    try {
+      const attr = document.documentElement.dataset.theme
+      if (attr === 'dark' || attr === 'light') return attr
+      const saved = localStorage.getItem('shinpanda.theme')
+      if (saved === 'dark' || saved === 'light') return saved
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light'
+    } catch {
+      return 'light'
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    try {
+      localStorage.setItem('shinpanda.theme', theme)
+    } catch {}
+  }, [theme])
+
+  useEffect(() => {
+    function onStorage(e) {
+      if (
+        e.key === 'shinpanda.theme' &&
+        (e.newValue === 'dark' || e.newValue === 'light')
+      ) {
+        setTheme(e.newValue)
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const lock = useRef(false)
   const retry = useRef(null)
@@ -944,6 +978,20 @@ function App() {
           </button>
           <button type="button" onClick={() => setQuitOpen(true)}>
             Quit
+          </button>
+          <button
+            type="button"
+            className="theme-toggle"
+            aria-pressed={theme === 'dark'}
+            aria-label={
+              theme === 'dark' ? 'Switch to light view' : 'Switch to dark view'
+            }
+            title={
+              theme === 'dark' ? 'Switch to light view' : 'Switch to dark view'
+            }
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? '☀ Light' : '☾ Dark'}
           </button>
         </nav>
       </header>
