@@ -245,7 +245,13 @@ func (s *TournamentState) refreshSchedule(event EventID) {
 		m := s.Matches[id]
 		p.RedBye, p.WhiteBye = isBye(p.Red), isBye(p.White)
 		emptyWinners[id] = m.ID == "" && p.RedBye && p.WhiteBye
-		conflict := m.ID != "" && (m.RedID != p.RedID || m.WhiteID != p.WhiteID)
+		samePair := m.RedID == p.RedID && m.WhiteID == p.WhiteID
+		if !samePair && s.TeamBouts[id] == "" && s.Stages[p.StageID].Kind != TeamActivity {
+			// In individual brackets, swapping Red/White tasuki between the exact
+			// same two scheduled competitors is not a participant conflict.
+			samePair = m.RedID == p.WhiteID && m.WhiteID == p.RedID
+		}
+		conflict := m.ID != "" && !samePair
 		if conflict && !p.ParticipantConflict {
 			s.Diagnostics = append(s.Diagnostics, Diagnostic{event, fmt.Sprintf("Scheduled participants for match %s differ from the court's recorded bout.", id)})
 		}

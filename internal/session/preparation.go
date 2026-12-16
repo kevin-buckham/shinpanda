@@ -24,35 +24,37 @@ type RegistrationPerson struct {
 // for optimistic concurrency checks in the session layer.
 type SettingsSnapshot struct {
 	DisplayView
-	Name   string            `json:"name"`
-	Date   string            `json:"date"`
-	Court  string            `json:"court"`
-	Timing core.TimingBudget `json:"timing"`
+	Name              string            `json:"name"`
+	Date              string            `json:"date"`
+	Court             string            `json:"court"`
+	AttributionPolicy string            `json:"attributionPolicy,omitempty"`
+	Timing            core.TimingBudget `json:"timing"`
 }
 
 // PreparationCommand carries the values accepted by the organizer on the roster/divisions screens.
 type PreparationCommand struct {
 	DisplayView
-	ExpectedSettings *SettingsSnapshot    `json:"expectedSettings,omitempty"`
-	Date             string               `json:"date"`
-	Court            string               `json:"court"`
-	Minutes          int                  `json:"minutes"`
-	Given            *string              `json:"given,omitempty"`
-	Family           *string              `json:"family,omitempty"`
-	IDs              []core.EntityID      `json:"ids"`
-	People           []RegistrationPerson `json:"people,omitempty"`
-	Names            []string             `json:"names"`
-	Group            string               `json:"group"`
-	Dojo             string               `json:"dojo"`
-	EntrantID        core.EntityID        `json:"entrantID"`
-	Status           string               `json:"status"`
-	Format           string               `json:"format"`
-	Entrants         []core.EntityID      `json:"entrants"`
-	RedLine          []core.EntityID      `json:"redLine"`
-	WhiteLine        []core.EntityID      `json:"whiteLine"`
-	Timing           core.TimingBudget    `json:"timing"`
-	Option           PlacementOption      `json:"option"`
-	OpponentID       core.EntityID        `json:"opponentID"`
+	AttributionPolicy string               `json:"attributionPolicy,omitempty"`
+	ExpectedSettings  *SettingsSnapshot    `json:"expectedSettings,omitempty"`
+	Date              string               `json:"date"`
+	Court             string               `json:"court"`
+	Minutes           int                  `json:"minutes"`
+	Given             *string              `json:"given,omitempty"`
+	Family            *string              `json:"family,omitempty"`
+	IDs               []core.EntityID      `json:"ids"`
+	People            []RegistrationPerson `json:"people,omitempty"`
+	Names             []string             `json:"names"`
+	Group             string               `json:"group"`
+	Dojo              string               `json:"dojo"`
+	EntrantID         core.EntityID        `json:"entrantID"`
+	Status            string               `json:"status"`
+	Format            string               `json:"format"`
+	Entrants          []core.EntityID      `json:"entrants"`
+	RedLine           []core.EntityID      `json:"redLine"`
+	WhiteLine         []core.EntityID      `json:"whiteLine"`
+	Timing            core.TimingBudget    `json:"timing"`
+	Option            PlacementOption      `json:"option"`
+	OpponentID        core.EntityID        `json:"opponentID"`
 }
 
 func findDivisionByName(st core.TournamentState, group string) (core.Division, bool) {
@@ -525,6 +527,10 @@ func (l *local) updateSettings(st core.TournamentState, courtID core.EntityID, r
 	if err := disp.Validate(); err != nil {
 		return validationError(err.Error())
 	}
+	attrPolicy := core.AttributionPolicy(c.AttributionPolicy)
+	if err := attrPolicy.Validate(); err != nil {
+		return validationError(err.Error())
+	}
 	if err := c.Timing.Validate(); err != nil {
 		return validationError(err.Error())
 	}
@@ -550,6 +556,9 @@ func (l *local) updateSettings(st core.TournamentState, courtID core.EntityID, r
 		if c.ExpectedSettings.MarkNotation != "" || c.MarkNotation != "" {
 			current.MarkNotation = eff.MarkNotation
 		}
+		if c.ExpectedSettings.AttributionPolicy != "" || c.AttributionPolicy != "" {
+			current.AttributionPolicy = string(st.Attribution())
+		}
 		if *c.ExpectedSettings != current {
 			return staleError("settings changed in another window; reload the page and reopen Session settings")
 		}
@@ -562,6 +571,9 @@ func (l *local) updateSettings(st core.TournamentState, courtID core.EntityID, r
 	}
 	if disp.NameOrder != "" || disp.MarkNotation != "" {
 		settings.Display = &disp
+	}
+	if attrPolicy != "" {
+		settings.AttributionPolicy = &attrPolicy
 	}
 	writes := []store.WriteRequest{
 		{ID: "preparation/" + req + "/settings", Draft: store.EventDraft{Type: core.TournamentSettingsChanged, Payload: settings}},

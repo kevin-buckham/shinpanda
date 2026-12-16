@@ -61,6 +61,14 @@ func (s *Service) RankPool(id, req, initials string, p PlayoffPlacement) (View, 
 		Order:    p.Order,
 	}
 	return s.change(id, func(l *local) error {
-		return l.write("playoff/"+req, store.EventDraft{Type: core.PoolPlayoffRecorded, Operator: strings.TrimSpace(initials), Payload: payload})
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, true, true)
+		if err != nil {
+			return err
+		}
+		return l.write("playoff/"+req, store.EventDraft{Type: core.PoolPlayoffRecorded, Operator: op, Attribution: attr, Payload: payload})
 	})
 }

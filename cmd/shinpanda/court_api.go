@@ -17,6 +17,8 @@ type courtCommand struct {
 	WhiteID     string     `json:"whiteID"`
 	Side        string     `json:"side"`
 	Type        string     `json:"type"`
+	NewTarget   string     `json:"newTarget,omitempty"`
+	Rotate      *bool      `json:"rotate,omitempty"`
 	Winner      string     `json:"winner"`
 	Initials    string     `json:"initials"`
 	Reason      string     `json:"reason"`
@@ -36,22 +38,28 @@ type markDTO struct {
 }
 
 type historyDTO struct {
-	RedPoints   int       `json:"redPoints"`
-	WhitePoints int       `json:"whitePoints"`
-	ScoreKnown  bool      `json:"scoreKnown"`
-	Action      string    `json:"action"`
-	Winner      string    `json:"winner,omitempty"`
-	Initials    string    `json:"initials"`
-	Reason      string    `json:"reason,omitempty"`
-	Marks       []markDTO `json:"marks"`
+	RedPoints    int              `json:"redPoints"`
+	WhitePoints  int              `json:"whitePoints"`
+	ScoreKnown   bool             `json:"scoreKnown"`
+	Action       string           `json:"action"`
+	Winner       string           `json:"winner,omitempty"`
+	OutcomeKind  core.OutcomeKind `json:"outcomeKind,omitempty"`
+	KikenCause   core.KikenCause  `json:"kikenCause,omitempty"`
+	AffectedSide string           `json:"affectedSide,omitempty"`
+	Initials     string           `json:"initials"`
+	Reason       string           `json:"reason,omitempty"`
+	Marks        []markDTO        `json:"marks"`
 }
 
 type boutDTO struct {
 	AllowDraw       bool             `json:"allowDraw"`
+	IsTeam          bool             `json:"isTeam,omitempty"`
 	EnchoSeconds    int              `json:"enchoSeconds"`
 	EnchoLimit      int              `json:"enchoLimit"`
 	IpponToWin      int              `json:"ipponToWin"`
 	OutcomeKind     core.OutcomeKind `json:"outcomeKind,omitempty"`
+	KikenCause      core.KikenCause  `json:"kikenCause,omitempty"`
+	AffectedSide    string           `json:"affectedSide,omitempty"`
 	DurationSeconds int              `json:"durationSeconds"`
 	LatestInitials  string           `json:"latestInitials,omitempty"`
 	Flags           []string         `json:"flags,omitempty"`
@@ -60,6 +68,9 @@ type boutDTO struct {
 	White           string           `json:"white"`
 	RedPoints       int              `json:"redPoints"`
 	WhitePoints     int              `json:"whitePoints"`
+	RedHansoku      int              `json:"redHansoku"`
+	WhiteHansoku    int              `json:"whiteHansoku"`
+	Encho           int              `json:"encho"`
 	Marks           []markDTO        `json:"marks"`
 	Winner          string           `json:"winner"`
 	Initials        string           `json:"initials"`
@@ -120,6 +131,8 @@ func displayUndoReason(reason string) string {
 		return "Torikeshi (referee cancelled point)"
 	case "withdrawn_hansoku":
 		return "Withdrawn hansoku"
+	case "target_changed":
+		return "Changed target"
 	default:
 		return reason
 	}
@@ -127,11 +140,21 @@ func displayUndoReason(reason string) string {
 
 func historyRow(m core.Match, action, initials, reason string, r core.ScoreRevision) historyDTO {
 	red, white := r.Score.Totals()
-	return historyDTO{
+	h := historyDTO{
 		Action: action, Initials: initials, Reason: displayUndoReason(reason), Winner: outcomeSide(m, r.Outcome, r.Score),
 		RedPoints: red, WhitePoints: white,
 		ScoreKnown: !r.ScoreUnreported, Marks: projectMarks(m, r.Marks),
 	}
+	if r.Outcome != nil {
+		h.OutcomeKind = r.Outcome.Kind
+		h.KikenCause = r.Outcome.Cause
+		if r.Outcome.Affected == m.RedID {
+			h.AffectedSide = "red"
+		} else if r.Outcome.Affected == m.WhiteID {
+			h.AffectedSide = "white"
+		}
+	}
+	return h
 }
 
 func projectBout(b session.Bout) boutDTO {
@@ -139,8 +162,9 @@ func projectBout(b session.Bout) boutDTO {
 	redPoints, whitePoints := m.Score.Totals()
 	row := boutDTO{
 		ID: b.ID, Red: b.Red, White: b.White, Initials: b.Initials, LatestInitials: b.LatestInitials,
-		ScoreKnown: true, Revision: eventRef(m.ScorecardEvent), Marks: projectMarks(m, m.Scorecard),
+		IsTeam: b.IsTeam, ScoreKnown: true, Revision: eventRef(m.ScorecardEvent), Marks: projectMarks(m, m.Scorecard),
 		RedPoints: redPoints, WhitePoints: whitePoints,
+		RedHansoku: m.Score.RedHansoku, WhiteHansoku: m.Score.WhiteHansoku, Encho: m.Score.Encho,
 	}
 	if m.Rules != nil {
 		row.AllowDraw = m.Rules.Tie.AllowHikiwake
@@ -148,6 +172,14 @@ func projectBout(b session.Bout) boutDTO {
 		row.EnchoSeconds = m.Rules.Tie.EnchoSeconds
 		row.EnchoLimit = m.Rules.Tie.EnchoLimit
 		row.IpponToWin = m.Rules.IpponToWin
+	}
+	if m.Outcome != nil {
+		row.KikenCause = m.Outcome.Cause
+		if m.Outcome.Affected == m.RedID {
+			row.AffectedSide = "red"
+		} else if m.Outcome.Affected == m.WhiteID {
+			row.AffectedSide = "white"
+		}
 	}
 	if m.Result != nil {
 		row.OutcomeKind = m.Result.Kind
@@ -173,7 +205,10 @@ func projectBout(b session.Bout) boutDTO {
 		row.History = append(row.History, historyRow(m, label, edit.Initials, edit.Note, edit.After))
 	}
 	if !confirmed && m.Result != nil {
-		row.History = append(row.History, historyDTO{Action: "Confirmed", Winner: row.Winner, Initials: b.Initials, Marks: row.Marks, RedPoints: row.RedPoints, WhitePoints: row.WhitePoints, ScoreKnown: row.ScoreKnown})
+		row.History = append(row.History, historyDTO{
+			Action: "Confirmed", Winner: row.Winner, OutcomeKind: row.OutcomeKind, KikenCause: row.KikenCause, AffectedSide: row.AffectedSide,
+			Initials: b.Initials, Marks: row.Marks, RedPoints: row.RedPoints, WhitePoints: row.WhitePoints, ScoreKnown: row.ScoreKnown,
+		})
 	}
 	return row
 }
@@ -202,9 +237,17 @@ func applyCourt(s *session.Service, id string, c courtCommand) (session.View, er
 	case "start":
 		return s.StartWithIDs(id, c.RequestID, c.Red, c.White, c.RedID, c.WhiteID)
 	case "call":
-		return s.StartScheduled(id, c.RequestID, c.BoutID, c.RedID, c.WhiteID)
+		rotate := false
+		if c.Rotate != nil {
+			rotate = *c.Rotate
+		}
+		return s.StartScheduledWithOptions(id, c.RequestID, c.BoutID, c.RedID, c.WhiteID, rotate)
 	case "mark":
 		return s.Mark(id, c.RequestID, c.BoutID, c.Side, c.Type, c.Initials)
+	case "encho":
+		return s.StartEncho(id, c.RequestID, c.BoutID, c.Initials)
+	case "swap":
+		return s.SwapSides(id, c.RequestID, c.BoutID, c.Initials)
 	}
 	var prev *core.EventID
 	if c.Previous != nil {
@@ -228,6 +271,15 @@ func applyCourt(s *session.Service, id string, c courtCommand) (session.View, er
 			return session.View{}, &session.Error{Code: session.CodeValidation, Message: "select the saved mark to undo"}
 		}
 		return s.UndoMark(id, c.RequestID, c.BoutID, c.Initials, c.Reason, target, *prev)
+	case "edit-mark":
+		if prev == nil {
+			return session.View{}, &session.Error{Code: session.CodeValidation, Message: "select the saved scorecard revision"}
+		}
+		target, err := core.ParseEventID(c.Target)
+		if err != nil {
+			return session.View{}, &session.Error{Code: session.CodeValidation, Message: "select the saved mark to edit"}
+		}
+		return s.EditLiveMark(id, c.RequestID, c.BoutID, c.Initials, c.NewTarget, target, *prev)
 	case "confirm":
 		return s.Result(id, c.RequestID, c.BoutID, c.Winner, c.Initials, core.ResultPayload{}, nil, prev)
 	case "paper", "correct":

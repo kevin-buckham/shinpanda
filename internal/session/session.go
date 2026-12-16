@@ -31,14 +31,26 @@ const maxCachedLogs = 8
 // Summary describes a session on the Welcome screen.
 type Summary struct {
 	ID, Name, Date, Court string
+	Mode                  string
+	Practice              bool
+	AttributionPolicy     string
 	Completed, Total      int
 	ActiveBout            string
 	Unavailable           string
 }
 
+// CreateOptions configures a newly created session's preset mode and attribution policy.
+type CreateOptions struct {
+	Name              string
+	Mode              string
+	Practice          bool
+	AttributionPolicy core.AttributionPolicy
+}
+
 // Bout identifies the actual contestants and the volunteers who confirmed the result.
 type Bout struct {
 	ID, Red, White, Initials, LatestInitials string
+	IsTeam                                   bool
 	Match                                    core.Match
 }
 
@@ -52,12 +64,13 @@ type View struct {
 
 // Service opens the local catalog and serializes court operations across browser windows.
 type Service struct {
-	mu      sync.Mutex
-	dir     string
-	catalog *sql.DB
-	closed  bool
-	logs    map[string]*local
-	lru     []string
+	practiceMu sync.Mutex
+	mu         sync.Mutex
+	dir        string
+	catalog    *sql.DB
+	closed     bool
+	logs       map[string]*local
+	lru        []string
 }
 
 type local struct {
@@ -116,7 +129,8 @@ func Open(dir string) (*Service, error) {
 			name TEXT NOT NULL,
 			created TEXT NOT NULL,
 			seed BLOB NOT NULL,
-			device TEXT NOT NULL DEFAULT ''
+			device TEXT NOT NULL DEFAULT '',
+			practice INTEGER NOT NULL DEFAULT 0
 		);
 		CREATE TABLE IF NOT EXISTS summaries (
 			id TEXT PRIMARY KEY,
@@ -126,18 +140,18 @@ func Open(dir string) (*Service, error) {
 	if err != nil {
 		return nil, errors.Join(err, catalog.Close())
 	}
-	if err := ensureDeviceColumn(catalog); err != nil {
+	if err := ensureSessionsColumns(catalog); err != nil {
 		return nil, errors.Join(err, catalog.Close())
 	}
 	return &Service{dir: dir, catalog: catalog, logs: make(map[string]*local)}, nil
 }
 
-func ensureDeviceColumn(db *sql.DB) error {
+func ensureSessionsColumns(db *sql.DB) error {
 	rows, err := db.Query("PRAGMA table_info(sessions)")
 	if err != nil {
 		return err
 	}
-	hasDevice := false
+	cols := map[string]bool{}
 	for rows.Next() {
 		var cid int
 		var name, ctype string
@@ -148,15 +162,18 @@ func ensureDeviceColumn(db *sql.DB) error {
 			_ = rows.Close()
 			return err
 		}
-		if name == "device" {
-			hasDevice = true
-		}
+		cols[name] = true
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
-	if !hasDevice {
+	if !cols["device"] {
 		if _, err := db.Exec("ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
+	if !cols["practice"] {
+		if _, err := db.Exec("ALTER TABLE sessions ADD COLUMN practice INTEGER NOT NULL DEFAULT 0"); err != nil {
 			return err
 		}
 	}
@@ -214,10 +231,32 @@ func (s *Service) beginCatalogRead() (*sql.Tx, error) {
 
 // Create recovers an earlier creation on retry, including its original writer key.
 func (s *Service) Create(requestID, name string) (View, error) {
-	name = strings.TrimSpace(name)
+	return s.CreateWithOptions(requestID, CreateOptions{Name: name})
+}
+
+// CreateWithOptions creates a session with an optional entry mode and attribution policy.
+func (s *Service) CreateWithOptions(requestID string, opts CreateOptions) (View, error) {
+	name := strings.TrimSpace(opts.Name)
 	if name == "" || strings.TrimSpace(requestID) == "" {
 		return View{}, validationError("enter a session name and request ID")
 	}
+	if err := core.ValidateSessionMode(opts.Mode); err != nil {
+		return View{}, validationError(err.Error())
+	}
+	if err := opts.AttributionPolicy.Validate(); err != nil {
+		return View{}, validationError(err.Error())
+	}
+	if opts.Mode == "" {
+		opts.Mode = "club"
+	}
+	if opts.AttributionPolicy == "" {
+		if opts.Mode == "taikai" {
+			opts.AttributionPolicy = core.AttributionAll
+		} else {
+			opts.AttributionPolicy = core.AttributionNone
+		}
+	}
+	opts.Name = name
 	seed := make([]byte, ed25519.SeedSize)
 	if _, err := rand.Read(seed); err != nil {
 		return View{}, err
@@ -225,6 +264,10 @@ func (s *Service) Create(requestID, name string) (View, error) {
 	id := string(stable("session", fmt.Sprintf("%x", seed)))
 	device := writerDeviceID(seed)
 	created := time.Now().Format(time.RFC3339Nano)
+	practiceFlag := 0
+	if opts.Practice {
+		practiceFlag = 1
+	}
 
 	var v View
 	err := func() error {
@@ -238,17 +281,18 @@ func (s *Service) Create(requestID, name string) (View, error) {
 			return err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.Exec("INSERT INTO sessions(id,request,name,created,seed,device) VALUES(?,?,?,?,?,?) ON CONFLICT(request) DO NOTHING", id, requestID, name, created, seed, string(device)); err != nil {
+		if _, err := tx.Exec("INSERT INTO sessions(id,request,name,created,seed,device,practice) VALUES(?,?,?,?,?,?,?) ON CONFLICT(request) DO NOTHING", id, requestID, name, created, seed, string(device), practiceFlag); err != nil {
 			return err
 		}
 		var saved string
-		if err := tx.QueryRow("SELECT id,name FROM sessions WHERE request=?", requestID).Scan(&id, &saved); err != nil {
+		var savedPractice int
+		if err := tx.QueryRow("SELECT id,name,practice FROM sessions WHERE request=?", requestID).Scan(&id, &saved, &savedPractice); err != nil {
 			return err
 		}
-		if saved != name {
+		if saved != name || (savedPractice != 0) != opts.Practice {
 			return wrapCode(CodeConflict, store.ErrRequestConflict.Error(), store.ErrRequestConflict)
 		}
-		l, err := s.openLocked(tx, id, true)
+		l, err := s.openLocked(tx, id, true, opts)
 		if err != nil {
 			return err
 		}
@@ -269,6 +313,9 @@ func (s *Service) Create(requestID, name string) (View, error) {
 		v, err = l.view()
 		if err != nil {
 			return err
+		}
+		if v.Mode != opts.Mode || v.Practice != opts.Practice || v.AttributionPolicy != string(opts.AttributionPolicy) {
+			return wrapCode(CodeConflict, store.ErrRequestConflict.Error(), store.ErrRequestConflict)
 		}
 		if err := saveSummary(tx, rev, v.Summary); err != nil {
 			return err
@@ -295,7 +342,7 @@ func (s *Service) List() ([]Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := rtx.Query("SELECT id,name,substr(created,1,10),seed,device FROM sessions ORDER BY julianday(created) DESC,rowid DESC")
+	rows, err := rtx.Query("SELECT id,name,substr(created,1,10),seed,device,practice FROM sessions ORDER BY julianday(created) DESC,rowid DESC")
 	if err != nil {
 		_ = rtx.Rollback()
 		return nil, err
@@ -308,11 +355,13 @@ func (s *Service) List() ([]Summary, error) {
 	var entries []entry
 	for rows.Next() {
 		var e entry
-		if err := rows.Scan(&e.ID, &e.Name, &e.Date, &e.seed, &e.device); err != nil {
+		var practiceInt int
+		if err := rows.Scan(&e.ID, &e.Name, &e.Date, &e.seed, &e.device, &practiceInt); err != nil {
 			_ = rows.Close()
 			_ = rtx.Rollback()
 			return nil, err
 		}
+		e.Practice = practiceInt != 0
 		entries = append(entries, e)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
@@ -416,7 +465,7 @@ func (s *Service) summarizeEntryLocked(id, name, date string, seed []byte, devic
 // Only createIfNew=true (used during Create) initializes a brand-new database file.
 func (s *Service) openLocked(q interface {
 	QueryRow(string, ...any) *sql.Row
-}, id string, createIfNew bool) (*local, error) {
+}, id string, createIfNew bool, opts CreateOptions) (*local, error) {
 	if l := s.logs[id]; l != nil {
 		s.touchLRU(id)
 		return l, nil
@@ -453,7 +502,7 @@ func (s *Service) openLocked(q interface {
 	}
 	l.db = db
 	if !initialized && createIfNew {
-		if err := l.initialize(); err != nil {
+		if err := l.initialize(opts); err != nil {
 			return nil, errors.Join(err, l.db.Close())
 		}
 	}
@@ -475,7 +524,7 @@ func (s *Service) with(id string, fn func(*local, *sql.Tx) error) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	l, err := s.openLocked(tx, id, false)
+	l, err := s.openLocked(tx, id, false, CreateOptions{})
 	if err != nil {
 		return err
 	}
@@ -556,7 +605,7 @@ func (l *local) courtID(st core.TournamentState) core.EntityID {
 	return defaultCourt
 }
 
-func (l *local) initialize() error {
+func (l *local) initialize(opts CreateOptions) error {
 	pub := l.key.Public().(ed25519.PublicKey)
 	if err := l.db.Bootstrap(l.device, pub); err != nil {
 		return err
@@ -569,10 +618,13 @@ func (l *local) initialize() error {
 	timing := core.DefaultTimingBudget()
 	drafts := []store.EventDraft{
 		{Type: core.TournamentCreated, Payload: core.Tournament{
-			ID:     core.EntityID(l.id),
-			Name:   l.name,
-			Date:   datePrefix(l.date),
-			Timing: &timing,
+			ID:                core.EntityID(l.id),
+			Name:              l.name,
+			Date:              datePrefix(l.date),
+			Mode:              opts.Mode,
+			Practice:          opts.Practice,
+			AttributionPolicy: opts.AttributionPolicy,
+			Timing:            &timing,
 		}},
 		{Type: core.CourtDefined, Payload: core.Court{ID: court, Name: "Court A", DeviceID: l.device}},
 		{Type: core.DivisionDefined, Payload: core.Division{ID: freeDiv, CourtID: court, Name: "Practice"}},
@@ -604,7 +656,7 @@ func (s *Service) Get(id string) (View, error) {
 		return View{}, err
 	}
 	defer func() { _ = rtx.Rollback() }()
-	l, err := s.openLocked(rtx, id, false)
+	l, err := s.openLocked(rtx, id, false, CreateOptions{})
 	if err != nil {
 		return View{}, err
 	}
@@ -643,7 +695,18 @@ func (l *local) view() (View, error) {
 	if date == "" {
 		date = datePrefix(l.date)
 	}
-	v := View{Summary: Summary{ID: l.id, Name: st.Tournament.Name, Date: date, Court: st.Courts[courtID].Name}, History: []Bout{}}
+	v := View{
+		Summary: Summary{
+			ID:                l.id,
+			Name:              st.Tournament.Name,
+			Date:              date,
+			Court:             st.Courts[courtID].Name,
+			Mode:              st.Tournament.Mode,
+			Practice:          st.Tournament.Practice,
+			AttributionPolicy: string(st.Attribution()),
+		},
+		History: []Bout{},
+	}
 	board, labels := boardAndLabelsFor(st)
 	v.Board = board
 	v.Total = len(v.Queue)
@@ -661,6 +724,7 @@ func (l *local) view() (View, error) {
 			White:          labels[m.WhiteID],
 			Initials:       m.ConfirmedOperator,
 			LatestInitials: m.LatestOperator,
+			IsTeam:         st.TeamBouts[id] != "" || st.Stages[m.StageID].Kind == core.TeamActivity,
 			Match:          m,
 		}
 		if m.Result == nil {

@@ -1,9 +1,16 @@
-import React, { createContext, useContext, useState } from 'react'
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import Timer from './Timer'
 import { entrantLabel } from './preparation-model.mjs'
+import { formatInitials, shouldRequireOperator } from './operator.mjs'
 
 const sides = ['red', 'white']
 export const MarkNotation = createContext('latin')
+export const OperatorContext = createContext({
+  operatorName: '',
+  attributionPolicy: 'none',
+  openOperatorSignIn: () => {},
+})
+
 const symbols = {
   men: ['M', 'メ'],
   kote: ['K', 'コ'],
@@ -11,38 +18,81 @@ const symbols = {
   tsuki: ['T', 'ツ'],
   hansoku: ['△', '△'],
 }
-const strikes = Object.keys(symbols)
-function markLabel(type, notation) {
-  const symbol = symbols[type]?.[notation === 'kana' ? 1 : 0]
-  return symbol ? symbol + ' · ' + type : type
+const ipponTargets = ['men', 'kote', 'do', 'tsuki']
+const targetTitles = {
+  men: 'Men',
+  kote: 'Kote',
+  do: 'Do',
+  tsuki: 'Tsuki',
+  hansoku: 'Hansoku',
 }
+const targetHints = {
+  men: 'Head',
+  kote: 'Wrist',
+  do: 'Torso',
+  tsuki: 'Throat',
+}
+const strikes = Object.keys(symbols)
+
+function markLabel(type, notation) {
+  if (type === 'encho') return 'Encho'
+  const symbol = symbols[type]?.[notation === 'kana' ? 1 : 0]
+  const name = targetTitles[type] || type
+  return symbol ? symbol + ' · ' + name : name
+}
+
 function recordedMark(mark, notation) {
+  if (mark.type === 'encho') return 'Encho'
+  const sideName = mark.side === 'red' ? 'Red' : 'White'
   return (
-    mark.side +
+    sideName +
     ' ' +
     markLabel(mark.type, notation) +
-    (mark.torikeshi ? ' (cancelled)' : '')
+    (mark.torikeshi ? ' (torikeshi)' : '')
   )
 }
-const initialsField = (
-  <label>
-    Volunteer initials
-    <input required name="initials" autoComplete="off" pattern=".*\S.*" />
-  </label>
-)
+
 const fields = (form) => Object.fromEntries(new FormData(form))
-const winnerLabel = (b) =>
-  b.winner === 'draw'
-    ? 'Draw'
-    : b[b.winner] +
-      (b.outcomeKind === 'fusen' ? ' wins by fusen (forfeit)' : ' wins')
-const score = (b) =>
+
+export function winnerLabel(b) {
+  if (b.winner === 'draw') return 'Draw (Hikiwake)'
+  const name = b[b.winner] || b.winner
+  if (b.outcomeKind === 'fusen') return `${name} wins by fusen (forfeit)`
+  if (b.outcomeKind === 'hantei') return `${name} wins by hantei (decision)`
+  if (b.outcomeKind === 'kiken') {
+    const cause =
+      b.kikenCause === 'opponent_foul'
+        ? 'opponent foul'
+        : b.kikenCause === 'self'
+          ? 'injury'
+          : 'kiken'
+    return `${name} wins by kiken (${cause})`
+  }
+  return `${name} wins`
+}
+
+const scoreText = (b) =>
   b.scoreKnown ? b.redPoints + ' – ' + b.whitePoints : 'Score unreported'
+
+function defaultOutcomeFor(b, paper) {
+  if (b.winner) {
+    if (b.outcomeKind === 'fusen') return b.winner + '-fusen'
+    if (b.outcomeKind === 'hantei') return b.winner + '-hantei'
+    if (b.outcomeKind === 'kiken' && b.affectedSide && b.kikenCause)
+      return `kiken:${b.affectedSide}:${b.kikenCause}`
+    return b.winner
+  }
+  if (b.redPoints > b.whitePoints) return 'red'
+  if (b.whitePoints > b.redPoints) return 'white'
+  if (b.allowDraw && !paper) return 'draw'
+  return ''
+}
 
 export function Pair({ send, roster = [], showTitle = true }) {
   const [selected, choose] = useState({ red: '', white: '' })
   return (
     <form
+      className="pair-form"
       onSubmit={(e) => {
         e.preventDefault()
         const data = fields(e.currentTarget)
@@ -56,10 +106,10 @@ export function Pair({ send, roster = [], showTitle = true }) {
       {showTitle && <h2>Start a bout</h2>}
       <div className="columns">
         {sides.map((side) => (
-          <div key={side}>
+          <div key={side} className={'pair-side ' + side}>
             {!!roster.length && (
               <label>
-                {side} roster entrant
+                {side === 'red' ? 'Red (aka)' : 'White (shiro)'} roster entrant
                 <select
                   name={side + 'ID'}
                   value={selected[side]}
@@ -83,8 +133,13 @@ export function Pair({ send, roster = [], showTitle = true }) {
             )}
             {!selected[side] && (
               <label>
-                {side === 'red' ? 'Red' : 'White'} competitor
-                <input required name={side} autoComplete="off" />
+                {side === 'red' ? 'Red (aka)' : 'White (shiro)'} competitor
+                <input
+                  required
+                  name={side}
+                  autoComplete="off"
+                  placeholder={side === 'red' ? 'e.g. Mara Chen' : 'e.g. Emi Kato'}
+                />
               </label>
             )}
           </div>
@@ -95,186 +150,501 @@ export function Pair({ send, roster = [], showTitle = true }) {
   )
 }
 
-export function ResultForm({ bout: b, send, correct = false, paper = false }) {
+export function ResultForm({
+  bout: b,
+  send,
+  correct = false,
+  paper = false,
+  onCancel,
+}) {
   const notation = useContext(MarkNotation)
-  const [known, setKnown] = useState(
-    correct ? b.scoreKnown : !paper || !!b.marks?.length,
-  )
-  const [editMarks, setEditMarks] = useState(false)
+  const { operatorName, attributionPolicy } = useContext(OperatorContext)
+
+  const initialPaperMode = () => {
+    if (correct) {
+      if (!b.scoreKnown) return 'winner'
+      if (b.marks?.length) return 'marks'
+      return 'score'
+    }
+    if (paper) {
+      return b.marks?.length ? 'marks' : 'winner'
+    }
+    return 'score'
+  }
+
+  const [paperMode, setPaperMode] = useState(initialPaperMode)
   const [marks, setMarks] = useState(b.marks || [])
-  const leader =
-    (b.winner &&
-      (b.outcomeKind === 'fusen' ? b.winner + '-fusen' : b.winner)) ||
-    (b.redPoints > b.whitePoints
-      ? 'red'
-      : b.whitePoints > b.redPoints
-        ? 'white'
-        : b.allowDraw && !paper
-          ? 'draw'
-          : '')
+  const [redPts, setRedPts] = useState(String(b.redPoints || 0))
+  const [whitePts, setWhitePts] = useState(String(b.whitePoints || 0))
+  const [outcome, setOutcome] = useState(() => defaultOutcomeFor(b, paper))
+  const [touchedOutcome, setTouchedOutcome] = useState(false)
+  const [showOther, setShowOther] = useState(
+    () => b.outcomeKind === 'fusen' || b.outcomeKind === 'kiken',
+  )
+  const [kikenSide, setKikenSide] = useState(b.affectedSide || 'white')
+  const [kikenCause, setKikenCause] = useState(b.kikenCause || 'self')
+  const [operatorDraft, setOperatorDraft] = useState(operatorName || '')
+  const prevOperatorRef = useRef(operatorName || '')
+  const [reason, setReason] = useState('')
+
+  // Keep reactive leader & score synced without remounting the form when marks change.
+  useEffect(() => {
+    if (!touchedOutcome) {
+      setOutcome(defaultOutcomeFor(b, paper))
+    }
+  }, [b.redPoints, b.whitePoints, b.winner, b.outcomeKind, b.allowDraw, paper, touchedOutcome])
+
+  // Follow top-bar volunteer sign-in switches and sign-outs unless manually overridden.
+  useEffect(() => {
+    if (operatorName !== prevOperatorRef.current) {
+      if (!operatorDraft || operatorDraft === prevOperatorRef.current) {
+        setOperatorDraft(operatorName || '')
+      }
+      prevOperatorRef.current = operatorName || ''
+    }
+  }, [operatorName, operatorDraft])
+
+  const isCorrectionOrOverride =
+    correct ||
+    outcome.includes('hantei') ||
+    outcome.includes('fusen') ||
+    outcome === 'kiken' ||
+    outcome.startsWith('kiken:')
+  const requireOperator = shouldRequireOperator(
+    attributionPolicy,
+    isCorrectionOrOverride,
+  )
+  const effectiveOperator = (operatorDraft || operatorName || '').trim()
+
   function submit(e) {
     e.preventDefault()
-    const data = fields(e.currentTarget)
+    let finalWinner = outcome
+    if (outcome === 'kiken') {
+      finalWinner = `kiken:${kikenSide}:${kikenCause}`
+    }
+    const isMarks = (correct || paper) && paperMode === 'marks'
+    const isScore = (correct || paper) && paperMode === 'score'
+    const isWinnerOnly = (correct || paper) && paperMode === 'winner'
     const preserveMarks =
       correct &&
-      !editMarks &&
-      known &&
+      isScore &&
       b.marks?.length > 0 &&
-      Number(data.redPoints) === b.redPoints &&
-      Number(data.whitePoints) === b.whitePoints
+      Number(redPts) === b.redPoints &&
+      Number(whitePts) === b.whitePoints
+
     send({
       action: correct ? 'correct' : paper ? 'paper' : 'confirm',
       boutID: b.id,
-      ...data,
+      winner: finalWinner,
+      initials: effectiveOperator,
+      reason: reason.trim(),
       previous: b.revision || '',
-      scoreKnown: known || editMarks,
-      ...(known && !editMarks && (correct || paper)
+      scoreKnown: !(correct || paper) || !isWinnerOnly,
+      ...(isScore
         ? {
-            redPoints: Number(data.redPoints),
-            whitePoints: Number(data.whitePoints),
+            redPoints: Number(redPts),
+            whitePoints: Number(whitePts),
           }
         : {}),
-      ...(editMarks || preserveMarks
-        ? { marks: editMarks ? marks : b.marks }
+      ...(isMarks || preserveMarks
+        ? { marks: isMarks ? marks : b.marks }
         : {}),
     })
   }
+
   return (
-    <form onSubmit={submit}>
-      <h3>{correct ? 'Correct official result' : 'Confirm official result'}</h3>
+    <form className="result-form" onSubmit={submit}>
+      <div className="row spread">
+        <h3>
+          {correct
+            ? 'Correct official result'
+            : paper
+              ? 'Record from paper'
+              : 'Confirm official result'}
+        </h3>
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </div>
       <label>
         Outcome
-        <select name="winner" required defaultValue={leader}>
+        <select
+          name="winner"
+          required
+          value={outcome.startsWith('kiken:') ? 'kiken' : outcome}
+          onChange={(e) => {
+            setTouchedOutcome(true)
+            const val = e.target.value
+            setOutcome(val)
+            if (val === 'kiken' || val.includes('fusen')) setShowOther(true)
+          }}
+        >
           <option value="" disabled>
             Choose outcome
           </option>
-          {sides.map((s) => (
-            <option key={s} value={s}>
-              {b[s]} ({s}) wins
+          <optgroup label="Match result">
+            <option value="red">{b.red} (Red) wins</option>
+            <option value="white">{b.white} (White) wins</option>
+            <option value="draw">Draw (Hikiwake)</option>
+          </optgroup>
+          <optgroup label="Referee decision (Hantei)">
+            <option value="red-hantei">{b.red} (Red) wins by Hantei</option>
+            <option value="white-hantei">
+              {b.white} (White) wins by Hantei
             </option>
-          ))}
-          <option value="draw">Draw</option>
-          {sides.map((side) => (
-            <option key={side + '-fusen'} value={side + '-fusen'}>
-              {b[side]} ({side}) wins by fusen (forfeit)
+          </optgroup>
+          <optgroup label="Other outcomes (Fusen / Kiken)">
+            <option value="red-fusen">
+              {b.red} (Red) wins by Fusen (White absent)
             </option>
-          ))}
+            <option value="white-fusen">
+              {b.white} (White) wins by Fusen (Red absent)
+            </option>
+            <option value="kiken">Kiken (injury withdrawal)…</option>
+          </optgroup>
         </select>
       </label>
-      {(correct || paper) && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={known}
-            onChange={(e) => setKnown(e.target.checked)}
-          />{' '}
-          Include score totals
-        </label>
-      )}
-      {(correct || paper) && known && !editMarks && (
-        <div className="columns">
-          {sides.map((s) => (
-            <label key={s}>
-              {s} points
-              <input
-                type="number"
-                name={s + 'Points'}
-                min="0"
-                step="1"
-                required
-                defaultValue={b[s + 'Points'] || 0}
-              />
+
+      {(outcome === 'kiken' || outcome.startsWith('kiken:')) && (
+        <div className="kiken-box">
+          <strong>Kiken (injury withdrawal)</strong>
+          <div className="columns">
+            <label>
+              Injured competitor
+              <select
+                value={kikenSide}
+                onChange={(e) => setKikenSide(e.target.value)}
+              >
+                <option value="red">{b.red} (Red)</option>
+                <option value="white">{b.white} (White)</option>
+              </select>
             </label>
-          ))}
+            <label>
+              Cause
+              <select
+                value={kikenCause}
+                onChange={(e) => setKikenCause(e.target.value)}
+              >
+                <option value="self">Self / accident (opponent wins)</option>
+                <option value="unclear">Unclear (opponent wins)</option>
+                <option value="opponent_foul">
+                  Opponent foul (injured competitor wins)
+                </option>
+              </select>
+            </label>
+          </div>
         </div>
       )}
+
       {(correct || paper) && (
-        <>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={editMarks}
-              onChange={(e) => setEditMarks(e.target.checked)}
-            />{' '}
-            {correct ? 'Correct marks' : 'Enter marks'}
-          </label>
-          {editMarks && (
-            <div>
-              {marks.map((mark, i) => (
-                <div className="row" key={i}>
-                  <select
-                    aria-label={'Side for mark ' + (i + 1)}
-                    value={mark.side}
-                    onChange={(e) =>
-                      setMarks(
-                        marks.map((m, j) =>
-                          j === i ? { ...m, side: e.target.value } : m,
-                        ),
-                      )
-                    }
-                  >
-                    {sides.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={'Type for mark ' + (i + 1)}
-                    value={mark.type}
-                    onChange={(e) =>
-                      setMarks(
-                        marks.map((m, j) =>
-                          j === i ? { ...m, type: e.target.value } : m,
-                        ),
-                      )
-                    }
-                  >
-                    {strikes.map((t) => (
-                      <option key={t} value={t}>
-                        {markLabel(t, notation)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setMarks(marks.filter((_, j) => i !== j))}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setMarks([...marks, { side: 'red', type: 'men' }])
-                }
-              >
-                Add mark
-              </button>
-            </div>
-          )}
-          {correct && (
-            <label>
-              Reason for correction (optional)
-              <input name="reason" />
-            </label>
-          )}
-        </>
+        <fieldset className="paper-mode-group">
+          <legend>Detail from paper sheet</legend>
+          <div className="radio-row">
+            {[
+              ['winner', 'Winner only'],
+              ['score', 'Final score'],
+              ['marks', 'Full marks'],
+            ].map(([val, label]) => (
+              <label key={val} className="check radio-pill">
+                <input
+                  type="radio"
+                  name={'paperMode-' + b.id + '-' + String(correct)}
+                  value={val}
+                  checked={paperMode === val}
+                  onChange={() => setPaperMode(val)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
-      {initialsField}
-      <button className="primary">
-        {correct ? 'Save correction' : 'Confirm result'}
-      </button>
+
+      {(correct || paper) && paperMode === 'score' && (
+        <div className="columns">
+          <label>
+            Red points
+            <input
+              type="number"
+              name="redPoints"
+              min="0"
+              step="1"
+              required
+              value={redPts}
+              onChange={(e) => setRedPts(e.target.value)}
+            />
+          </label>
+          <label>
+            White points
+            <input
+              type="number"
+              name="whitePoints"
+              min="0"
+              step="1"
+              required
+              value={whitePts}
+              onChange={(e) => setWhitePts(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      {(correct || paper) && paperMode === 'marks' && (
+        <div className="marks-editor">
+          {marks.map((mark, i) =>
+            mark.type === 'encho' ? (
+              <div className="row" key={i}>
+                <span className="mark-chip encho-chip">Encho period</span>
+                <button
+                  type="button"
+                  onClick={() => setMarks(marks.filter((_, j) => i !== j))}
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <div className="row" key={i}>
+                <select
+                  aria-label={'Side for mark ' + (i + 1)}
+                  value={mark.side || 'red'}
+                  onChange={(e) =>
+                    setMarks(
+                      marks.map((m, j) =>
+                        j === i ? { ...m, side: e.target.value } : m,
+                      ),
+                    )
+                  }
+                >
+                  {sides.map((s) => (
+                    <option key={s} value={s}>
+                      {s === 'red' ? 'Red' : 'White'}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={'Type for mark ' + (i + 1)}
+                  value={mark.type}
+                  onChange={(e) => {
+                    const nextType = e.target.value
+                    setMarks(
+                      marks.map((m, j) =>
+                        j === i
+                          ? {
+                              ...m,
+                              type: nextType,
+                              torikeshi:
+                                nextType === 'hansoku' ? false : m.torikeshi,
+                            }
+                          : m,
+                      ),
+                    )
+                  }}
+                >
+                  {strikes.map((t) => (
+                    <option key={t} value={t}>
+                      {markLabel(t, notation)}
+                    </option>
+                  ))}
+                </select>
+                {mark.type !== 'hansoku' && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(mark.torikeshi)}
+                      onChange={(e) =>
+                        setMarks(
+                          marks.map((m, j) =>
+                            j === i
+                              ? { ...m, torikeshi: e.target.checked }
+                              : m,
+                          ),
+                        )
+                      }
+                    />
+                    Torikeshi
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMarks(marks.filter((_, j) => i !== j))}
+                >
+                  Remove
+                </button>
+              </div>
+            ),
+          )}
+          <div className="buttons">
+            <button
+              type="button"
+              onClick={() => setMarks([...marks, { side: 'red', type: 'men' }])}
+            >
+              + Add mark
+            </button>
+            <button
+              type="button"
+              onClick={() => setMarks([...marks, { side: '', type: 'encho' }])}
+            >
+              + Add Encho
+            </button>
+          </div>
+        </div>
+      )}
+
+      {correct && (
+        <label>
+          Reason for correction (optional)
+          <input
+            name="reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Paper sheet shows men, not kote"
+          />
+        </label>
+      )}
+
+      {(requireOperator || correct || operatorDraft) && (
+        <label>
+          {correct
+            ? 'Volunteer / shunin full name'
+            : requireOperator
+              ? 'Volunteer full name (required)'
+              : 'Volunteer full name (optional)'}
+          <input
+            name="initials"
+            required={requireOperator}
+            autoComplete="name"
+            placeholder="e.g. Kevin Buckham"
+            value={operatorDraft}
+            onChange={(e) => setOperatorDraft(e.target.value)}
+          />
+        </label>
+      )}
+
+      <div className="buttons">
+        <button className="primary">
+          {correct ? 'Save correction' : 'Confirm result'}
+        </button>
+        {!correct && !paper && !showOther && (
+          <small className="muted">
+            {effectiveOperator
+              ? `Recording as ${effectiveOperator} (${formatInitials(effectiveOperator)})`
+              : attributionPolicy === 'none'
+                ? 'Quick club mode · volunteer name optional'
+                : ''}
+          </small>
+        )}
+      </div>
     </form>
   )
 }
 
 export function Court({ bout: b, send, assignment }) {
   const notation = useContext(MarkNotation)
+  const { operatorName, attributionPolicy, openOperatorSignIn } =
+    useContext(OperatorContext)
   const [paper, setPaper] = useState(false)
   const [decided, setDecided] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const [manualConfirm, setManualConfirm] = useState(false)
+  const [selectedMark, setSelectedMark] = useState(null)
+  const [confirmSwap, setConfirmSwap] = useState(false)
+
+  const [flipped, setFlipped] = useState(() => {
+    try {
+      return localStorage.getItem('shinpanda.court.flipped') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [showHints, setShowHints] = useState(() => {
+    try {
+      return localStorage.getItem('shinpanda.court.hints') === '1'
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('shinpanda.court.flipped', flipped ? '1' : '0')
+    } catch {}
+  }, [flipped])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('shinpanda.court.hints', showHints ? '1' : '0')
+    } catch {}
+  }, [showHints])
+
+  // Clear mark popover if that mark disappeared after an undo.
+  useEffect(() => {
+    if (
+      selectedMark &&
+      !(b.marks || []).some((m) => m.origin === selectedMark.origin)
+    ) {
+      setSelectedMark(null)
+    }
+  }, [b.marks, selectedMark])
+
+  const displaySides = flipped ? ['white', 'red'] : ['red', 'white']
+  const undoableMarks = (b.marks || []).filter(
+    (m) => m.type !== 'encho' && m.origin && !m.torikeshi,
+  )
+  const lastUndoable = undoableMarks[undoableMarks.length - 1]
+  const showConfirmPanel = paper || decided || expired || manualConfirm
+
+  function ensureOperator(isCorrectionOrOverride) {
+    if (
+      shouldRequireOperator(attributionPolicy, isCorrectionOrOverride) &&
+      !(operatorName || '').trim()
+    ) {
+      openOperatorSignIn()
+      return false
+    }
+    return true
+  }
+
+  function doUndo(targetOrigin, reason) {
+    if (!ensureOperator(reason !== 'mistake')) return
+    setSelectedMark(null)
+    send({
+      action: 'undo',
+      boutID: b.id,
+      previous: b.revision,
+      target: targetOrigin,
+      reason,
+      initials: operatorName || '',
+    })
+  }
+
+  function doEditTarget(targetOrigin, newTarget) {
+    if (!ensureOperator(true)) return
+    setSelectedMark(null)
+    send({
+      action: 'edit-mark',
+      boutID: b.id,
+      previous: b.revision,
+      target: targetOrigin,
+      newTarget,
+      initials: operatorName || '',
+    })
+  }
+
+  function doSwap() {
+    if (!ensureOperator(true)) return
+    setConfirmSwap(false)
+    send({
+      action: 'swap',
+      boutID: b.id,
+      initials: operatorName || '',
+    })
+  }
+
   return (
-    <article>
-      <div className="row spread">
+    <article className="court-card">
+      <div className="row spread court-header">
         <div>
           <h2>On court</h2>
           {assignment && (
@@ -285,92 +655,283 @@ export function Court({ bout: b, send, assignment }) {
             </small>
           )}
         </div>
-        <button onClick={() => setPaper(!paper)}>
-          {paper ? 'Score live' : 'Enter paper result'}
-        </button>
+        <div className="buttons court-toolbar">
+          <button
+            type="button"
+            aria-pressed={flipped}
+            onClick={() => setFlipped((f) => !f)}
+            title="Desk display only: matches physical left and right without changing Red/White in the match log"
+          >
+            {flipped ? '⇄ Flipped (White left)' : '⇄ Flip left/right'}
+          </button>
+          {!b.isTeam &&
+            (!confirmSwap ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if ((b.marks || []).length > 0) setConfirmSwap(true)
+                  else doSwap()
+                }}
+                title="Use if competitors lined up in the wrong Red/White tasuki"
+              >
+                Swap Red/White tasuki
+              </button>
+            ) : (
+              <span className="inline-confirm">
+                <button type="button" className="danger" onClick={doSwap}>
+                  Confirm tasuki swap
+                </button>
+                <button type="button" onClick={() => setConfirmSwap(false)}>
+                  Cancel
+                </button>
+              </span>
+            ))}
+          <button
+            type="button"
+            aria-pressed={showHints}
+            onClick={() => setShowHints((h) => !h)}
+          >
+            {showHints ? 'Hide target hints' : 'Target hints'}
+          </button>
+          <button type="button" onClick={() => setPaper(!paper)}>
+            {paper ? 'Score live' : 'Record from paper'}
+          </button>
+        </div>
       </div>
-      <div className="columns">
-        {sides.map((s) => (
-          <section key={s} className={'side ' + s}>
-            <span>{s} tasuki</span>
-            <h3>{b[s]}</h3>
-            <strong>{b[s + 'Points'] || 0}</strong>
-            {!paper && !decided && (
-              <div className="buttons">
-                {strikes.map((type) => (
+
+      {flipped && (
+        <p className="desk-notice">
+          Desk display flipped: White is shown on the left to match the floor.
+          Red/White match records are unchanged.
+        </p>
+      )}
+
+      {!paper && (
+        <Timer
+          bout={b}
+          onDecision={setDecided}
+          onExpired={setExpired}
+          onStartEncho={() =>
+            send({
+              action: 'encho',
+              boutID: b.id,
+              initials: operatorName || '',
+            })
+          }
+          notation={notation}
+        />
+      )}
+
+      <div className="columns court-sides">
+        {displaySides.map((s) => {
+          const isRed = s === 'red'
+          const hansokuCount = isRed ? b.redHansoku || 0 : b.whiteHansoku || 0
+          return (
+            <section
+              key={s}
+              className={'side ' + (isRed ? 'red-panel' : 'white-panel')}
+            >
+              <div className="side-top">
+                <span className={'tasuki-badge ' + s}>
+                  {isRed ? 'Red · Aka' : 'White · Shiro'}
+                </span>
+                <div className="score-box">
+                  <strong className="score-num">
+                    {b[s + 'Points'] || 0}
+                  </strong>
+                  {hansokuCount > 0 && (
+                    <span
+                      className="hansoku-tally"
+                      title={`${hansokuCount} hansoku penalty`}
+                    >
+                      {'△'.repeat(hansokuCount)}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <h3 className="competitor-name">{b[s]}</h3>
+              {!paper && !decided && (
+                <>
+                  <div className="strike-grid">
+                    {ipponTargets.map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        className="strike-btn"
+                        aria-label={s + ' ' + type}
+                        onClick={(e) => {
+                          if (e.detail > 0) e.currentTarget.blur()
+                          send({
+                            action: 'mark',
+                            boutID: b.id,
+                            side: s,
+                            type,
+                            initials: operatorName || '',
+                          })
+                        }}
+                      >
+                        <span className="strike-main">
+                          {markLabel(type, notation)}
+                        </span>
+                        {showHints && (
+                          <small className="strike-hint">
+                            {targetHints[type]}
+                          </small>
+                        )}
+                      </button>
+                    ))}
+                  </div>
                   <button
-                    key={type}
-                    aria-label={s + ' ' + type}
-                    title={s + ' ' + type}
-                    onClick={() =>
-                      send({ action: 'mark', boutID: b.id, side: s, type })
-                    }
+                    type="button"
+                    className="hansoku-btn"
+                    aria-label={s + ' hansoku'}
+                    onClick={(e) => {
+                      if (e.detail > 0) e.currentTarget.blur()
+                      send({
+                        action: 'mark',
+                        boutID: b.id,
+                        side: s,
+                        type: 'hansoku',
+                        initials: operatorName || '',
+                      })
+                    }}
                   >
-                    {markLabel(type, notation)}
+                    <span>
+                      △ Hansoku (foul on {isRed ? 'Red' : 'White'})
+                    </span>
+                    <small>2 fouls = +1 opponent ippon</small>
                   </button>
-                ))}
+                </>
+              )}
+            </section>
+          )
+        })}
+      </div>
+
+      {/* Recorded mark chips + 1-click Undo */}
+      <div className="mark-strip">
+        <div className="row spread">
+          <div className="mark-chips" aria-label="Recorded marks">
+            {(b.marks || []).length === 0 ? (
+              <small className="muted">No marks recorded yet.</small>
+            ) : (
+              (b.marks || []).map((m, i) =>
+                m.type === 'encho' ? (
+                  <span key={m.origin || i} className="mark-chip encho-chip">
+                    Encho
+                  </span>
+                ) : (
+                  <button
+                    key={m.origin || i}
+                    type="button"
+                    className={
+                      'mark-chip ' +
+                      m.side +
+                      (m.torikeshi ? ' torikeshi' : '') +
+                      (selectedMark?.origin === m.origin ? ' selected' : '')
+                    }
+                    onClick={() =>
+                      setSelectedMark((cur) =>
+                        cur?.origin === m.origin ? null : m,
+                      )
+                    }
+                    title="Click to change target, mark torikeshi, or remove"
+                  >
+                    {i + 1}. {recordedMark(m, notation)}
+                  </button>
+                ),
+              )
+            )}
+          </div>
+          {!paper && lastUndoable && (
+            <button
+              type="button"
+              className="undo-btn"
+              onClick={() => doUndo(lastUndoable.origin, 'mistake')}
+              title="Immediately remove the last recorded mark as a mistaken entry"
+            >
+              ↶ Undo last mark
+            </button>
+          )}
+        </div>
+
+        {selectedMark && (
+          <div className="mark-popover" role="region" aria-label="Edit selected mark">
+            <div className="row spread">
+              <strong>Edit: {recordedMark(selectedMark, notation)}</strong>
+              <button type="button" onClick={() => setSelectedMark(null)}>
+                Close
+              </button>
+            </div>
+            {selectedMark.type !== 'hansoku' && !selectedMark.torikeshi && (
+              <div className="row">
+                <small>Change target:</small>
+                <div className="buttons">
+                  {ipponTargets
+                    .filter((t) => t !== selectedMark.type)
+                    .map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => doEditTarget(selectedMark.origin, t)}
+                      >
+                        {markLabel(t, notation)}
+                      </button>
+                    ))}
+                </div>
               </div>
             )}
-          </section>
-        ))}
+            <div className="buttons">
+              {selectedMark.type !== 'hansoku' && !selectedMark.torikeshi && (
+                <button
+                  type="button"
+                  onClick={() => doUndo(selectedMark.origin, 'torikeshi')}
+                >
+                  Mark Torikeshi (referee cancelled)
+                </button>
+              )}
+              {selectedMark.type === 'hansoku' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    doUndo(selectedMark.origin, 'withdrawn_hansoku')
+                  }
+                >
+                  Withdraw hansoku
+                </button>
+              )}
+              <button
+                type="button"
+                className="danger"
+                onClick={() => doUndo(selectedMark.origin, 'mistake')}
+              >
+                Remove (mistaken entry)
+              </button>
+            </div>
+            {shouldRequireOperator(attributionPolicy, true) && !operatorName && (
+              <small className="muted">
+                Sign in with your name in the top bar before recording formal
+                torikeshi or hansoku withdrawals.
+              </small>
+            )}
+          </div>
+        )}
       </div>
-      <p>
-        {(b.marks || []).map((m, i) => (
-          <span className="mark" key={i}>
-            {recordedMark(m, notation)}{' '}
-          </span>
-        ))}
-      </p>
-      {b.marks?.length > 0 && (
-        <details>
-          <summary>Undo or cancel a mark</summary>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              send({
-                action: 'undo',
-                boutID: b.id,
-                previous: b.revision,
-                ...fields(e.currentTarget),
-              })
-            }}
-          >
-            <label>
-              Mark
-              <select name="target" defaultValue={b.marks.at(-1).origin}>
-                {b.marks.map((m, i) => (
-                  <option key={m.origin} value={m.origin}>
-                    {i + 1}. {recordedMark(m, notation)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Reason
-              <select name="reason">
-                <option>Mistaken entry</option>
-                <option>Torikeshi (referee cancelled point)</option>
-                <option>Withdrawn hansoku</option>
-              </select>
-            </label>
-            {initialsField}
-            <button>Undo selected mark</button>
-          </form>
-        </details>
-      )}
-      <Timer bout={b} onDecision={setDecided} notation={notation} />
+
       {decided && !paper && (
-        <aside aria-live="polite">
-          <strong>Deciding point recorded. Confirm the official result.</strong>
+        <aside className="decided-banner" aria-live="polite">
+          <strong>Deciding point recorded. Confirm the official result below.</strong>
           <details>
             <summary>Record an additional referee-awarded mark</summary>
             <form
               onSubmit={(e) => {
                 e.preventDefault()
+                const data = fields(e.currentTarget)
                 send({
                   action: 'mark',
                   boutID: b.id,
-                  ...fields(e.currentTarget),
+                  ...data,
+                  initials: data.initials || operatorName || '',
                 })
               }}
             >
@@ -394,18 +955,39 @@ export function Court({ bout: b, send, assignment }) {
                   ))}
                 </select>
               </label>
-              {initialsField}
               <button>Add official mark</button>
             </form>
           </details>
         </aside>
       )}
-      <ResultForm
-        key={String(b.marks?.length) + String(paper)}
-        bout={b}
-        send={send}
-        paper={paper}
-      />
+
+      {!showConfirmPanel ? (
+        <div className="finish-bar">
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => setManualConfirm(true)}
+          >
+            Finish / Confirm bout…
+          </button>
+          <small className="muted">
+            Confirmation also opens automatically at {b.ipponToWin || 2} ippon
+            or when time expires.
+          </small>
+        </div>
+      ) : (
+        <ResultForm
+          key={`${b.id}:${paper ? 'paper' : 'live'}:${b.red}:${b.white}`}
+          bout={b}
+          send={send}
+          paper={paper}
+          onCancel={
+            !paper && !decided && !expired
+              ? () => setManualConfirm(false)
+              : undefined
+          }
+        />
+      )}
     </article>
   )
 }
@@ -419,17 +1001,37 @@ export function Previous({ bouts, send, opened }) {
       {bouts.map((b) => (
         <details key={b.id} open={opened === b.id || undefined}>
           <summary>
-            {b.red} / {b.white} · {winnerLabel(b)} · {score(b)}
+            <strong>
+              {b.red} / {b.white}
+            </strong>{' '}
+            · {winnerLabel(b)} · {scoreText(b)}
+            {b.initials && (
+              <span className="initials-pill" title={`Confirmed by ${b.initials}`}>
+                {formatInitials(b.initials)}
+              </span>
+            )}
           </summary>
-          <p>Confirmed by {b.initials}</p>
+          {b.initials && (
+            <p>
+              Confirmed by <strong>{b.initials}</strong>
+              {b.latestInitials && b.latestInitials !== b.initials && (
+                <>
+                  {' '}
+                  · Latest edit by <strong>{b.latestInitials}</strong>
+                </>
+              )}
+            </p>
+          )}
           {(b.flags || []).map((flag) => (
-            <p key={flag} role="status">
+            <p key={flag} role="status" className="flag-notice">
               {flag}
             </p>
           ))}
-          <p>
-            {(b.marks || []).map((m) => recordedMark(m, notation)).join(' · ')}
-          </p>
+          {(b.marks || []).length > 0 && (
+            <p>
+              {(b.marks || []).map((m) => recordedMark(m, notation)).join(' · ')}
+            </p>
+          )}
           {!!b.history?.length && (
             <>
               <h3>Scorecard history</h3>
@@ -440,10 +1042,18 @@ export function Previous({ bouts, send, opened }) {
                       ? h
                       : [
                           h.action,
-                          h.winner && winnerLabel({ ...b, ...h }),
+                          h.winner &&
+                            winnerLabel({
+                              red: b.red,
+                              white: b.white,
+                              winner: h.winner,
+                              outcomeKind: h.outcomeKind,
+                              kikenCause: h.kikenCause,
+                              affectedSide: h.affectedSide,
+                            }),
                           h.winner &&
                             typeof h.scoreKnown === 'boolean' &&
-                            score(h),
+                            scoreText(h),
                           h.initials,
                           h.reason,
                           h.marks

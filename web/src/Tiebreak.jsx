@@ -1,7 +1,11 @@
-import React, { useState } from 'react'
+import React, { useContext, useState } from 'react'
 import { entrantLabel } from './preparation-model.mjs'
+import { OperatorContext } from './Court'
+import { shouldRequireOperator } from './operator.mjs'
 
 function PlayoffForm({ playoff, session, act }) {
+  const { operatorName, attributionPolicy } = useContext(OperatorContext)
+  const required = shouldRequireOperator(attributionPolicy, true)
   const { group, stage, poolID, rank, revision, previous, order, initials } = playoff
   const [selected, setSelected] = useState(previous ? order : order.map(() => ''))
   const [error, setError] = useState('')
@@ -15,7 +19,7 @@ function PlayoffForm({ playoff, session, act }) {
     const fields = new FormData(event.currentTarget)
     try {
       await act({
-        action: 'tiebreak', initials: fields.get('initials'),
+        action: 'tiebreak', initials: fields.get('initials') || operatorName || '',
         tiebreak: { poolID, rank, revision, previous: previous || '', order: selected },
       })
     } catch (err) {
@@ -33,7 +37,17 @@ function PlayoffForm({ playoff, session, act }) {
           {order.map(id => <option key={id} value={id} disabled={selected.includes(id) && value !== id}>{name(id)}</option>)}
         </select>
       </label>)}
-      <label>Volunteer initials<input name="initials" required pattern=".*\S.*" /></label>
+      {(required || operatorName) && (
+        <label>
+          Volunteer full name{required ? '' : ' (optional)'}
+          <input
+            name="initials"
+            required={required}
+            defaultValue={operatorName || ''}
+            placeholder="e.g. Kevin Buckham"
+          />
+        </label>
+      )}
       <button>Save playoff places</button>{error && <p role="alert">{error}</p>}
     </form>
   </details>

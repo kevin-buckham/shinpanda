@@ -97,11 +97,47 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		}
 		m.Called = true
 	case MatchStarted:
+		opts, err := decode[struct {
+			KeepOrder bool `json:"keep_order,omitempty"`
+		}](e)
+		if err != nil {
+			return err
+		}
 		if !m.Started {
 			m.StartEvent = e.ID
 			m.StartHLC = e.HLC
+			m.KeepOrder = opts.KeepOrder
 		}
 		m.Started = true
+	case ParticipantCorrected:
+		if !m.Started {
+			return fmt.Errorf("participant correction requires an active bout")
+		}
+		if s.TeamBouts[m.ID] != "" || s.Stages[m.StageID].Kind == TeamActivity {
+			return fmt.Errorf("cannot swap red and white sides on a team bout")
+		}
+		p, err := decode[ParticipantCorrection](e)
+		if err != nil {
+			return err
+		}
+		if !p.RedID.Valid() || !p.WhiteID.Valid() || p.RedID == p.WhiteID {
+			return fmt.Errorf("participant correction requires two distinct competitors")
+		}
+		if s.Competitors[p.RedID].ID == "" || s.Competitors[p.WhiteID].ID == "" {
+			return fmt.Errorf("participant correction references an unknown competitor")
+		}
+		for _, mark := range m.Scorecard {
+			if mark.CompetitorID != "" && mark.CompetitorID != p.RedID && mark.CompetitorID != p.WhiteID {
+				return fmt.Errorf("existing scorecard marks belong to a competitor outside the corrected pairing")
+			}
+		}
+		m.RedID = p.RedID
+		m.WhiteID = p.WhiteID
+		score, err := tallyCard(m, m.Scorecard, EventID{})
+		if err != nil {
+			return err
+		}
+		m.Score = score
 	case ScorecardCorrected:
 		p, err := decode[ScorecardEdit](e)
 		if err != nil {
@@ -217,7 +253,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	default:
 		return fmt.Errorf("unsupported match event %s", e.Type)
 	}
-	if e.Type == ScorecardCorrected || e.Type == PointAwarded || e.Type == HansokuGiven || e.Type == EnchoStarted {
+	if e.Type == ScorecardCorrected || e.Type == PointAwarded || e.Type == HansokuGiven || e.Type == EnchoStarted || e.Type == ParticipantCorrected {
 		m.ScorecardEvent = e.ID
 		m.LiveScore = m.Score
 	}
@@ -239,7 +275,7 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	if encounter := s.TeamBouts[m.ID]; encounter != "" {
 		s.freezeConsumedTeamForfeits(encounter)
 	}
-	if !ok || isResultEvent(e.Type) {
+	if !ok || isResultEvent(e.Type) || e.Type == ParticipantCorrected {
 		s.refreshSchedule(e.ID)
 	}
 	return nil

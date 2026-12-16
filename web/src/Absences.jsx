@@ -2,10 +2,10 @@ import React from 'react'
 
 const policy = {
   'round-robin':
-    'Omit the withdrawn entrant from pool placings and remove their remaining calls.',
-  single: 'Turn each unfought elimination position into a bye.',
+    'Remove their remaining calls and exclude them from pool standings. Earlier completed bouts stay on record.',
+  single: 'Turn each unfought bracket match into a bye for their opponent.',
   'opening-split':
-    'Turn unfought elimination positions into byes. Omit a withdrawn pool entrant from pool placings.',
+    'Turn unfought bracket positions into byes, and omit them from pool standings if in an opening pool.',
   team: 'Skip the withdrawn entrant’s unfought training positions.',
 }
 
@@ -21,14 +21,20 @@ export default function Absences({ session, submit, people }) {
           session.timing.minutes) +
           session.timing.change)
       return (
-        <details key={group + entrantID}>
-          <summary>
-            Revise remaining {group} bouts for {name}
-          </summary>
-          <p>{policy[activity?.format]} Earlier scorecards stay on record.</p>
+        <aside key={group + entrantID} className="absence-callout" role="region" aria-label="Revise withdrawn competitor schedule">
+          <h4>
+            {name} is withdrawn — revise {ids.length} remaining {group}{' '}
+            {ids.length === 1 ? 'bout' : 'bouts'}?
+          </h4>
           <p>
-            {ids.length} pending bouts · {minutes} minutes removed from the
-            schedule.
+            {policy[activity?.format]} No fusen (forfeit) will be awarded unless
+            the referees separately decide one.
+          </p>
+          <p>
+            <strong>
+              {ids.length} pending {ids.length === 1 ? 'bout' : 'bouts'} · −
+              {minutes} min from schedule
+            </strong>
           </p>
           <ul>
             {rows.map((row, i) => (
@@ -46,11 +52,12 @@ export default function Absences({ session, submit, people }) {
           </ul>
           <button
             type="button"
+            className="primary"
             onClick={() => submit({ action: 'absence', entrantID, group, ids })}
           >
-            Accept schedule revision
+            Update schedule for withdrawal
           </button>
-        </details>
+        </aside>
       )
     })
 }

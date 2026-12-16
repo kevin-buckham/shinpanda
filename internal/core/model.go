@@ -94,13 +94,16 @@ const (
 
 // Tournament identifies a tournament or practice session and its optional club.
 type Tournament struct {
-	OfficialRecord RecordOfAuthority  `json:"official_record,omitempty"`
-	ID             EntityID           `json:"id"`
-	Name           string             `json:"name"`
-	Date           string             `json:"date,omitempty"`
-	ClubID         EntityID           `json:"club_id,omitempty"`
-	Display        DisplayPreferences `json:"display,omitzero"`
-	Timing         *TimingBudget      `json:"timing,omitempty"`
+	OfficialRecord    RecordOfAuthority  `json:"official_record,omitempty"`
+	ID                EntityID           `json:"id"`
+	Name              string             `json:"name"`
+	Date              string             `json:"date,omitempty"`
+	ClubID            EntityID           `json:"club_id,omitempty"`
+	Mode              string             `json:"mode,omitempty"`
+	Practice          bool               `json:"practice,omitempty"`
+	AttributionPolicy AttributionPolicy  `json:"attribution_policy,omitempty"`
+	Display           DisplayPreferences `json:"display,omitzero"`
+	Timing            *TimingBudget      `json:"timing,omitempty"`
 }
 
 // Dojo identifies a competitor’s dojo within the tournament.
@@ -223,7 +226,7 @@ type Match struct {
 	LiveScore                                    BoutScore // Tally from point, penalty and extension events before confirmation.
 	ID, StageID, PoolID, CourtID, RedID, WhiteID EntityID
 	Round                                        int
-	Called, Started                              bool
+	Called, Started, KeepOrder                   bool
 	Score                                        BoutScore
 	Rules                                        *MatchRules
 	Outcome                                      *RecordedOutcome
@@ -330,6 +333,15 @@ type ScoreAction struct {
 	MatchID      EntityID `json:"match_id"`
 	CompetitorID EntityID `json:"competitor_id"`
 	Target       string   `json:"target,omitempty"`
+}
+
+// ParticipantCorrection updates the red and white competitors on an unconfirmed bout
+// (for example, when competitors lined up in the wrong tasuki).
+type ParticipantCorrection struct {
+	MatchID EntityID `json:"match_id"`
+	RedID   EntityID `json:"red_id"`
+	WhiteID EntityID `json:"white_id"`
+	Note    string   `json:"note,omitempty"`
 }
 
 func decode[T any](event Event) (T, error) {

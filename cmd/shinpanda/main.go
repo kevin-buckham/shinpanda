@@ -79,8 +79,132 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	},
 }).Parse(statusHTML))
 
+func medianDuration(d []time.Duration) (time.Duration, bool) {
+	if len(d) == 0 {
+		return 0, false
+	}
+	sorted := slices.Sorted(slices.Values(d))
+	mid := len(sorted) / 2
+	if len(sorted)%2 == 0 {
+		return sorted[mid-1] + (sorted[mid]-sorted[mid-1])/2, true
+	}
+	return sorted[mid], true
+}
+
+func combineWarnings(s *scan) []string {
+	var out []string
+	if warn := removableMediaWarning(s.dir); warn != "" {
+		out = append(out, warn)
+	}
+	select {
+	case <-s.done:
+		out = append(out, s.report.Warnings...)
+	default:
+	}
+	return out
+}
+
+type statusJSON struct {
+	Version              string   `json:"version"`
+	DataDir              string   `json:"dataDir"`
+	ConfigPath           string   `json:"configPath"`
+	Enabled              bool     `json:"enabled"`
+	Scanned              bool     `json:"scanned"`
+	Pending              bool     `json:"pending"`
+	Slow                 bool     `json:"slow"`
+	ConfigError          string   `json:"configError,omitempty"`
+	Warnings             []string `json:"warnings"`
+	Reopened             bool     `json:"reopened"`
+	AvailableMemory      string   `json:"availableMemory"`
+	AvailableDisk        string   `json:"availableDisk"`
+	WriteSyncMedian      string   `json:"writeSyncMedian"`
+	ScoreWrites          []string `json:"scoreWrites,omitempty"`
+	Elapsed              string   `json:"elapsed"`
+	WriteSyncSampleCount int      `json:"writeSyncSampleCount"`
+}
+
 func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, configErr error, quit func()) {
 	var mu sync.Mutex
+	snapshot := func() statusJSON {
+		mu.Lock()
+		v, err := prefs, configErr
+		mu.Unlock()
+		res := statusJSON{
+			Version:         version,
+			DataDir:         s.dir,
+			ConfigPath:      path,
+			Enabled:         v.StartupCheckEnabled,
+			Scanned:         s.enabled,
+			AvailableMemory: "Unavailable",
+			AvailableDisk:   "Unavailable",
+			WriteSyncMedian: "Unavailable",
+			Warnings:        combineWarnings(s),
+		}
+		if err != nil {
+			res.ConfigError = err.Error()
+		}
+		select {
+		case <-s.done:
+			res.Reopened = s.report.Reopened
+			res.AvailableMemory = byteSize(s.report.AvailableMemoryBytes)
+			res.AvailableDisk = byteSize(s.report.AvailableBytes)
+			if med, ok := medianDuration(s.report.WriteSyncSamples); ok {
+				res.WriteSyncMedian = millis(med)
+			}
+			res.WriteSyncSampleCount = len(s.report.WriteSyncSamples)
+			for _, d := range s.report.ScoreWrites {
+				res.ScoreWrites = append(res.ScoreWrites, millis(d))
+			}
+			res.Elapsed = millis(s.elapsed)
+		default:
+			res.Pending = true
+			res.Slow = time.Since(s.started) >= 2*time.Second
+		}
+		return res
+	}
+	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, _ *http.Request) {
+		sendJSON(w, http.StatusOK, pingResponse{App: "shinpanda", Version: version, DataDir: canonicalDataDir(s.dir)})
+	})
+	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, _ *http.Request) {
+		sendJSON(w, http.StatusOK, snapshot())
+	})
+	mux.HandleFunc("POST /api/status/settings", func(w http.ResponseWriter, r *http.Request) {
+		type statusSettingsCmd struct {
+			Action  string `json:"action"`
+			Enabled *bool  `json:"enabled"`
+		}
+		body, ok := decodeJSONCommand[statusSettingsCmd](w, r)
+		if !ok {
+			return
+		}
+		mu.Lock()
+		var writeErr error
+		if body.Action == "reset" {
+			v := defaultSettings()
+			writeErr = resetSettings(path, v)
+			if writeErr == nil {
+				prefs = v
+			}
+			configErr = writeErr
+		} else if body.Enabled != nil {
+			v := settings{StartupCheckEnabled: *body.Enabled}
+			writeErr = saveSettings(path, v)
+			if writeErr == nil {
+				prefs = v
+			}
+			configErr = writeErr
+		} else {
+			mu.Unlock()
+			failure(w, http.StatusBadRequest, session.CodeValidation, "Choose enabled true/false or action reset.")
+			return
+		}
+		mu.Unlock()
+		status := http.StatusOK
+		if writeErr != nil {
+			status = http.StatusInternalServerError
+		}
+		sendJSON(w, status, snapshot())
+	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		mu.Lock()
 		v, err := prefs, configErr
@@ -95,6 +219,7 @@ func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, confi
 		select {
 		case <-s.done:
 			view.Report = s.report
+			view.Report.Warnings = combineWarnings(s)
 			view.Elapsed = s.elapsed
 		default:
 			view.Pending = true
@@ -208,7 +333,12 @@ func run() error {
 	data := flag.String("data-dir", "", "folder for local tournament data")
 	config := flag.String("config", "", "path to the local JSON settings file")
 	headless := flag.Bool("no-browser", false, "print the local address without opening a browser")
+	showVersion := flag.Bool("version", false, "print the Shinpanda version and exit")
 	flag.Parse()
+	if *showVersion {
+		fmt.Printf("shinpanda %s\n", version)
+		return nil
+	}
 	var err error
 	if *data == "" {
 		*data, err = dataFolder()
@@ -230,9 +360,19 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("locate settings: %w", err)
 	}
+	releaseLock := acquireStartupLock(*data)
+	if existingURL, ok := tryExistingInstance(*data); ok {
+		releaseLock()
+		fmt.Println(existingURL)
+		if !*headless {
+			openBrowser(existingURL)
+		}
+		return nil
+	}
 	prefs, configErr := loadSettings(*config)
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
+		releaseLock()
 		return fmt.Errorf("open local window: %w", err)
 	}
 	host := ln.Addr().String()
@@ -241,6 +381,7 @@ func run() error {
 	s := startCheck(*data, configErr == nil && prefs.StartupCheckEnabled, startupcheck.Check)
 	service, err := session.Open(*data)
 	if err != nil {
+		releaseLock()
 		_ = ln.Close()
 		waitCheck, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		select {
@@ -259,6 +400,11 @@ func run() error {
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Serve(ln) }()
 	url := "http://" + host + "/"
+	if err := writeInstanceFile(*data, url); err != nil {
+		log.Printf("record active instance: %v", err)
+	}
+	releaseLock()
+	defer removeInstanceFile(*data)
 	fmt.Println(url)
 	if !*headless {
 		go openBrowser(url)

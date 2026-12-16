@@ -374,6 +374,7 @@ export function SessionSettings({ session, act }) {
     timing: { ...defaultTiming, ...session.timing },
     nameOrder: session.nameOrder || "as-written",
     markNotation: session.markNotation || "latin",
+    attributionPolicy: session.attributionPolicy || "none",
   }));
   async function save(e) {
     e.preventDefault();
@@ -387,6 +388,7 @@ export function SessionSettings({ session, act }) {
       court: fields.get("court").trim(),
       nameOrder: fields.get("nameOrder"),
       markNotation: fields.get("markNotation"),
+      attributionPolicy: fields.get("attributionPolicy"),
       timing: updatedTiming,
     };
     const saved = await command.submit(
@@ -419,6 +421,30 @@ export function SessionSettings({ session, act }) {
             <input name="court" required defaultValue={expected.court} />
           </label>
         </div>
+        <h3>Volunteer sign-in &amp; attribution</h3>
+        <div className="prep-fields">
+          <label>
+            Require volunteer name
+            <select
+              name="attributionPolicy"
+              defaultValue={expected.attributionPolicy}
+            >
+              <option value="none">
+                Not required (quick club / in-house play)
+              </option>
+              <option value="corrections">
+                Corrections &amp; referee overrides only
+              </option>
+              <option value="all">
+                All bouts &amp; corrections (recommended for formal taikai)
+              </option>
+            </select>
+          </label>
+        </div>
+        <p>
+          Signed-in volunteers are recorded by full name in the event log and
+          shown as compact initials on court.
+        </p>
         <h3>Display</h3>
         <div className="prep-fields">
           <label>

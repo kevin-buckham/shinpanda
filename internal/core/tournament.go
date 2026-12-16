@@ -80,9 +80,9 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 			return fmt.Errorf("roster edit requires a court or main table")
 		}
 		return s.roster(e, edits, main)
-	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided:
+	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided, ParticipantCorrected:
 		return s.matchEvent(e, main)
-	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, ParticipantCorrected, DeviceEnrolled, NoShowCalled:
+	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, DeviceEnrolled, NoShowCalled:
 		return fmt.Errorf("%s has no projection in this version", e.Type)
 	case Note:
 		return nil // Notes remain in the signed history.
@@ -138,6 +138,12 @@ func (s *TournamentState) structure(e Event) error {
 			}
 		}
 		if err := p.Display.Validate(); err != nil {
+			return err
+		}
+		if err := p.AttributionPolicy.Validate(); err != nil {
+			return err
+		}
+		if err := ValidateSessionMode(p.Mode); err != nil {
 			return err
 		}
 		if p.Timing != nil {

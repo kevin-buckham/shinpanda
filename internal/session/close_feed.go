@@ -54,9 +54,8 @@ func emptyPlaceViews(st core.TournamentState, rows []QueueRow, names map[core.En
 
 // CloseEmptyPlace records an organizer's decision to close an ineligible first-loss feed as a bye.
 func (s *Service) CloseEmptyPlace(id, req, initials string, p EmptyPlaceDecision) (View, error) {
-	initials = strings.TrimSpace(initials)
-	if strings.TrimSpace(req) == "" || initials == "" {
-		return View{}, validationError("enter the volunteer's initials and a request ID")
+	if strings.TrimSpace(req) == "" {
+		return View{}, validationError("missing request ID")
 	}
 	revision, err := core.ParseEventID(p.Revision)
 	if err != nil {
@@ -64,6 +63,14 @@ func (s *Service) CloseEmptyPlace(id, req, initials string, p EmptyPlaceDecision
 	}
 	change := core.FeedChange{ScheduleSlotChange: core.ScheduleSlotChange{MatchID: p.MatchID, Side: p.Side, Slot: core.ScheduleSlot{Bye: true}}, CloseFirstLoss: &core.FirstLossClosure{SourceID: p.SourceID, ResultEvent: revision}}
 	return s.change(id, func(l *local) error {
-		return l.write("close-first-loss/"+req, store.EventDraft{Type: core.FeedRuleDefined, Payload: change, Operator: initials})
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, true, false)
+		if err != nil {
+			return err
+		}
+		return l.write("close-first-loss/"+req, store.EventDraft{Type: core.FeedRuleDefined, Payload: change, Operator: op, Attribution: attr})
 	})
 }

@@ -73,12 +73,56 @@ func (t TimingBudget) Validate() error {
 	return nil
 }
 
+// AttributionPolicy configures when volunteer attribution is required at the desk.
+type AttributionPolicy string
+
+// Supported attribution policies.
+const (
+	AttributionNone        AttributionPolicy = "none"
+	AttributionCorrections AttributionPolicy = "corrections"
+	AttributionAll         AttributionPolicy = "all"
+)
+
+// Validate checks that any supplied attribution policy is recognized.
+func (p AttributionPolicy) Validate() error {
+	switch p {
+	case "", AttributionNone, AttributionCorrections, AttributionAll:
+		return nil
+	default:
+		return errors.New("choose a valid volunteer attribution policy")
+	}
+}
+
+// Effective fills an omitted attribution policy with the club default ("none").
+func (p AttributionPolicy) Effective() AttributionPolicy {
+	if p == "" {
+		return AttributionNone
+	}
+	return p
+}
+
+// ValidateSessionMode checks an optional tournament entry-mode tag.
+func ValidateSessionMode(mode string) error {
+	switch mode {
+	case "", "whiteboard", "club", "taikai", "practice":
+		return nil
+	default:
+		return errors.New("choose a valid session mode")
+	}
+}
+
 // TournamentSettings updates editable tournament metadata, display preferences, or timing budget.
 type TournamentSettings struct {
-	Name    *string             `json:"name,omitempty"`
-	Date    *string             `json:"date,omitempty"`
-	Display *DisplayPreferences `json:"display,omitempty"`
-	Timing  *TimingBudget       `json:"timing,omitempty"`
+	Name              *string             `json:"name,omitempty"`
+	Date              *string             `json:"date,omitempty"`
+	Display           *DisplayPreferences `json:"display,omitempty"`
+	Timing            *TimingBudget       `json:"timing,omitempty"`
+	AttributionPolicy *AttributionPolicy  `json:"attribution_policy,omitempty"`
+}
+
+// Attribution returns the tournament's effective volunteer attribution policy.
+func (s TournamentState) Attribution() AttributionPolicy {
+	return s.Tournament.AttributionPolicy.Effective()
 }
 
 // Display returns the tournament's effective name order and scorecard notation.
@@ -125,6 +169,11 @@ func (s *TournamentState) applyTournamentSettings(e Event) error {
 			return err
 		}
 	}
+	if p.AttributionPolicy != nil {
+		if err := p.AttributionPolicy.Validate(); err != nil {
+			return err
+		}
+	}
 	if p.Name != nil {
 		s.Tournament.Name = strings.TrimSpace(*p.Name)
 	}
@@ -142,6 +191,9 @@ func (s *TournamentState) applyTournamentSettings(e Event) error {
 	if p.Timing != nil {
 		timing := *p.Timing
 		s.Tournament.Timing = &timing
+	}
+	if p.AttributionPolicy != nil {
+		s.Tournament.AttributionPolicy = *p.AttributionPolicy
 	}
 	return nil
 }

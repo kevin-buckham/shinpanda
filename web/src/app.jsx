@@ -4,10 +4,21 @@ import Competitors from './Preparation'
 import { Divisions, SessionSettings } from './DivisionSettings'
 import Tiebreak from './Tiebreak'
 import CloseFeed from './CloseFeed'
-import { Pair, Court, ResultForm, Previous, MarkNotation } from './Court'
+import {
+  Pair,
+  Court,
+  ResultForm,
+  Previous,
+  MarkNotation,
+  OperatorContext,
+} from './Court'
+import Glossary from './Glossary'
+import LaptopStatusModal from './LaptopStatusModal'
+import { formatInitials } from './operator.mjs'
 
 const endpoint = '/api/sessions'
 const fields = (form) => Object.fromEntries(new FormData(form))
+
 function dateLabel(date) {
   // Session dates identify the organizer’s local calendar day.
   const timestamp = Date.parse(
@@ -19,6 +30,7 @@ function dateLabel(date) {
       )
     : date
 }
+
 async function request(url, body) {
   const response = await fetch(
     url,
@@ -41,11 +53,22 @@ async function request(url, body) {
   return response.json()
 }
 
-function Welcome({ sessions, open, create }) {
+function Welcome({ sessions, open, create, openPractice, openStatus }) {
   const [warnings, setWarnings] = useState([])
+  const [planPreset, setPlanPreset] = useState('club')
+  const [planName, setPlanName] = useState('Club practice')
+  const planNameTouched = useRef(false)
+
+  function selectPreset(next) {
+    setPlanPreset(next)
+    if (!planNameTouched.current) {
+      setPlanName(next === 'taikai' ? 'Club Taikai' : 'Club practice')
+    }
+  }
+
   useEffect(() => {
-    let active = true,
-      timer
+    let active = true
+    let timer
     async function check() {
       try {
         const status = await request('/api/laptop-check')
@@ -62,65 +85,278 @@ function Welcome({ sessions, open, create }) {
       clearTimeout(timer)
     }
   }, [])
+
+  const realSessions = sessions.filter((s) => !s.practice)
+  const existingPractice = sessions.find((s) => s.practice)
+
   return (
     <>
-      <h1>Club sessions</h1>
+      <h1>Shinpanda</h1>
+      <p className="lead">
+        Offline-first kendo scoring and tournament desk. Everything is saved
+        locally in a signed append-only log.
+      </p>
+
       {warnings.length > 0 && (
-        <aside role="status">
+        <aside role="status" className="warn-box">
           <h2>Laptop check</h2>
           {warnings.map((w) => (
             <p key={w}>{w}</p>
           ))}
-          <a href="/status">Review laptop status</a>
+          <button type="button" onClick={openStatus}>
+            Review laptop status
+          </button>
         </aside>
       )}
-      {sessions.map((s, i) => (
-        <article key={s.id}>
-          <h2>{s.name}</h2>
-          {s.unavailable ? (
-            <p role="status">Session unavailable · {s.unavailable}</p>
-          ) : (
+
+      {realSessions.length > 0 && (
+        <section className="welcome-continue">
+          <h2>Continue a session</h2>
+          {realSessions.map((s, i) => (
+            <article key={s.id} className="session-card">
+              <div className="row spread">
+                <div>
+                  <h3>{s.name}</h3>
+                  {s.unavailable ? (
+                    <p role="status">Session unavailable · {s.unavailable}</p>
+                  ) : (
+                    <p className="muted">
+                      {dateLabel(s.date)} · {s.court || 'Court A'} ·{' '}
+                      {s.completed} of {s.total} bouts complete
+                      {s.mode === 'whiteboard' && ' · Quick bouts'}
+                      {s.mode === 'taikai' && ' · Full taikai'}
+                    </p>
+                  )}
+                </div>
+                <button
+                  disabled={Boolean(s.unavailable)}
+                  className={i === 0 ? 'primary' : ''}
+                  onClick={() => open(s.id)}
+                >
+                  Continue
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+
+      <section className="welcome-doors" aria-label="Start a new session">
+        <h2>Start something new</h2>
+        <div className="columns door-grid">
+          <article className="door-card">
+            <span className="door-kicker">Zero setup</span>
+            <h3>Quick bouts (Whiteboard)</h3>
             <p>
-              {dateLabel(s.date)} · {s.court || 'Court A'} · {s.completed} of{' '}
-              {s.total} bouts complete
+              Jump straight to live Red vs White scoring with two names. You can
+              organize already-entered names into divisions and a draw anytime.
             </p>
-          )}
-          <button
-            disabled={Boolean(s.unavailable)}
-            className={i === 0 ? 'primary' : ''}
-            onClick={() => open(s.id)}
-          >
-            Continue {s.name}
-          </button>
-        </article>
-      ))}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          create(fields(e.currentTarget))
-        }}
-      >
-        <h2>Start a club session</h2>
-        <label>
-          Session name
-          <input name="name" required defaultValue="Club practice" />
-        </label>
-        <button className="primary">Start a club session</button>
-      </form>
+            <form
+              className="door-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const data = fields(e.currentTarget)
+                create({
+                  name: data.name,
+                  mode: 'whiteboard',
+                  attributionPolicy: 'none',
+                })
+              }}
+            >
+              <label>
+                Session name
+                <input
+                  name="name"
+                  required
+                  defaultValue="Quick practice"
+                />
+              </label>
+              <button className="primary">Start quick bouts</button>
+            </form>
+          </article>
+
+          <article className="door-card">
+            <span className="door-kicker">Structured setup</span>
+            <h3>Plan a taikai (tournament)</h3>
+            <p>
+              Guided setup for divisions, rosters, draws, reporting order, and
+              exportable results — from a simple 1-court club day to a formal
+              taikai.
+            </p>
+            <form
+              className="door-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const data = fields(e.currentTarget)
+                create({
+                  name: data.name,
+                  mode: planPreset,
+                  attributionPolicy: planPreset === 'taikai' ? 'all' : 'none',
+                })
+              }}
+            >
+              <label>
+                Event name
+                <input
+                  name="name"
+                  required
+                  value={planName}
+                  onChange={(e) => {
+                    planNameTouched.current = true
+                    setPlanName(e.target.value)
+                  }}
+                />
+              </label>
+              <fieldset className="preset-radios">
+                <legend>Preset</legend>
+                <label className="check">
+                  <input
+                    type="radio"
+                    name="preset"
+                    value="club"
+                    checked={planPreset === 'club'}
+                    onChange={() => selectPreset('club')}
+                  />
+                  Simplified club day (1 court, volunteer sign-in optional)
+                </label>
+                <label className="check">
+                  <input
+                    type="radio"
+                    name="preset"
+                    value="taikai"
+                    checked={planPreset === 'taikai'}
+                    onChange={() => selectPreset('taikai')}
+                  />
+                  Full taikai (volunteer sign-in required for audit trail)
+                </label>
+              </fieldset>
+              <button className="primary">Plan a taikai</button>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <article className="practice-card">
+        <div className="row spread">
+          <div>
+            <span className="door-kicker">New to Shinpanda?</span>
+            <h3>Practice Mode (Safe Sandbox)</h3>
+            <p>
+              Explore with 8 fictional competitors, pre-built draws, a sample
+              completed bout, and a 5-step volunteer checklist. Reset anytime
+              without affecting real sessions.
+            </p>
+          </div>
+          <div className="buttons">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => openPractice(false)}
+            >
+              {existingPractice ? 'Resume Practice Mode' : 'Try Practice Mode'}
+            </button>
+            {existingPractice && (
+              <button type="button" onClick={() => openPractice(true)}>
+                Reset sandbox
+              </button>
+            )}
+          </div>
+        </div>
+      </article>
+
       <details>
-        <summary>Join a tournament · Preview</summary>
+        <summary>Join a tournament · Phase 3 preview</summary>
         <p>
-          A future release will connect this laptop to a running tournament.
+          A future release will connect this laptop to a running multi-court
+          tournament over LAN (6-character code) or USB.
         </p>
       </details>
       <details>
-        <summary>Open from file or USB · Preview</summary>
+        <summary>Open from file or USB · Phase 3 preview</summary>
         <p>
           A setup file starts a new event. A saved tournament resumes the
           existing event.
         </p>
       </details>
     </>
+  )
+}
+
+function PracticeGuide({ onReset }) {
+  const [done, setDone] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shinpanda.practice.steps')) || {}
+    } catch {
+      return {}
+    }
+  })
+  const steps = [
+    ['call', 'Call a ready bout from Up next on the Court tab.'],
+    [
+      'score',
+      'Start the clock (Spacebar), tap a strike (e.g. M · Men), then try Undo last mark or click a mark chip to change Men → Kote.',
+    ],
+    [
+      'confirm',
+      'Score a deciding 2nd ippon and confirm the bout result in the automatic confirmation strip.',
+    ],
+    [
+      'correct',
+      'Open the Results tab, inspect a completed bout, and try Correct this result against paper.',
+    ],
+    [
+      'export',
+      'Download the Excel (.xlsx) or CSV report, or preview Print / Save as PDF from Results.',
+    ],
+  ]
+  function toggle(id) {
+    const next = { ...done, [id]: !done[id] }
+    setDone(next)
+    try {
+      localStorage.setItem('shinpanda.practice.steps', JSON.stringify(next))
+    } catch {}
+  }
+  return (
+    <aside className="practice-banner" role="region" aria-label="Practice mode banner">
+      <div className="row spread">
+        <div>
+          <strong>Practice Mode · Fictional Sandbox</strong>
+          <small>
+            {' '}
+            Safe to experiment — nothing here touches real tournament logs.
+          </small>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setDone({})
+            try {
+              localStorage.removeItem('shinpanda.practice.steps')
+            } catch {}
+            onReset()
+          }}
+        >
+          Reset sandbox
+        </button>
+      </div>
+      <details>
+        <summary>5-step volunteer walkthrough checklist</summary>
+        <ul className="practice-checklist">
+          {steps.map(([id, text]) => (
+            <li key={id}>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(done[id])}
+                  onChange={() => toggle(id)}
+                />
+                <span className={done[id] ? 'done-step' : ''}>{text}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </aside>
   )
 }
 
@@ -134,7 +370,19 @@ function Order({
   onPlan,
 }) {
   const queue = session.queue || []
+  const firstReadyByRound = new Map()
+  for (const q of queue) {
+    const key = `${q.stageID}:${q.round}`
+    if (q.ready && !firstReadyByRound.has(key)) {
+      firstReadyByRound.set(key, q.id)
+    }
+  }
   function card(q) {
+    const roundKey = `${q.stageID}:${q.round}`
+    const isLaterInRound =
+      q.ready &&
+      firstReadyByRound.has(roundKey) &&
+      firstReadyByRound.get(roundKey) !== q.id
     return (
       <article key={q.id} className={q.ready || q.done ? '' : 'waiting'}>
         <small>{[q.group, q.stage, q.label].filter(Boolean).join(' · ')}</small>
@@ -148,16 +396,30 @@ function Order({
         ) : q.ready ? (
           <div className="buttons">
             {!session.activeBout && (
-              <button onClick={() => call(q, false)}>Score live</button>
+              <button className="primary" onClick={() => call(q, false, false)}>
+                Score live
+              </button>
             )}
-            <button onClick={() => call(q, true)}>Enter result</button>
+            <button onClick={() => call(q, true, false)}>
+              Record from paper
+            </button>
+            {!session.activeBout && !draw && isLaterInRound && (
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => call(q, false, true)}
+                title="Start this bout and rotate earlier bouts in this round to the end"
+              >
+                Start round from here
+              </button>
+            )}
           </div>
         ) : (
           <div>
             <p>{q.started ? 'On court' : 'Awaiting call'}</p>
             {!q.started && !q.conflict && q.redID && q.whiteID && (
-              <button onClick={() => call(q, true)}>
-                Enter referee result
+              <button onClick={() => call(q, true, false)}>
+                Record from paper
               </button>
             )}
           </div>
@@ -217,7 +479,9 @@ function Order({
                         .sort((a, b) => a - b)
                         .map((round) => (
                           <section key={round}>
-                            <h5>Round {round}</h5>
+                            <h5>
+                              {round === 0 ? 'Play-in' : `Round ${round}`}
+                            </h5>
                             {rows.filter((q) => q.round === round).map(card)}
                           </section>
                         ))}
@@ -232,38 +496,289 @@ function Order({
   )
 }
 
+function DaySummary({ session }) {
+  const pools = session.poolStandings || []
+  const placements = session.placements || []
+  const activities = session.activities || []
+  const base = `/api/sessions/${encodeURIComponent(session.id)}`
+
+  return (
+    <section className="day-summary">
+      <div className="row spread">
+        <div>
+          <h2>Day summary &amp; exports</h2>
+          <p className="muted">
+            {session.completed} of {session.total} bouts complete ·{' '}
+            {(session.roster || []).length} competitors · {activities.length}{' '}
+            {activities.length === 1 ? 'activity' : 'activities'}
+          </p>
+        </div>
+        <div className="buttons export-bar">
+          <a className="btn-link primary" href={`${base}/export.xlsx`}>
+            Download Excel (.xlsx)
+          </a>
+          <a className="btn-link" href={`${base}/export.csv`}>
+            Download CSV
+          </a>
+          <a
+            className="btn-link"
+            href={`${base}/print`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Print / Save as PDF
+          </a>
+        </div>
+      </div>
+
+      {placements.length > 0 && (
+        <div className="summary-block">
+          <h3>Placements &amp; awards</h3>
+          <table className="summary-table">
+            <thead>
+              <tr>
+                <th>Division</th>
+                <th>Place</th>
+                <th>Competitor</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {placements.map((p, i) => (
+                <tr key={i}>
+                  <td>{p.group}</td>
+                  <td>{p.label}</td>
+                  <td>
+                    <strong>{p.name || '—'}</strong>
+                  </td>
+                  <td>
+                    {p.pending || (p.name ? 'Confirmed' : 'Awaiting result')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pools.length > 0 && (
+        <div className="summary-block">
+          <h3>Pool standings</h3>
+          <table className="summary-table">
+            <thead>
+              <tr>
+                <th>Division</th>
+                <th>Pool</th>
+                <th>Rank</th>
+                <th>Competitor</th>
+                <th>P</th>
+                <th>W</th>
+                <th>D</th>
+                <th>L</th>
+                <th>Ippon +</th>
+                <th>Ippon −</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pools.map((r, i) => (
+                <tr key={i}>
+                  <td>{r.group}</td>
+                  <td>{r.pool || r.group}</td>
+                  <td>{r.rank}</td>
+                  <td>
+                    <strong>{r.name}</strong>
+                  </td>
+                  <td>{r.played}</td>
+                  <td>{r.wins}</td>
+                  <td>{r.draws}</td>
+                  <td>{r.losses}</td>
+                  <td>{r.ipponFor}</td>
+                  <td>{r.ipponAgainst}</td>
+                  <td>{r.status || 'Final'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function OperatorSwitcher({ open, name, onSave, onClose }) {
+  const [draft, setDraft] = useState(name || '')
+  useEffect(() => {
+    if (open) setDraft(name || '')
+  }, [open, name])
+  useEffect(() => {
+    if (!open) return
+    function onKey(e) {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+  if (!open) return null
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <aside
+        className="modal-panel compact-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Volunteer sign-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="row spread">
+          <h2>Volunteer sign-in</h2>
+          <button type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        <p className="muted">
+          Enter your full name (e.g. Kevin Buckham). Logs record your full name;
+          compact initials ({formatInitials(draft) || 'KB'}) appear on court.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            onSave(draft.trim())
+            onClose()
+          }}
+        >
+          <label>
+            Full name
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="e.g. Kevin Buckham"
+              autoFocus
+            />
+          </label>
+          <div className="buttons">
+            <button className="primary">Save volunteer</button>
+            {name && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSave('')
+                  onClose()
+                }}
+              >
+                Sign out
+              </button>
+            )}
+          </div>
+        </form>
+      </aside>
+    </div>
+  )
+}
+
+function QuitDialog({ open, activeBout, onCancel }) {
+  useEffect(() => {
+    if (!open) return
+    function onKey(e) {
+      if (e.key === 'Escape') onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onCancel])
+  if (!open) return null
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onCancel}>
+      <aside
+        className="modal-panel compact-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quit Shinpanda"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2>Quit Shinpanda?</h2>
+        {activeBout ? (
+          <p role="alert">
+            A bout ({activeBout.red} vs {activeBout.white}) is currently live on
+            court. Your saved marks are safe on disk and will reopen when you
+            launch Shinpanda again, but closing now stops the local server.
+          </p>
+        ) : (
+          <p>
+            This closes the local Shinpanda server. All saved sessions remain
+            safely stored on this laptop.
+          </p>
+        )}
+        <div className="buttons">
+          <form method="post" action="/quit">
+            <button className="danger">Quit Shinpanda</button>
+          </form>
+          <button type="button" onClick={onCancel}>
+            Stay open
+          </button>
+        </div>
+      </aside>
+    </div>
+  )
+}
+
 function App() {
-  const [sessions, setSessions] = useState(null),
-    [session, setSession] = useState(null)
-  const [view, setView] = useState('Court'),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false)
-  const [paper, setPaper] = useState(null),
-    [review, setReview] = useState('')
+  const [sessions, setSessions] = useState(null)
+  const [session, setSession] = useState(null)
+  const [view, setView] = useState('Court')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [paper, setPaper] = useState(null)
+  const [review, setReview] = useState('')
   const [group, setGroup] = useState('Juniors')
   const [drawGroup, setDrawGroup] = useState('')
   const [quickBout, setQuickBout] = useState(false)
-  const lock = useRef(false),
-    retry = useRef(null)
+  const [glossaryOpen, setGlossaryOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [quitOpen, setQuitOpen] = useState(false)
+  const [operatorOpen, setOperatorOpen] = useState(false)
+  const [operatorName, setOperatorName] = useState(() => {
+    try {
+      return localStorage.getItem('shinpanda.operator') || ''
+    } catch {
+      return ''
+    }
+  })
+
+  const lock = useRef(false)
+  const retry = useRef(null)
+
+  function updateOperator(name) {
+    setOperatorName(name)
+    try {
+      localStorage.setItem('shinpanda.operator', name)
+    } catch {}
+  }
+
   async function list() {
     const v = await request(endpoint)
     setSessions(v.sessions || [])
   }
+
   useEffect(() => {
     const id = new URLSearchParams(location.hash.slice(1)).get('session')
     list().catch((e) => setError(e.message))
     if (id) open(id)
   }, [])
+
   function enter(s) {
     history.replaceState(null, '', '#' + new URLSearchParams({ session: s.id }))
     setSession(s)
     setPaper(null)
     setReview('')
-    setGroup('Juniors')
+    setGroup(s.divisions?.[0]?.group || 'Juniors')
     setDrawGroup('')
-    setQuickBout(false)
-    setView((s.bouts || []).length ? 'Court' : 'Divisions')
+    setQuickBout(s.mode === 'whiteboard' && !(s.bouts || []).length)
+    if (s.mode === 'whiteboard' || s.practice || (s.bouts || []).length) {
+      setView('Court')
+    } else {
+      setView('Divisions')
+    }
   }
+
   function navigate(next) {
     setView(next)
     setReview('')
@@ -271,12 +786,14 @@ function App() {
     setQuickBout(false)
     if (next === 'Draw') setDrawGroup('')
   }
+
   function openGroup(next, selected) {
     navigate(next)
     if (next === 'Draw') setDrawGroup(selected)
-    else if (session.divisions.some((d) => d.group === selected))
+    else if (session.divisions?.some((d) => d.group === selected))
       setGroup(selected)
   }
+
   async function open(id) {
     try {
       enter(await request(endpoint + '/' + encodeURIComponent(id)))
@@ -285,6 +802,7 @@ function App() {
       setError(e.message)
     }
   }
+
   async function save(url, body) {
     if (lock.current) throw new Error('Another save is in progress')
     lock.current = true
@@ -309,26 +827,36 @@ function App() {
       setBusy(false)
     }
   }
+
   const act = (body) =>
     save(endpoint + '/' + encodeURIComponent(session.id), body)
+
   const send = (body) =>
     act(body)
       .then(() => {
         if (body.action === 'start') navigate('Court')
+        return true
       })
-      .catch(() => {})
-  const bouts = session?.bouts || [],
-    active = bouts.find((b) => b.id === session?.activeBout)
+      .catch(() => false)
+
+  const bouts = session?.bouts || []
+  const active = bouts.find((b) => b.id === session?.activeBout)
+  const completedCount = bouts.filter((b) => b.winner).length
+  const hasDraw = (session?.activities || []).length > 0
+  const isSimpleWhiteboard = session?.mode === 'whiteboard' && !hasDraw
+
   const startQuickBout = active
     ? undefined
     : () => {
         navigate('Court')
         setQuickBout(true)
       }
+
   const upcoming = (session?.queue || [])
     .filter((q) => q.ready && !q.done && q.id !== active?.id)
     .slice(0, 3)
-  async function call(q, fromPaper) {
+
+  async function call(q, fromPaper, rotate = false) {
     if (fromPaper) {
       setPaper(q)
       setView('Court')
@@ -340,10 +868,12 @@ function App() {
         boutID: q.id,
         redID: q.redID,
         whiteID: q.whiteID,
+        rotate,
       })
       setView('Court')
     } catch {}
   }
+
   async function confirmPaper(body) {
     try {
       await act({
@@ -355,20 +885,69 @@ function App() {
       setPaper(null)
     } catch {}
   }
+
+  function handleOpenPractice(reset) {
+    save('/api/practice', { reset })
+      .then(enter)
+      .catch(() => {})
+  }
+
+  // Progressive disclosure of session tabs: Whiteboard starts uncluttered until a draw exists.
+  const visibleTabs = isSimpleWhiteboard
+    ? [
+        'Court',
+        'Competitors',
+        'Divisions',
+        ...(completedCount > 0 ? ['Results'] : []),
+      ]
+    : [
+        'Divisions',
+        'Competitors',
+        'Court',
+        ...(hasDraw ? ['Reporting order', 'Draw'] : []),
+        ...(hasDraw || completedCount > 0 ? ['Results'] : []),
+      ]
+
+  const attrPolicy = session?.attributionPolicy || 'none'
+
   return (
     <>
       <header>
-        <div>
+        <div className="brand-lockup">
           <img src="/referee.png" alt="" />
           <b>Shinpanda</b>
         </div>
-        <nav>
-          <a href="/status">Laptop settings &amp; status</a>
-          <form method="post" action="/quit">
-            <button>Quit</button>
-          </form>
+        <nav aria-label="Application">
+          {session && (
+            <button
+              type="button"
+              className="operator-pill"
+              onClick={() => setOperatorOpen(true)}
+              title={
+                operatorName
+                  ? `Signed in as ${operatorName}. Click to switch volunteer.`
+                  : 'Set your name for the bout audit log'
+              }
+            >
+              {operatorName
+                ? `Scoring as: ${formatInitials(operatorName)} · Switch`
+                : attrPolicy === 'none'
+                  ? 'Volunteer sign-in (optional)'
+                  : 'Sign in volunteer'}
+            </button>
+          )}
+          <button type="button" onClick={() => setGlossaryOpen(true)}>
+            Glossary
+          </button>
+          <button type="button" onClick={() => setStatusOpen(true)}>
+            Laptop status
+          </button>
+          <button type="button" onClick={() => setQuitOpen(true)}>
+            Quit
+          </button>
         </nav>
       </header>
+
       <main>
         {error && <p role="alert">{error}</p>}
         <fieldset disabled={busy} aria-busy={busy}>
@@ -379,6 +958,8 @@ function App() {
               <Welcome
                 sessions={sessions}
                 open={open}
+                openStatus={() => setStatusOpen(true)}
+                openPractice={handleOpenPractice}
                 create={(body) =>
                   save(endpoint, body)
                     .then(enter)
@@ -387,203 +968,239 @@ function App() {
               />
             )
           ) : (
-            <MarkNotation.Provider value={session.markNotation || 'latin'}>
-              <div className="session-tools">
-                <button
-                  className="back"
-                  onClick={() =>
-                    list()
-                      .then(() => {
-                        history.replaceState(null, '', location.pathname)
-                        setSession(null)
-                        setError('')
-                      })
-                      .catch((e) => setError(e.message))
-                  }
-                >
-                  ‹ All sessions
-                </button>
-                <button
-                  className="session-settings"
-                  aria-current={
-                    view === 'Session settings' ? 'page' : undefined
-                  }
-                  onClick={() => navigate('Session settings')}
-                >
-                  Session settings
-                </button>
-              </div>
-              <p className="eyebrow">
-                {session.court || 'Court A'} · {dateLabel(session.date)}
-              </p>
-              <h1>{session.name}</h1>
-              <nav className="tabs" aria-label="Session">
-                {[
-                  'Divisions',
-                  'Competitors',
-                  'Court',
-                  'Reporting order',
-                  'Draw',
-                  'Results',
-                ].map((v) => (
+            <OperatorContext.Provider
+              value={{
+                operatorName,
+                attributionPolicy: attrPolicy,
+                openOperatorSignIn: () => setOperatorOpen(true),
+              }}
+            >
+              <MarkNotation.Provider value={session.markNotation || 'latin'}>
+                {session.practice && (
+                  <PracticeGuide onReset={() => handleOpenPractice(true)} />
+                )}
+                <div className="session-tools">
                   <button
-                    key={v}
-                    aria-current={view === v ? 'page' : undefined}
-                    onClick={() => navigate(v)}
+                    className="back"
+                    onClick={() =>
+                      list()
+                        .then(() => {
+                          history.replaceState(null, '', location.pathname)
+                          setSession(null)
+                          setError('')
+                        })
+                        .catch((e) => setError(e.message))
+                    }
                   >
-                    {v}
+                    ‹ All sessions
                   </button>
-                ))}
-              </nav>
-              {view === 'Competitors' && (
-                <Competitors
-                  session={session}
-                  act={act}
-                  group={group}
-                  onGroupChange={setGroup}
-                  onViewDraw={(g) => openGroup('Draw', g)}
-                  onPlanDivision={(g) => openGroup('Divisions', g)}
-                  onStartBout={startQuickBout}
-                />
-              )}
-              {view === 'Divisions' && (
-                <Divisions
-                  session={session}
-                  act={act}
-                  group={group}
-                  onGroupChange={setGroup}
-                  onAddCompetitors={(g) => openGroup('Competitors', g)}
-                  onStartBout={startQuickBout}
-                  onViewDraw={(g) => openGroup('Draw', g)}
-                />
-              )}
-              {view === 'Session settings' && (
-                <SessionSettings session={session} act={act} />
-              )}
-              {['Court', 'Reporting order', 'Draw', 'Results'].includes(
-                view,
-              ) && <CloseFeed session={session} act={act} />}
-              {view === 'Court' && (
-                <>
-                  {paper ? (
-                    <article>
-                      <h2>Paper result</h2>
-                      <h3>
-                        {paper.red} / {paper.white}
-                      </h3>
-                      <ResultForm bout={paper} send={confirmPaper} paper />
-                      <button onClick={() => setPaper(null)}>
-                        Back to court
+                  <div className="buttons">
+                    {isSimpleWhiteboard && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('Divisions')}
+                      >
+                        Organize into a draw
                       </button>
-                    </article>
-                  ) : active ? (
-                    <Court
-                      key={active.id}
-                      bout={active}
-                      assignment={session.queue?.find(
-                        (q) => q.id === active.id,
+                    )}
+                    <button
+                      className="session-settings"
+                      aria-current={
+                        view === 'Session settings' ? 'page' : undefined
+                      }
+                      onClick={() => navigate('Session settings')}
+                    >
+                      Session settings
+                    </button>
+                  </div>
+                </div>
+                <p className="eyebrow">
+                  {session.court || 'Court A'} · {dateLabel(session.date)}
+                  {session.practice && ' · Practice Mode'}
+                </p>
+                <h1>{session.name}</h1>
+                <nav className="tabs" aria-label="Session">
+                  {visibleTabs.map((v) => (
+                    <button
+                      key={v}
+                      aria-current={view === v ? 'page' : undefined}
+                      onClick={() => navigate(v)}
+                    >
+                      {v}
+                      {v === 'Results' && completedCount > 0 && (
+                        <span className="tab-count">{completedCount}</span>
                       )}
+                    </button>
+                  ))}
+                </nav>
+                {view === 'Competitors' && (
+                  <Competitors
+                    session={session}
+                    act={act}
+                    group={group}
+                    onGroupChange={setGroup}
+                    onViewDraw={(g) => openGroup('Draw', g)}
+                    onPlanDivision={(g) => openGroup('Divisions', g)}
+                    onStartBout={startQuickBout}
+                  />
+                )}
+                {view === 'Divisions' && (
+                  <Divisions
+                    session={session}
+                    act={act}
+                    group={group}
+                    onGroupChange={setGroup}
+                    onAddCompetitors={(g) => openGroup('Competitors', g)}
+                    onStartBout={startQuickBout}
+                    onViewDraw={(g) => openGroup('Draw', g)}
+                  />
+                )}
+                {view === 'Session settings' && (
+                  <SessionSettings session={session} act={act} />
+                )}
+                {['Court', 'Reporting order', 'Draw', 'Results'].includes(
+                  view,
+                ) && <CloseFeed session={session} act={act} />}
+                {view === 'Court' && (
+                  <>
+                    {paper ? (
+                      <article>
+                        <h2>Record from paper</h2>
+                        <h3>
+                          {paper.red} / {paper.white}
+                        </h3>
+                        <ResultForm
+                          bout={paper}
+                          send={confirmPaper}
+                          paper
+                          onCancel={() => setPaper(null)}
+                        />
+                      </article>
+                    ) : active ? (
+                      <Court
+                        key={active.id}
+                        bout={active}
+                        assignment={session.queue?.find(
+                          (q) => q.id === active.id,
+                        )}
+                        send={send}
+                      />
+                    ) : quickBout || !upcoming.length ? (
+                      <Pair send={send} roster={session.roster || []} />
+                    ) : null}
+                    {upcoming.length > 0 && (
+                      <section>
+                        <h2>Up next</h2>
+                        {upcoming.map((q) => (
+                          <article key={q.id}>
+                            <small>
+                              {q.group} · {q.label}
+                            </small>
+                            <h3>
+                              {q.red || q.redFeed || 'Awaiting competitor'} /{' '}
+                              {q.white || q.whiteFeed || 'Awaiting competitor'}
+                            </h3>
+                            {q.ready && !paper && (
+                              <div className="buttons">
+                                {!active && (
+                                  <button
+                                    className="primary"
+                                    onClick={() => call(q, false, false)}
+                                  >
+                                    Score live
+                                  </button>
+                                )}
+                                <button onClick={() => call(q, true, false)}>
+                                  Record from paper
+                                </button>
+                              </div>
+                            )}
+                          </article>
+                        ))}
+                      </section>
+                    )}
+                    {!active && !paper && !quickBout && upcoming.length > 0 && (
+                      <details>
+                        <summary>Start an unscheduled bout</summary>
+                        <Pair
+                          send={send}
+                          roster={session.roster || []}
+                          showTitle={false}
+                        />
+                      </details>
+                    )}
+                    <Previous
+                      bouts={bouts
+                        .filter((b) => b.winner)
+                        .slice(-3)
+                        .reverse()}
                       send={send}
                     />
-                  ) : quickBout || !upcoming.length ? (
-                    <Pair send={send} roster={session.roster || []} />
-                  ) : null}
-                  {upcoming.length > 0 && (
-                    <section>
-                      <h2>Up next</h2>
-                      {upcoming.map((q) => (
-                        <article key={q.id}>
-                          <small>
-                            {q.group} · {q.label}
-                          </small>
-                          <h3>
-                            {q.red || q.redFeed || 'Awaiting competitor'} /{' '}
-                            {q.white || q.whiteFeed || 'Awaiting competitor'}
-                          </h3>
-                          {q.ready && !paper && (
-                            <div className="buttons">
-                              {!active && (
-                                <button onClick={() => call(q, false)}>
-                                  Score live
-                                </button>
-                              )}
-                              <button onClick={() => call(q, true)}>
-                                Enter result
-                              </button>
-                            </div>
-                          )}
-                        </article>
-                      ))}
-                    </section>
-                  )}
-                  {!active && !paper && !quickBout && upcoming.length > 0 && (
-                    <details>
-                      <summary>Start an unscheduled bout</summary>
-                      <Pair
-                        send={send}
-                        roster={session.roster || []}
-                        showTitle={false}
-                      />
-                    </details>
-                  )}
-                  <Previous
-                    bouts={bouts
-                      .filter((b) => b.winner)
-                      .slice(-3)
-                      .reverse()}
-                    send={send}
+                  </>
+                )}
+                {(view === 'Reporting order' || view === 'Draw') && (
+                  <Order
+                    draw={view === 'Draw'}
+                    session={session}
+                    groupFilter={drawGroup}
+                    onFilter={setDrawGroup}
+                    onPlan={() =>
+                      openGroup(
+                        'Divisions',
+                        (view === 'Draw' && drawGroup) || group,
+                      )
+                    }
+                    call={call}
+                    inspect={(id) => {
+                      setReview(id)
+                      setView('Results')
+                    }}
                   />
-                </>
-              )}
-              {(view === 'Reporting order' || view === 'Draw') && (
-                <Order
-                  draw={view === 'Draw'}
-                  session={session}
-                  groupFilter={drawGroup}
-                  onFilter={setDrawGroup}
-                  onPlan={() =>
-                    openGroup(
-                      'Divisions',
-                      (view === 'Draw' && drawGroup) || group,
-                    )
-                  }
-                  call={call}
-                  inspect={(id) => {
-                    setReview(id)
-                    setView('Results')
-                  }}
-                />
-              )}
-              {view === 'Results' && (
-                <>
-                  <Previous
-                    opened={review}
-                    bouts={bouts
-                      .filter((b) => b.winner && (!review || b.id === review))
-                      .reverse()}
-                    send={send}
-                  />
-                  {review && (
-                    <button onClick={() => setReview('')}>
-                      All completed bouts
-                    </button>
-                  )}
-                  <h2>Placements</h2>
-                  {(session.placements || []).map((p, i) => (
-                    <p key={i}>
-                      {p.group} · {p.label} ·{' '}
-                      {[p.name, p.pending].filter(Boolean).join(' · ') ||
-                        'Awaiting result'}
-                    </p>
-                  ))}
-                  <Tiebreak session={session} act={act} />
-                </>
-              )}
-            </MarkNotation.Provider>
+                )}
+                {view === 'Results' && (
+                  <>
+                    <DaySummary session={session} />
+                    <Previous
+                      opened={review}
+                      bouts={bouts
+                        .filter(
+                          (b) => b.winner && (!review || b.id === review),
+                        )
+                        .reverse()}
+                      send={send}
+                    />
+                    {review && (
+                      <button onClick={() => setReview('')}>
+                        All completed bouts
+                      </button>
+                    )}
+                    <Tiebreak session={session} act={act} />
+                  </>
+                )}
+              </MarkNotation.Provider>
+            </OperatorContext.Provider>
           )}
         </fieldset>
       </main>
+
+      <Glossary open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+      <LaptopStatusModal
+        open={statusOpen}
+        onClose={() => setStatusOpen(false)}
+      />
+      <OperatorSwitcher
+        open={operatorOpen}
+        name={operatorName}
+        onSave={updateOperator}
+        onClose={() => setOperatorOpen(false)}
+      />
+      <QuitDialog
+        open={quitOpen}
+        activeBout={active}
+        onCancel={() => setQuitOpen(false)}
+      />
     </>
   )
 }
+
 createRoot(document.getElementById('root')).render(<App />)

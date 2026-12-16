@@ -99,17 +99,23 @@ func freeCourt(st core.TournamentState, courtID core.EntityID) error {
 	return nil
 }
 
-// StartScheduled calls and starts the pairing the volunteer reviewed.
+// StartScheduled calls and starts the pairing the volunteer reviewed, rotating earlier bouts in the round.
 func (s *Service) StartScheduled(id, req, boutID, expectedRedID, expectedWhiteID string) (View, error) {
+	return s.StartScheduledWithOptions(id, req, boutID, expectedRedID, expectedWhiteID, true)
+}
+
+// StartScheduledWithOptions calls and starts the pairing the volunteer reviewed.
+// When rotate is false, earlier skipped bouts in the same round remain up next.
+func (s *Service) StartScheduledWithOptions(id, req, boutID, expectedRedID, expectedWhiteID string, rotate bool) (View, error) {
 	if strings.TrimSpace(req) == "" {
 		return View{}, validationError("missing request ID")
 	}
 	return s.change(id, func(l *local) error {
-		return l.start(req, core.EntityID(boutID), core.EntityID(expectedRedID), core.EntityID(expectedWhiteID))
+		return l.start(req, core.EntityID(boutID), core.EntityID(expectedRedID), core.EntityID(expectedWhiteID), rotate)
 	})
 }
 
-func (l *local) start(req string, id, red, white core.EntityID) error {
+func (l *local) start(req string, id, red, white core.EntityID, rotate bool) error {
 	if !red.Valid() || !white.Valid() || red == white {
 		return validationError("two different entrants are required")
 	}
@@ -129,14 +135,19 @@ func (l *local) start(req string, id, red, white core.EntityID) error {
 			return err
 		}
 	}
-	return l.writeBatch(callAndStart(req, id, red, white))
+	return l.writeBatch(callAndStartWithOrder(req, id, red, white, !rotate))
 }
 
 func callAndStart(req string, id, red, white core.EntityID) []store.WriteRequest {
+	return callAndStartWithOrder(req, id, red, white, false)
+}
+
+func callAndStartWithOrder(req string, id, red, white core.EntityID, keepOrder bool) []store.WriteRequest {
 	payload := struct {
 		core.MatchRef
 		core.BoutParticipants
-	}{core.MatchRef{MatchID: id}, core.BoutParticipants{RedID: red, WhiteID: white}}
+		KeepOrder bool `json:"keep_order,omitempty"`
+	}{core.MatchRef{MatchID: id}, core.BoutParticipants{RedID: red, WhiteID: white}, keepOrder}
 	return []store.WriteRequest{
 		{ID: "call/" + req, Draft: store.EventDraft{Type: core.MatchCalled, Payload: core.MatchRef{MatchID: id}}},
 		{ID: "start/" + req, Draft: store.EventDraft{Type: core.MatchStarted, Payload: payload}},
@@ -245,6 +256,26 @@ func convertSideMarks(m core.Match, in []SideMark) ([]core.ScoreMark, error) {
 	return out, nil
 }
 
+func resolveOperator(st core.TournamentState, raw string, isCorrectionOrOverride, coreRequiresOperator bool) (string, *core.Attribution, error) {
+	op := strings.TrimSpace(raw)
+	if op != "" {
+		return op, &core.Attribution{Actor: core.PersonReference{DisplayName: op}}, nil
+	}
+	switch st.Attribution() {
+	case core.AttributionAll:
+		return "", nil, validationError("enter the volunteer's name or initials")
+	case core.AttributionCorrections:
+		if isCorrectionOrOverride {
+			return "", nil, validationError("enter the volunteer's name or initials for corrections or overrides")
+		}
+	case core.AttributionNone:
+	}
+	if coreRequiresOperator {
+		return "Desk", nil, nil
+	}
+	return "", nil, nil
+}
+
 // Mark appends a point or penalty on the actual court sheet.
 func (s *Service) Mark(id, req, boutID, side, target, initials string) (View, error) {
 	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
@@ -261,7 +292,149 @@ func (s *Service) Mark(id, req, boutID, side, target, initials string) (View, er
 		default:
 			return validationError("unknown mark")
 		}
-		return l.write("action/"+req, store.EventDraft{Type: typ, Operator: strings.TrimSpace(initials), Payload: core.ScoreAction{MatchID: m.ID, CompetitorID: who, Target: target}})
+		op := strings.TrimSpace(initials)
+		var attr *core.Attribution
+		if op != "" {
+			attr = &core.Attribution{Actor: core.PersonReference{DisplayName: op}}
+		}
+		return l.write("action/"+req, store.EventDraft{Type: typ, Operator: op, Attribution: attr, Payload: core.ScoreAction{MatchID: m.ID, CompetitorID: who, Target: target}})
+	})
+}
+
+// StartEncho records an extension period (Encho) on the active bout.
+func (s *Service) StartEncho(id, req, boutID, initials string) (View, error) {
+	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+		retry, err := l.hasAppliedRequest("action/" + req)
+		if err != nil {
+			return err
+		}
+		if !retry && m.Result != nil {
+			return conflictError("cannot start encho on a confirmed bout")
+		}
+		op := strings.TrimSpace(initials)
+		var attr *core.Attribution
+		if op != "" {
+			attr = &core.Attribution{Actor: core.PersonReference{DisplayName: op}}
+		}
+		return l.write("action/"+req, store.EventDraft{
+			Type:        core.EnchoStarted,
+			Operator:    op,
+			Attribution: attr,
+			Payload:     core.ScoreAction{MatchID: m.ID},
+		})
+	})
+}
+
+// SwapSides swaps the Red and White competitors on an active unconfirmed individual bout
+// when competitors lined up in the wrong tasuki.
+func (s *Service) SwapSides(id, req, boutID, initials string) (View, error) {
+	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		applied, retry, err := l.db.AppliedRequest("action/" + req)
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, true, false)
+		if err != nil {
+			return err
+		}
+		payload := core.ParticipantCorrection{
+			MatchID: m.ID,
+			RedID:   m.WhiteID,
+			WhiteID: m.RedID,
+			Note:    "tasuki_swapped",
+		}
+		if retry {
+			var orig core.ParticipantCorrection
+			if err := json.Unmarshal(applied.Payload, &orig); err == nil && orig.MatchID == m.ID {
+				payload = orig
+			}
+		} else {
+			if m.Result != nil {
+				return conflictError("cannot swap sides after result confirmation")
+			}
+			if st.TeamBouts[m.ID] != "" || st.Stages[m.StageID].Kind == core.TeamActivity {
+				return conflictError("cannot swap red and white sides on a team bout")
+			}
+		}
+		return l.write("action/"+req, store.EventDraft{
+			Type:        core.ParticipantCorrected,
+			Operator:    op,
+			Attribution: attr,
+			Payload:     payload,
+		})
+	})
+}
+
+// EditLiveMark changes the target of an existing live point mark (e.g. men -> kote).
+func (s *Service) EditLiveMark(id, req, boutID, initials, newTarget string, target, previous core.EventID) (View, error) {
+	if !target.Valid() || !previous.Valid() {
+		return View{}, validationError("select the saved mark to edit")
+	}
+	switch newTarget {
+	case "men", "kote", "do", "tsuki":
+	default:
+		return View{}, validationError("choose men, kote, do, or tsuki")
+	}
+	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, true, true)
+		if err != nil {
+			return err
+		}
+		retry, err := l.hasAppliedRequest("action/" + req)
+		if err != nil {
+			return err
+		}
+		e, err := l.db.RecordedEvent(target)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return notFoundError("selected mark was not found", err)
+			}
+			return err
+		}
+		if e.Type != core.PointAwarded {
+			return validationError("only a point mark can change target")
+		}
+		var p core.ScoreAction
+		if err := json.Unmarshal(e.Payload, &p); err != nil {
+			return err
+		}
+		if p.MatchID != m.ID {
+			return validationError("mark belongs to a different bout")
+		}
+		if !retry {
+			found := false
+			for _, mk := range m.Scorecard {
+				if mk.Origin == target {
+					if mk.Torikeshi {
+						return conflictError("cannot change target of a cancelled (torikeshi) point")
+					}
+					found = true
+					break
+				}
+			}
+			if !found {
+				return notFoundError("selected mark is no longer on the active card", nil)
+			}
+		}
+		amend := core.MarkAmendment{
+			Target: target,
+			Mark:   &core.ScoreMark{Origin: target, Kind: core.PointAwarded, Target: newTarget, CompetitorID: p.CompetitorID},
+		}
+		return l.write("action/"+req, store.EventDraft{
+			Type:        core.ScorecardCorrected,
+			Operator:    op,
+			Attribution: attr,
+			Supersedes:  &previous,
+			Payload:     core.ScorecardEdit{MatchID: m.ID, Note: "target_changed", Amendment: &amend},
+		})
 	})
 }
 
@@ -293,6 +466,14 @@ func (s *Service) UndoMark(id, req, boutID, initials, reason string, target, pre
 		return View{}, err
 	}
 	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, code != "mistake", true)
+		if err != nil {
+			return err
+		}
 		amend := core.MarkAmendment{Target: target}
 		e, err := l.db.RecordedEvent(target)
 		if err != nil {
@@ -320,7 +501,7 @@ func (s *Service) UndoMark(id, req, boutID, initials, reason string, target, pre
 			}
 		case "mistake":
 		}
-		return l.write("action/"+req, store.EventDraft{Type: core.ScorecardCorrected, Operator: strings.TrimSpace(initials), Supersedes: &previous, Payload: core.ScorecardEdit{MatchID: m.ID, Note: code, Amendment: &amend}})
+		return l.write("action/"+req, store.EventDraft{Type: core.ScorecardCorrected, Operator: op, Attribution: attr, Supersedes: &previous, Payload: core.ScorecardEdit{MatchID: m.ID, Note: code, Amendment: &amend}})
 	})
 }
 
@@ -342,12 +523,16 @@ func (s *Service) Correct(id, req, boutID, decision, initials string, score *cor
 	return s.result(id, req, boutID, decision, initials, core.ResultPayload{Source: "paper", Score: score, Scorecard: marks, ScoreUnreported: score == nil && marks == nil}, &previous, nil, nil)
 }
 
+func isSpecialOutcome(kind core.OutcomeKind) bool {
+	return kind == core.OutcomeHantei || kind == core.OutcomeFusen || kind == core.OutcomeKiken
+}
+
 func (s *Service) result(id, req, boutID, decision, initials string, p core.ResultPayload, previous, expectedCard *core.EventID, sideMarks *[]SideMark) (View, error) {
-	initials = strings.TrimSpace(initials)
-	if initials == "" {
-		return View{}, validationError("enter the volunteer's initials")
-	}
 	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
 		if expectedCard != nil && m.ScorecardEvent != *expectedCard {
 			ok, err := l.hasAppliedRequest("action/" + req)
 			if err != nil {
@@ -367,11 +552,16 @@ func (s *Service) result(id, req, boutID, decision, initials string, p core.Resu
 		if err := setDecision(&p, m, decision); err != nil {
 			return err
 		}
+		isCorrection := previous != nil
+		op, attr, err := resolveOperator(st, initials, isCorrection || isSpecialOutcome(p.Outcome.Kind), isCorrection)
+		if err != nil {
+			return err
+		}
 		typ := core.MatchEnded
 		if previous != nil {
 			typ = core.ResultCorrected
 		}
-		return l.write("action/"+req, store.EventDraft{Type: typ, Payload: p, Operator: initials, Supersedes: previous})
+		return l.write("action/"+req, store.EventDraft{Type: typ, Payload: p, Operator: op, Attribution: attr, Supersedes: previous})
 	})
 }
 
@@ -389,23 +579,47 @@ func (s *Service) ResultWithSideMarks(id, req, boutID, decision, initials string
 
 func setDecision(p *core.ResultPayload, m core.Match, decision string) error {
 	p.MatchID = m.ID
-	if decision == "red-fusen" || decision == "white-fusen" {
+	switch {
+	case decision == "red-fusen" || decision == "white-fusen":
 		affected := m.WhiteID
 		if decision == "white-fusen" {
 			affected = m.RedID
 		}
 		p.Outcome = core.RecordedOutcome{Kind: core.OutcomeFusen, Affected: affected}
 		return nil
-	}
-	p.Outcome.Kind = core.OutcomeHikiwake
-	if decision != "draw" {
+	case decision == "red-hantei" || decision == "white-hantei":
+		winner := m.RedID
+		if decision == "white-hantei" {
+			winner = m.WhiteID
+		}
+		p.Outcome = core.RecordedOutcome{Kind: core.OutcomeHantei, Winner: winner}
+		return nil
+	case strings.HasPrefix(decision, "kiken:"):
+		parts := strings.Split(decision, ":")
+		if len(parts) != 3 {
+			return validationError("choose injured competitor and kiken cause")
+		}
+		affected, err := sideID(m, parts[1])
+		if err != nil {
+			return err
+		}
+		cause := core.KikenCause(parts[2])
+		if cause != core.KikenSelf && cause != core.KikenUnclear && cause != core.KikenOpponentFoul {
+			return validationError("choose a valid kiken cause")
+		}
+		p.Outcome = core.RecordedOutcome{Kind: core.OutcomeKiken, Affected: affected, Cause: cause}
+		return nil
+	case decision == "draw":
+		p.Outcome = core.RecordedOutcome{Kind: core.OutcomeHikiwake}
+		return nil
+	default:
 		who, err := sideID(m, decision)
 		if err != nil {
 			return err
 		}
 		p.Outcome = core.RecordedOutcome{Kind: core.OutcomePoints, Winner: who}
+		return nil
 	}
-	return nil
 }
 
 // ScheduledPaper records the official result directly against the viewed row.
@@ -417,9 +631,8 @@ func (s *Service) ScheduledPaper(id, req, boutID, redID, whiteID, decision, init
 // ScheduledPaperWithSideMarks translates side-labeled marks for a scheduled row
 // and records the official result atomically without occupying the live court.
 func (s *Service) ScheduledPaperWithSideMarks(id, req, boutID, redID, whiteID, decision, initials string, p core.ResultPayload, sideMarks *[]SideMark) (View, error) {
-	initials = strings.TrimSpace(initials)
-	if strings.TrimSpace(req) == "" || initials == "" {
-		return View{}, validationError("request ID and volunteer initials are required")
+	if strings.TrimSpace(req) == "" {
+		return View{}, validationError("missing request ID")
 	}
 	m := core.Match{ID: core.EntityID(boutID), RedID: core.EntityID(redID), WhiteID: core.EntityID(whiteID)}
 	if !m.RedID.Valid() || !m.WhiteID.Valid() || m.RedID == m.WhiteID {
@@ -436,15 +649,19 @@ func (s *Service) ScheduledPaperWithSideMarks(id, req, boutID, redID, whiteID, d
 		return View{}, err
 	}
 	return s.change(id, func(l *local) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, isSpecialOutcome(p.Outcome.Kind), false)
+		if err != nil {
+			return err
+		}
 		retry, err := l.hasAppliedRequest("action/" + req)
 		if err != nil {
 			return err
 		}
 		if !retry {
-			st, err := l.state()
-			if err != nil {
-				return err
-			}
 			if err := readyPair(st, m.ID, m.RedID, m.WhiteID, p.Outcome.Kind == core.OutcomeFusen); err != nil {
 				return err
 			}
@@ -456,6 +673,6 @@ func (s *Service) ScheduledPaperWithSideMarks(id, req, boutID, redID, whiteID, d
 			core.ResultPayload
 			core.BoutParticipants
 		}{p, core.BoutParticipants{RedID: m.RedID, WhiteID: m.WhiteID}}
-		return l.write("action/"+req, store.EventDraft{Type: core.MatchEnded, Payload: payload, Operator: initials})
+		return l.write("action/"+req, store.EventDraft{Type: core.MatchEnded, Payload: payload, Operator: op, Attribution: attr})
 	})
 }

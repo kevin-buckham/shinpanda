@@ -8,11 +8,19 @@ import {
 import "./preparation.css";
 
 import { hasListComma, previewPeople } from "./registration.mjs";
+
 const statuses = {
   ready: "Ready",
-  waiting: "Not ready",
+  waiting: "Temporarily away (skip for now)",
+  withdrawn: "Withdrawn (leaving event)",
+};
+
+const shortStatuses = {
+  ready: "Ready",
+  waiting: "Away",
   withdrawn: "Withdrawn",
 };
+
 function GroupSelect({ groups, value, onChange }) {
   return (
     <label>
@@ -23,6 +31,89 @@ function GroupSelect({ groups, value, onChange }) {
         ))}
       </select>
     </label>
+  );
+}
+
+function LatePlacementCard({ person, roster, options, submit, onDismiss }) {
+  const [choice, setChoice] = useState(options.length === 1 ? "0" : "");
+  const [opponent, setOpponent] = useState("");
+  const selected = choice === "" ? null : options[Number(choice)];
+  const needsOpponent =
+    selected?.kind?.includes("friendly") && !selected.opponent_id;
+
+  return (
+    <aside className="late-callout" role="region" aria-label="Place late arrival">
+      <h4>
+        Place {entrantLabel(person, roster)} into {options[0]?.group} now?
+      </h4>
+      <p className="muted">
+        This division already has a draw. Choose how to include this late
+        arrival, or leave them unplaced for now.
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!selected) return;
+          if (
+            await submit({
+              action: "late",
+              entrantID: person.id,
+              group: selected.group,
+              option: selected,
+              opponentID: opponent || selected.opponent_id || "",
+            })
+          ) {
+            onDismiss();
+          }
+        }}
+      >
+        <label>
+          Placement option
+          <select
+            required
+            value={choice}
+            onChange={(e) => {
+              setChoice(e.target.value);
+              setOpponent("");
+            }}
+          >
+            <option value="">Choose placement</option>
+            {options.map((o, i) => (
+              <option key={i} value={i}>
+                {o.description}
+              </option>
+            ))}
+          </select>
+        </label>
+        {needsOpponent && (
+          <label>
+            Friendly opponent
+            <select
+              value={opponent}
+              required
+              onChange={(e) => setOpponent(e.target.value)}
+            >
+              <option value="">Choose opponent</option>
+              {roster
+                .filter((p) => p.id !== person.id && p.status !== "withdrawn")
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {entrantLabel(p, roster)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        <div className="buttons">
+          <button className="primary" disabled={choice === ""}>
+            Accept placement
+          </button>
+          <button type="button" onClick={onDismiss}>
+            Leave unplaced for now
+          </button>
+        </div>
+      </form>
+    </aside>
   );
 }
 
@@ -111,9 +202,9 @@ function EditPerson({
           </label>
         </div>
         {(draft.status !== person.status || draft.group !== person.group) && (
-          <div>
+          <div className="triage-preview">
             <strong>
-              {bouts.length} future pairings ·{" "}
+              {bouts.length} future {bouts.length === 1 ? "bout" : "bouts"} ·{" "}
               {bouts.reduce(
                 (sum, b) =>
                   sum +
@@ -129,16 +220,23 @@ function EditPerson({
                 {b.red || b.redName} / {b.white || b.whiteName}
               </div>
             ))}
+            {draft.status === "waiting" && (
+              <p>
+                Their upcoming bouts will be skipped until you mark them Ready
+                again.
+              </p>
+            )}
             {draft.status === "withdrawn" && (
               <p>
-                Review these calls after withdrawal. Award a forfeit separately
-                if the referees decide one.
+                After saving, you can revise their remaining bouts into byes or
+                remove them from pool standings. Award a fusen (forfeit) on the
+                court only if the referees decide one.
               </p>
             )}
           </div>
         )}
         <div className="prep-actions">
-          <button>Save changes</button>
+          <button className="primary">Save changes</button>
           <button type="button" onClick={close}>
             Cancel
           </button>
@@ -211,7 +309,7 @@ function EditPerson({
 function NameParts({ values, change }) {
   return (
     <details className="name-parts">
-      <summary>Optional name parts</summary>
+      <summary>Optional name parts (given / family)</summary>
       <p>
         When both parts are filled in, the court can show them in the order
         selected in Session settings.
@@ -234,7 +332,7 @@ function NameParts({ values, change }) {
   );
 }
 
-function Register({ group, submit }) {
+function Register({ group, submit, onRegistered }) {
   const [mode, setMode] = useState("one");
   const [single, setSingle] = useState({});
   const [dojo, setDojo] = useState("");
@@ -267,17 +365,17 @@ function Register({ group, submit }) {
           family: single.family || "",
         }
       : { people };
-    if (
-      await submit({
-        action: "register",
-        group,
-        dojo: dojo.trim(),
-        ...entrants,
-      })
-    ) {
+    const detail = await submit({
+      action: "register",
+      group,
+      dojo: dojo.trim(),
+      ...entrants,
+    });
+    if (detail) {
       setFeedback(
         `Added ${one ? name : count + (count === 1 ? " competitor" : " competitors")} to ${group}.`,
       );
+      if (onRegistered) onRegistered(detail);
       if (one) setSingle({});
       else {
         setPaste("");
@@ -345,6 +443,7 @@ function Register({ group, submit }) {
                     <input
                       required
                       ref={input}
+                      placeholder="Type a name and press Enter"
                       value={single.name || ""}
                       onChange={(e) => change("name", e.target.value)}
                     />
@@ -353,75 +452,77 @@ function Register({ group, submit }) {
                 </>
               ) : (
                 <>
-                  <p>
-                    Type or paste one name per line or separate names with
-                    commas. Choose line breaks to keep names such as “Family,
-                    Given” together.
-                  </p>
                   <label>
-                    Names
+                    Paste or type one name per line
                     <textarea
                       ref={input}
-                      rows={4}
-                      placeholder="Type or paste names here"
+                      rows={5}
+                      placeholder={"Hana Sato\nLeo Park\nMaya Chen"}
                       value={paste}
                       onChange={(e) => setPaste(e.target.value)}
                     />
                   </label>
-                  <label>
-                    Separate names by
-                    <select
-                      value={separator}
-                      onChange={(e) => setSeparator(e.target.value)}
-                    >
-                      <option value="">
-                        {" "}
-                        {containsComma
-                          ? "Choose how to read commas"
-                          : "Line breaks"}{" "}
-                      </option>
-                      <option value="lines">
-                        Line breaks (keep commas in names)
-                      </option>
-                      <option value="commas">Commas and line breaks</option>
-                    </select>
-                  </label>
-                  <label>
-                    Name order in this list
-                    <select
-                      value={order}
-                      onChange={(e) => setOrder(e.target.value)}
-                    >
-                      <option value="as-written">Full names only</option>
-                      <option value="family-first">Family name first</option>
-                      <option value="given-first">Given name first</option>
-                    </select>
-                  </label>
-                  <p className="entry-hint">
-                    Choose the order used in your source. For multi-word parts,
-                    paste two spreadsheet columns. Names without a clear split
-                    stay whole.
-                  </p>
-                  <h3>
-                    Preview · {count}{" "}
-                    {count === 1 ? "competitor" : "competitors"}
-                  </h3>
-                  {needsSeparator && (
-                    <p>Choose how to read commas to see the preview.</p>
+                  {containsComma && (
+                    <label>
+                      Commas detected — how should they be read?
+                      <select
+                        value={separator}
+                        onChange={(e) => setSeparator(e.target.value)}
+                      >
+                        <option value="">Choose how to read commas</option>
+                        <option value="lines">
+                          Keep commas inside names (e.g. “Family, Given”)
+                        </option>
+                        <option value="commas">
+                          Split names on commas and line breaks
+                        </option>
+                      </select>
+                    </label>
                   )}
-                  {count > 0 && (
-                    <ol className="entry-preview">
-                      {people.map((person, i) => (
-                        <li key={i}>
-                          {person.name}
-                          <small>
-                            {person.family && person.given
-                              ? `Family: ${person.family} · Given: ${person.given}`
-                              : "Full name only"}
-                          </small>
-                        </li>
-                      ))}
-                    </ol>
+                  <details className="name-parts">
+                    <summary>Name order options (optional)</summary>
+                    <label>
+                      Name order in this list
+                      <select
+                        value={order}
+                        onChange={(e) => setOrder(e.target.value)}
+                      >
+                        <option value="as-written">Full names only</option>
+                        <option value="family-first">Family name first</option>
+                        <option value="given-first">Given name first</option>
+                      </select>
+                    </label>
+                    <p className="entry-hint">
+                      For multi-word parts, paste two spreadsheet columns. Names
+                      without a clear split stay whole.
+                    </p>
+                  </details>
+                  {paste.trim() !== "" && (
+                    <>
+                      <h3>
+                        Preview · {count}{" "}
+                        {count === 1 ? "competitor" : "competitors"}
+                      </h3>
+                      {needsSeparator && (
+                        <p>Choose how to read commas above to see the preview.</p>
+                      )}
+                      {count > 0 && (
+                        <ol className="entry-preview">
+                          {people.map((person, i) => (
+                            <li key={i}>
+                              {person.name}
+                              {person.family && person.given && (
+                                <small>
+                                  {" "}
+                                  · Family: {person.family} · Given:{" "}
+                                  {person.given}
+                                </small>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -457,15 +558,34 @@ export default function Preparation({
   ];
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState("");
+  const [pendingLateIDs, setPendingLateIDs] = useState([]);
 
   async function submit(data) {
     try {
-      await act(data);
-      return true;
+      return await act(data);
     } catch {
-      return false;
+      return null;
     }
   }
+
+  function handleRegistered(detail) {
+    const prevIDs = new Set(roster.map((p) => p.id));
+    const newlyAddedWithOptions = (detail.roster || [])
+      .filter((p) => !prevIDs.has(p.id) && detail.options?.[p.id]?.length > 0)
+      .map((p) => p.id);
+    if (newlyAddedWithOptions.length > 0) {
+      setPendingLateIDs((cur) => [
+        ...new Set([...cur, ...newlyAddedWithOptions]),
+      ]);
+    }
+  }
+
+  const activeLateCards = pendingLateIDs
+    .map((id) => ({
+      person: roster.find((p) => p.id === id),
+      options: session.options?.[id] || [],
+    }))
+    .filter((item) => item.person && item.options.length > 0);
 
   return (
     <div className="club-prep">
@@ -479,7 +599,23 @@ export default function Preparation({
           )}
         </div>
         <GroupSelect groups={groups} value={group} onChange={onGroupChange} />
-        <Register group={group} submit={submit} />
+        <Register
+          group={group}
+          submit={submit}
+          onRegistered={handleRegistered}
+        />
+        {activeLateCards.map(({ person, options }) => (
+          <LatePlacementCard
+            key={person.id}
+            person={person}
+            roster={roster}
+            options={options}
+            submit={submit}
+            onDismiss={() =>
+              setPendingLateIDs((cur) => cur.filter((id) => id !== person.id))
+            }
+          />
+        ))}
       </section>
       <section>
         <h2>Registered competitors</h2>
@@ -528,9 +664,9 @@ export default function Preparation({
                         ) && <small> · {p.dojo}</small>}
                     </span>
                     <small>
-                      {statuses[p.status] || "Ready"} ·{" "}
+                      {shortStatuses[p.status] || "Ready"} ·{" "}
                       {session.options?.[p.id]?.length
-                        ? "Edit / place late arrival"
+                        ? "Place late arrival"
                         : "Edit"}
                     </small>
                   </button>

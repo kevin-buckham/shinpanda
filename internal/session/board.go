@@ -44,19 +44,35 @@ type AbsenceView struct {
 	Name       string          `json:"name"`
 }
 
+// PoolStandingRow summarizes one competitor's standing in a round-robin pool.
+type PoolStandingRow struct {
+	Group        string `json:"group"`
+	Pool         string `json:"pool"`
+	Rank         int    `json:"rank"`
+	Name         string `json:"name"`
+	Played       int    `json:"played"`
+	Wins         int    `json:"wins"`
+	Draws        int    `json:"draws"`
+	Losses       int    `json:"losses"`
+	IpponFor     int    `json:"ipponFor"`
+	IpponAgainst int    `json:"ipponAgainst"`
+	Status       string `json:"status,omitempty"`
+}
+
 // Board is the session’s roster, draw, reporting order and placements.
 type Board struct {
 	DisplayView
-	Divisions   []DivisionView               `json:"divisions"`
-	EmptyPlaces []emptyPlaceView             `json:"emptyPlaces,omitempty"`
-	Playoffs    []playoffView                `json:"playoffs,omitempty"`
-	Absences    []AbsenceView                `json:"absences"`
-	Roster      []RosterEntry                `json:"roster"`
-	Activities  []ActivityView               `json:"activities"`
-	Queue       []QueueRow                   `json:"queue"`
-	Timing      core.TimingBudget            `json:"timing"`
-	Placements  []Placement                  `json:"placements"`
-	Options     map[string][]PlacementOption `json:"options"`
+	Divisions     []DivisionView               `json:"divisions"`
+	EmptyPlaces   []emptyPlaceView             `json:"emptyPlaces,omitempty"`
+	Playoffs      []playoffView                `json:"playoffs,omitempty"`
+	Absences      []AbsenceView                `json:"absences"`
+	Roster        []RosterEntry                `json:"roster"`
+	Activities    []ActivityView               `json:"activities"`
+	Queue         []QueueRow                   `json:"queue"`
+	Timing        core.TimingBudget            `json:"timing"`
+	Placements    []Placement                  `json:"placements"`
+	PoolStandings []PoolStandingRow            `json:"poolStandings,omitempty"`
+	Options       map[string][]PlacementOption `json:"options"`
 }
 
 // ActivityView summarizes one accepted draw and its actual bout count.
@@ -286,7 +302,9 @@ func boardAndLabelsFor(st core.TournamentState) (Board, map[core.EntityID]string
 		rows := activityQueue(st, d, format, names)
 		b.EmptyPlaces = append(b.EmptyPlaces, emptyPlaceViews(st, rows, names)...)
 		b.Activities = append(b.Activities, ActivityView{ID: d.ID, Group: d.Name, Format: format, Count: len(rows)})
-		b.Placements = append(b.Placements, placements(st, d, format, rows, names)...)
+		pls, poolRows := placementsAndPools(st, d, format, rows, names)
+		b.Placements = append(b.Placements, pls...)
+		b.PoolStandings = append(b.PoolStandings, poolRows...)
 		b.Queue = append(b.Queue, rows...)
 
 		if d.Team {
@@ -495,7 +513,7 @@ func activityQueue(st core.TournamentState, div core.Division, format string, na
 		split := start
 		for i := start; i < end; i++ {
 			m := st.Matches[rows[i].ID]
-			if !m.StartEvent.Valid() {
+			if !m.StartEvent.Valid() || m.KeepOrder {
 				continue
 			}
 			if !hasStarted || core.CompareEventOrder(m.StartHLC, m.StartEvent, lastHLC, lastID) > 0 {
@@ -514,10 +532,11 @@ func activityQueue(st core.TournamentState, div core.Division, format string, na
 	return rows
 }
 
-func placements(st core.TournamentState, div core.Division, format string, rows []QueueRow, names map[core.EntityID]string) []Placement {
+func placementsAndPools(st core.TournamentState, div core.Division, format string, rows []QueueRow, names map[core.EntityID]string) ([]Placement, []PoolStandingRow) {
 	var out []Placement
+	var poolRows []PoolStandingRow
 	if format == "team" {
-		return out
+		return out, poolRows
 	}
 	for _, id := range slices.Sorted(maps.Keys(st.Stages)) {
 		stage := st.Stages[id]
@@ -525,13 +544,20 @@ func placements(st core.TournamentState, div core.Division, format string, rows 
 			continue
 		}
 		if stage.Kind == core.RoundRobin {
+			var stagePools []core.EntityID
 			for _, pool := range slices.Sorted(maps.Keys(st.Pools)) {
-				if st.Pools[pool].StageID != id {
-					continue
+				if st.Pools[pool].StageID == id {
+					stagePools = append(stagePools, pool)
 				}
+			}
+			for poolIdx, pool := range stagePools {
 				standings, complete, err := st.PoolStandingsStatus(pool)
 				if err != nil {
 					continue
+				}
+				poolLabel := stage.Name
+				if len(stagePools) > 1 {
+					poolLabel = fmt.Sprintf("%s · Pool %d", stage.Name, poolIdx+1)
 				}
 				for _, r := range standings {
 					p := Placement{Group: div.Name, Label: fmt.Sprintf("Pool place %d", r.Rank), Name: names[r.CompetitorID]}
@@ -544,6 +570,23 @@ func placements(st core.TournamentState, div core.Division, format string, rows 
 						p.Pending = "Awaiting playoff"
 					}
 					out = append(out, p)
+					poolStatus := p.Pending
+					if poolStatus == "" && r.ScoreUnreported {
+						poolStatus = "Score unreported"
+					}
+					poolRows = append(poolRows, PoolStandingRow{
+						Group:        div.Name,
+						Pool:         poolLabel,
+						Rank:         r.Rank,
+						Name:         names[r.CompetitorID],
+						Played:       r.Wins + r.Draws + r.Losses,
+						Wins:         r.Wins,
+						Draws:        r.Draws,
+						Losses:       r.Losses,
+						IpponFor:     r.IpponFor,
+						IpponAgainst: r.IpponAgainst,
+						Status:       poolStatus,
+					})
 				}
 			}
 		}
@@ -619,5 +662,5 @@ func placements(st core.TournamentState, div core.Division, format string, rows 
 			}
 		}
 	}
-	return out
+	return out, poolRows
 }
