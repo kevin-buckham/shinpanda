@@ -2,7 +2,7 @@
   "name": "shinpanda-court",
   "private": true,
   "scripts": {
-    "build": "esbuild src/app.jsx --bundle --minify --outfile=assets/app.js",
+    "build": "esbuild src/app.jsx src/display.jsx --bundle --minify --outdir=assets",
     "test": "node --test src/*.test.mjs"
   },
   "dependencies": {

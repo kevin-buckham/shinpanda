@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import Timer from './Timer'
 import { entrantLabel } from './preparation-model.mjs'
 import { formatInitials, shouldRequireOperator } from './operator.mjs'
+import { markSymbol, projectScoreline } from './scoreline.mjs'
 
 const sides = ['red', 'white']
 export const MarkNotation = createContext('latin')
@@ -753,6 +754,25 @@ export function Court({ bout: b, send, assignment }) {
       return false
     }
   })
+  const [circleRule, setCircleRule] = useState(() => {
+    try {
+      return localStorage.getItem('shinpanda.circleRule') === 'bout'
+        ? 'bout'
+        : 'side'
+    } catch {
+      return 'side'
+    }
+  })
+
+  useEffect(() => {
+    function onStorage(e) {
+      if (e.key === 'shinpanda.circleRule') {
+        setCircleRule(e.newValue === 'bout' ? 'bout' : 'side')
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   useEffect(() => {
     try {
@@ -799,6 +819,7 @@ export function Court({ bout: b, send, assignment }) {
     (b.encho || 0) < (b.enchoLimit ?? -1) || (b.enchoLimit ?? -1) < 0
   const tiedAtExpiry =
     expired && !paper && !decided && b.redPoints === b.whitePoints
+  const scoreline = projectScoreline(b.marks || [], circleRule)
 
   function ensureOperator(isCorrectionOrOverride) {
     if (
@@ -941,7 +962,8 @@ export function Court({ bout: b, send, assignment }) {
       <div className="columns court-sides">
         {displaySides.map((s) => {
           const isRed = s === 'red'
-          const hansokuCount = isRed ? b.redHansoku || 0 : b.whiteHansoku || 0
+          const sideLine = scoreline[s]
+          let shownEnchoDivider = false
           return (
             <section
               key={s}
@@ -952,17 +974,54 @@ export function Court({ bout: b, send, assignment }) {
                   {isRed ? 'Red · Aka' : 'White · Shiro'}
                 </span>
                 <div className="score-box">
+                  <div
+                    className="ajkf-strip"
+                    aria-label={`${isRed ? 'Red' : 'White'} scoresheet marks`}
+                  >
+                    {sideLine.points.map((pt, idx) => {
+                      const needEncho = pt.encho && !shownEnchoDivider
+                      if (needEncho) shownEnchoDivider = true
+                      return (
+                        <React.Fragment key={pt.origin || idx}>
+                          {needEncho && (
+                            <span
+                              className="ajkf-encho"
+                              title="Encho (overtime)"
+                            >
+                              {markSymbol('encho', notation)}
+                            </span>
+                          )}
+                          <span
+                            className={
+                              'ajkf-glyph' +
+                              (pt.first ? ' first' : '') +
+                              (pt.type === 'penalty' ? ' penalty' : '')
+                            }
+                            title={
+                              pt.type === 'penalty'
+                                ? 'Ippon awarded from 2 opponent hansoku'
+                                : pt.first
+                                  ? `First ippon (${targetTitles[pt.type] || pt.type})`
+                                  : targetTitles[pt.type] || pt.type
+                            }
+                          >
+                            {markSymbol(pt.type, notation)}
+                          </span>
+                        </React.Fragment>
+                      )
+                    })}
+                    {sideLine.outstandingHansoku && (
+                      <span
+                        className="hansoku-tally"
+                        title="1 outstanding hansoku penalty"
+                      >
+                        △
+                      </span>
+                    )}
+                  </div>
                   <strong className="score-num">
                     {b[s + 'Points'] || 0}
                   </strong>
-                  {hansokuCount > 0 && (
-                    <span
-                      className="hansoku-tally"
-                      title={`${hansokuCount} hansoku penalty`}
-                    >
-                      {'△'.repeat(hansokuCount)}
-                    </span>
-                  )}
                 </div>
               </div>
               <h3 className="competitor-name">{b[s]}</h3>

@@ -567,8 +567,46 @@ small {
 }
 .score-box {
   display: flex;
-  align-items: baseline;
-  gap: 0.45rem;
+  align-items: center;
+  gap: 0.55rem;
+}
+.ajkf-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.ajkf-glyph {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  border-bottom: 2px solid currentColor;
+  padding: 0 0.15rem;
+}
+.ajkf-glyph.first {
+  border: 2px solid currentColor;
+  border-radius: 999px;
+}
+.ajkf-glyph.penalty {
+  opacity: 0.88;
+}
+.ajkf-encho {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.1rem 0.25rem;
+  border-inline: 1.5px solid var(--muted);
+  color: var(--muted);
+  line-height: 1.1;
+}
+.red-panel .ajkf-glyph {
+  color: var(--red-ink);
+}
+.white-panel .ajkf-glyph {
+  color: var(--ink);
 }
 .score-num {
   font-size: 2.75rem;
@@ -1296,6 +1334,12 @@ small {
 }
 [data-theme='dark'] .white-panel .score-num {
   color: #ffffff;
+}
+[data-theme='dark'] .red-panel .ajkf-glyph {
+  color: #ffb3b8;
+}
+[data-theme='dark'] .white-panel .ajkf-glyph {
+  color: #f8fafc;
 }
 [data-theme='dark'] .hansoku-tally {
   color: #fbbf24;

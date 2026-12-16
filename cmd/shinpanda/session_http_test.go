@@ -154,3 +154,37 @@ func TestHTTPStatusCodesAndStructuredErrors(t *testing.T) {
 		t.Fatalf("expected human-readable undo reason, got %q", reason)
 	}
 }
+
+func TestDisplayRouteAndAssets(t *testing.T) {
+	dir := t.TempDir()
+	host := "127.0.0.1:54321"
+	svc, err := session.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+	app := appHandler(startCheck(dir, false, nil), host, filepath.Join(dir, "settings.json"), settings{}, nil, func() {}, svc)
+
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/display", "/display.js"},
+		{"/display?session=abc", "/display.css"},
+		{"/display.js", "shinpanda.live"},
+		{"/display.css", ".tv-root"},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "http://"+host+tc.path, nil)
+		app.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s returned %d: %s", tc.path, w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), tc.want) {
+			t.Fatalf("GET %s missing %q", tc.path, tc.want)
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") {
+			t.Fatalf("GET %s missing strict CSP: %q", tc.path, csp)
+		}
+	}
+}

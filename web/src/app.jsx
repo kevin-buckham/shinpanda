@@ -865,6 +865,11 @@ function App() {
       })
       retry.current = null
       setSession(detail)
+      try {
+        const ch = new BroadcastChannel('shinpanda.live')
+        ch.postMessage({ type: 'session', sessionID: detail.id })
+        ch.close()
+      } catch {}
       return detail
     } catch (e) {
       setError(e.message)
@@ -1066,6 +1071,15 @@ function App() {
                         Organize into a draw
                       </button>
                     )}
+                    <a
+                      className="btn-link"
+                      href={`/display?session=${encodeURIComponent(session.id)}`}
+                      target="_blank"
+                      rel="noopener"
+                      title="Open live external scoreboard / TV display in a new window"
+                    >
+                      TV display
+                    </a>
                     <button
                       className="session-settings"
                       aria-current={

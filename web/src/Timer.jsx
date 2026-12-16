@@ -79,7 +79,12 @@ export default function Timer({
     try {
       localStorage.setItem(storageKey, JSON.stringify(clock))
     } catch {}
-  }, [clock, storageKey])
+    try {
+      const ch = new BroadcastChannel('shinpanda.live')
+      ch.postMessage({ type: 'clock', boutID: bout.id, clock })
+      ch.close()
+    } catch {}
+  }, [clock, storageKey, bout.id])
 
   useEffect(() => {
     try {

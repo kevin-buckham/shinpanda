@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
@@ -292,6 +293,16 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			v, err = applyCourt(service, r.PathValue("id"), c.courtCommand)
 		}
 		finish(w, v, err)
+	})
+	mux.HandleFunc("GET /display", func(w http.ResponseWriter, r *http.Request) {
+		data, err := fs.ReadFile(web.Files, "display.html")
+		if err != nil {
+			http.Error(w, "Display page unavailable.", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
 	})
 	static := http.FileServer(http.FS(web.Files))
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
