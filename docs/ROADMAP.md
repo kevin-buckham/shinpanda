@@ -44,10 +44,10 @@ The [UVic club flow implementation plan](plans/2026-11-23-phase-2-uvic-club-flow
 Use a 10–15-person roster for personal walkthroughs. For the real UVic trial, start in Whiteboard mode. A volunteer can enter the first pair and start scoring immediately.
 
 App shell (D22):
-- [x] `cmd/shinpanda`: local server on 127.0.0.1, opens the existing browser, "Shinpanda is running" status page with Quit
+- [x] `cmd/shinpanda`: local server on 127.0.0.1, opens the existing browser, single-instance handoff, inline Laptop status & Quit confirmation
 - [x] Optional startup check with available memory, disk space, small durable saves and a disposable scoring rehearsal (D36)
 - [x] React UI bundled locally and embedded with `go:embed`
-- [ ] Builds for macOS, Linux, and Windows; signed macOS build
+- [ ] Builds for macOS, Linux, and Windows (CI cross-build workflow `.github/workflows/release.yml` ready; signed macOS build pending local signing)
 
 Roster (Quick entry, Late arrivals, D4, D12):
 - [x] Quick entry: type, Enter, next; paste a list; names shown as typed
@@ -71,18 +71,18 @@ Activities (Club sessions, D3, D13):
 - [ ] Quick rule presets (Normal, Short, Lightning, custom), changeable mid-activity
 
 Scoring (Match flow):
-- [x] Live strike and hansoku entry, undo or torikeshi, result confirmation and initialled corrections
-- [ ] Complete encho and hantei decision handling under the configured tie policy and confirmation for out-of-rules outcomes
+- [x] Live strike and hansoku entry, high-contrast court with left/right flip, one-click undo, target edit & torikeshi, swap Red/White tasuki, result confirmation and configurable volunteer attribution
+- [x] Complete encho, hantei, and kiken decision handling under the configured tie policy and confirmation for out-of-rules outcomes
 - [x] Final-result-only entry from the court, reporting order or draw, including winner-only paper sheets
-- [x] Optional court timer using the saved match length, with start/stop, confirmed reset and encho periods
+- [x] Inline court timer using the saved match length, with Spacebar start/stop, two-click reset, mm:ss presets, and encho periods
 - [ ] Optional shinpan record per match
 
 Results and export (D27):
 - [x] Completed scorecards, correction history and division placements on the club desk
-- [ ] Consolidated day summary across activities
-- [ ] Excel export (`excelize`): one sheet per activity plus summary
-- [ ] CSV export
-- [ ] Print-friendly results page ("Print / Save as PDF")
+- [x] Consolidated day summary across activities (including pool standings tables)
+- [x] Excel export (`.xlsx` via pure-Go stdlib OOXML): one sheet per activity plus Day Summary, All Bouts, and Roster
+- [x] CSV export (UTF-8 BOM, formula-injection safe)
+- [x] Print-friendly results page ("Print / Save as PDF")
 
 Registration (Registration, D18):
 - [ ] Registration inbox with review step
@@ -92,9 +92,9 @@ Registration (Registration, D18):
 Other:
 - [ ] Automatic backup scheduling (Failure modes and recovery)
 - [x] Interactive Whiteboard design draft for practice walkthroughs with roster paste, format and time comparisons, brackets, scoring and optional team activities.
-- [x] Whiteboard mode for the UVic walkthrough: choose Start a bout, enter red and white, and score immediately. Reuse entrants for later bouts. Offer roster paste and tournament organization during the session.
-- [ ] Practice mode: sample club tournament, sandbox marking, one-button reset, guided tour, fast-forward (D5)
-- [ ] Newcomer UX: kendo terms with plain-language explanations, in-app glossary
+- [x] Whiteboard mode for the UVic walkthrough: two-door Welcome (*Quick bouts* vs *Plan a taikai*), immediate scoring, roster paste, late-arrival placement, and tournament organization during the session.
+- [x] Practice mode: sample 8-competitor club tournament, sandbox marking, one-button reset, guided 5-step checklist (D5)
+- [x] Newcomer UX: kendo terms with plain-language explanations, optional target hints, in-app glossary
 
 **Gate:** a UVic in-house tournament run end to end by someone who has not used the app before, after a practice-mode walkthrough; results match the paper record.
 

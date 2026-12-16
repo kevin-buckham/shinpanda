@@ -1,0 +1,117 @@
+name: Build and release cross-platform binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Test and build embedded React UI
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Verify embedded web bundle is up to date
+        run: git diff --exit-code web/assets/
+
+      - name: Check formatting, vet, and Go race tests
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+          go vet ./...
+          go test -race ./...
+
+  release:
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded React UI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Cross-compile pure-Go binaries (CGO_ENABLED=0)
+        run: |
+          mkdir -p dist
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          LDFLAGS="-s -w -X main.version=${VERSION}"
+          for target in \
+            "darwin/arm64/shinpanda-darwin-arm64" \
+            "darwin/amd64/shinpanda-darwin-amd64" \
+            "windows/amd64/shinpanda-windows-amd64.exe" \
+            "linux/amd64/shinpanda-linux-amd64" \
+            "linux/arm64/shinpanda-linux-arm64"
+          do
+            IFS='/' read -r goos goarch out <<< "$target"
+            echo "Building $out ($goos/$goarch)..."
+            GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 \
+              go build -trimpath -ldflags "$LDFLAGS" -o "dist/$out" ./cmd/shinpanda
+          done
+          (cd dist && sha256sum shinpanda-* > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shinpanda-binaries
+          path: dist/
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          body: |
+            Single-file offline-first Shinpanda executables built with `CGO_ENABLED=0` and the embedded React club desk UI.
+
+            > **Unsigned CI preview binaries:** CI builds are unsigned (per `D25`). Official club/tournament releases are code-signed locally before venue distribution. Verify downloads with `SHA256SUMS.txt`.
+          files: |
+            dist/shinpanda-*
+            dist/SHA256SUMS.txt
