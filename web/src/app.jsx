@@ -294,7 +294,7 @@ function PracticeGuide({ onReset }) {
     ['call', 'Call a ready bout from Up next on the Court tab.'],
     [
       'score',
-      'Start the clock (Spacebar), tap a strike (e.g. M · Men), then try Undo last mark or click a mark chip to change Men → Kote.',
+      'Start the clock (Spacebar), tap a strike (e.g. M · Men), then try Undo or click a mark chip to change Men → Kote.',
     ],
     [
       'confirm',
@@ -964,17 +964,15 @@ function App() {
               }
             >
               {operatorName
-                ? `Scoring as: ${formatInitials(operatorName)} · Switch`
-                : attrPolicy === 'none'
-                  ? 'Sign in (optional)'
-                  : 'Sign in volunteer'}
+                ? `${formatInitials(operatorName)} · Switch`
+                : 'Sign in'}
             </button>
           )}
           <button type="button" onClick={() => setGlossaryOpen(true)}>
             Glossary
           </button>
           <button type="button" onClick={() => setStatusOpen(true)}>
-            Laptop status
+            Status
           </button>
           <button type="button" onClick={() => setQuitOpen(true)}>
             Quit
@@ -1178,6 +1176,7 @@ function App() {
                       </details>
                     )}
                     <Previous
+                      hideEmpty
                       bouts={bouts
                         .filter((b) => b.winner)
                         .slice(-3)

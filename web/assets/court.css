@@ -67,7 +67,7 @@ header form {
 main {
   max-width: 1020px;
   margin: auto;
-  padding: 1.75rem 1rem 5rem;
+  padding: 1.05rem 1rem 4rem;
 }
 fieldset {
   border: 0;
@@ -84,10 +84,11 @@ p {
 }
 h1 {
   font:
-    700 clamp(1.9rem, 4.5vw, 3rem) Georgia,
+    700 clamp(1.65rem, 3.6vw, 2.35rem) Georgia,
     serif;
   line-height: 1.12;
   letter-spacing: -0.02em;
+  margin-bottom: 0.35rem;
 }
 h2 {
   font:
@@ -316,8 +317,8 @@ small {
 
 /* Tabs */
 .tabs {
-  margin: 0.75rem 0 1.25rem;
-  padding-bottom: 0.45rem;
+  margin: 0.45rem 0 0.85rem;
+  padding-bottom: 0.4rem;
   border-bottom: 1px solid var(--border);
   column-gap: 0.25rem;
   row-gap: 0.2rem;
@@ -347,7 +348,7 @@ small {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.3rem;
 }
 .session-tools .back {
   margin: 0;
@@ -365,7 +366,7 @@ small {
 
 /* Inline Timer Bar (UX-6) */
 .timer-bar {
-  margin: 0.75rem 0 1rem;
+  margin: 0.55rem 0 0.75rem;
 }
 .timer-collapsed {
   padding: 0.5rem 0.85rem;
@@ -501,10 +502,13 @@ small {
 
 /* High-Contrast Court Desk (UX-2) */
 .court-card {
-  padding: 1.25rem;
+  padding: 1rem 1.15rem;
 }
 .court-header {
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.court-header h2 {
+  margin: 0;
 }
 .court-toolbar button {
   font-size: 0.88rem;
@@ -518,7 +522,7 @@ small {
   border-radius: 4px;
 }
 .court-sides {
-  margin: 0.85rem 0;
+  margin: 0.65rem 0;
 }
 .side {
   border-radius: 10px;
@@ -649,8 +653,8 @@ small {
 
 /* Mark Chips & 1-Click Undo (UX-3) */
 .mark-strip {
-  margin: 0.75rem 0;
-  padding: 0.75rem 0.9rem;
+  margin: 0.6rem 0;
+  padding: 0.55rem 0.8rem;
   background: #f8f7f1;
   border: 1px solid #d7d4c8;
   border-radius: 8px;
@@ -721,13 +725,40 @@ small {
   align-items: center;
   gap: 0.85rem;
   flex-wrap: wrap;
-  margin-top: 0.85rem;
-  padding-top: 0.75rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
   border-top: 1px solid var(--border);
 }
 .result-form {
   background: #f8fafd;
   border-color: var(--accent-border);
+}
+.result-form.compact-confirm {
+  padding: 0.7rem 0.9rem;
+  margin: 0.65rem 0 0;
+  border-left: 4px solid var(--accent);
+}
+.confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.confirm-row select {
+  width: auto;
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+.inline-operator-input {
+  width: auto;
+  flex: 0 1 13rem;
+}
+.confirm-extra {
+  margin-left: auto;
+}
+.extra-mark-form {
+  padding: 0.6rem 0.8rem;
+  margin: 0.5rem 0 0;
 }
 .paper-mode-group {
   margin: 0.75rem 0;

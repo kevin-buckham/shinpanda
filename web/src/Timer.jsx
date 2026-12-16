@@ -209,13 +209,12 @@ export default function Timer({
     return (
       <div className="timer-collapsed row spread">
         <small>
-          Bout clock hidden (using physical stopwatch) ·{' '}
-          {period ? 'Encho ' + period : 'Regulation'}
+          Clock hidden · {period ? 'Encho ' + period : 'Regulation'}
         </small>
         <div className="buttons">
           {canExtend && (
             <button type="button" onClick={startEnchoPeriod}>
-              Record Encho
+              Encho
             </button>
           )}
           <button type="button" onClick={() => setHidden(false)}>
@@ -295,7 +294,7 @@ export default function Timer({
                   }
                   onClick={startEnchoPeriod}
                 >
-                  Prepare Encho
+                  Encho
                 </button>
               )}
               <button type="button" onClick={() => setConfirmReset(true)}>
@@ -314,7 +313,7 @@ export default function Timer({
                   })
                 }}
               >
-                Timer setup
+                Setup
               </button>
               <button
                 type="button"
@@ -322,7 +321,7 @@ export default function Timer({
                 onClick={() => setHidden(true)}
                 title="Hide clock when using a separate physical stopwatch"
               >
-                Hide clock
+                Hide
               </button>
             </>
           )}

@@ -44,10 +44,14 @@ function markLabel(type, notation) {
 function recordedMark(mark, notation) {
   if (mark.type === 'encho') return 'Encho'
   const sideName = mark.side === 'red' ? 'Red' : 'White'
+  const shortTarget =
+    notation === 'kana'
+      ? symbols[mark.type]?.[1] || targetTitles[mark.type] || mark.type
+      : targetTitles[mark.type] || mark.type
   return (
     sideName +
     ' ' +
-    markLabel(mark.type, notation) +
+    shortTarget +
     (mark.torikeshi ? ' (torikeshi)' : '')
   )
 }
@@ -156,6 +160,7 @@ export function ResultForm({
   correct = false,
   paper = false,
   onCancel,
+  extraAction,
 }) {
   const notation = useContext(MarkNotation)
   const { operatorName, attributionPolicy } = useContext(OperatorContext)
@@ -252,60 +257,123 @@ export function ResultForm({
     })
   }
 
+  const compactLive = !correct && !paper
+
   return (
-    <form className="result-form" onSubmit={submit}>
-      <div className="row spread">
-        <h3>
-          {correct
-            ? 'Correct official result'
-            : paper
-              ? 'Record from paper'
-              : 'Confirm official result'}
-        </h3>
-        {onCancel && (
-          <button type="button" onClick={onCancel}>
-            Cancel
-          </button>
-        )}
-      </div>
-      <label>
-        Outcome
-        <select
-          name="winner"
-          required
-          value={outcome.startsWith('kiken:') ? 'kiken' : outcome}
-          onChange={(e) => {
-            setTouchedOutcome(true)
-            const val = e.target.value
-            setOutcome(val)
-            if (val === 'kiken' || val.includes('fusen')) setShowOther(true)
-          }}
-        >
-          <option value="" disabled>
-            Choose outcome
-          </option>
-          <optgroup label="Match result">
-            <option value="red">{b.red} (Red) wins</option>
-            <option value="white">{b.white} (White) wins</option>
-            <option value="draw">Draw (Hikiwake)</option>
-          </optgroup>
-          <optgroup label="Referee decision (Hantei)">
-            <option value="red-hantei">{b.red} (Red) wins by Hantei</option>
-            <option value="white-hantei">
-              {b.white} (White) wins by Hantei
+    <form
+      className={'result-form' + (compactLive ? ' compact-confirm' : '')}
+      onSubmit={submit}
+    >
+      {!compactLive && (
+        <div className="row spread">
+          <h3>
+            {correct ? 'Correct official result' : 'Record from paper'}
+          </h3>
+          {onCancel && (
+            <button type="button" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
+      {compactLive ? (
+        <div className="confirm-row">
+          <select
+            aria-label="Official outcome"
+            name="winner"
+            required
+            value={outcome.startsWith('kiken:') ? 'kiken' : outcome}
+            onChange={(e) => {
+              setTouchedOutcome(true)
+              const val = e.target.value
+              setOutcome(val)
+              if (val === 'kiken' || val.includes('fusen')) setShowOther(true)
+            }}
+          >
+            <option value="" disabled>
+              Choose outcome
             </option>
-          </optgroup>
-          <optgroup label="Other outcomes (Fusen / Kiken)">
-            <option value="red-fusen">
-              {b.red} (Red) wins by Fusen (White absent)
+            <optgroup label="Match result">
+              <option value="red">{b.red} (Red) wins</option>
+              <option value="white">{b.white} (White) wins</option>
+              <option value="draw">Draw (Hikiwake)</option>
+            </optgroup>
+            <optgroup label="Referee decision (Hantei)">
+              <option value="red-hantei">{b.red} (Red) wins by Hantei</option>
+              <option value="white-hantei">
+                {b.white} (White) wins by Hantei
+              </option>
+            </optgroup>
+            <optgroup label="Other outcomes (Fusen / Kiken)">
+              <option value="red-fusen">
+                {b.red} (Red) wins by Fusen (White absent)
+              </option>
+              <option value="white-fusen">
+                {b.white} (White) wins by Fusen (Red absent)
+              </option>
+              <option value="kiken">Kiken (injury withdrawal)…</option>
+            </optgroup>
+          </select>
+          {requireOperator && (
+            <input
+              className="inline-operator-input"
+              aria-label="Volunteer full name"
+              name="initials"
+              required
+              autoComplete="name"
+              placeholder="Volunteer full name"
+              value={operatorDraft}
+              onChange={(e) => setOperatorDraft(e.target.value)}
+            />
+          )}
+          <button className="primary">Confirm result</button>
+          {onCancel && (
+            <button type="button" className="ghost-btn" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
+          {extraAction && <div className="confirm-extra">{extraAction}</div>}
+        </div>
+      ) : (
+        <label>
+          Outcome
+          <select
+            name="winner"
+            required
+            value={outcome.startsWith('kiken:') ? 'kiken' : outcome}
+            onChange={(e) => {
+              setTouchedOutcome(true)
+              const val = e.target.value
+              setOutcome(val)
+              if (val === 'kiken' || val.includes('fusen')) setShowOther(true)
+            }}
+          >
+            <option value="" disabled>
+              Choose outcome
             </option>
-            <option value="white-fusen">
-              {b.white} (White) wins by Fusen (Red absent)
-            </option>
-            <option value="kiken">Kiken (injury withdrawal)…</option>
-          </optgroup>
-        </select>
-      </label>
+            <optgroup label="Match result">
+              <option value="red">{b.red} (Red) wins</option>
+              <option value="white">{b.white} (White) wins</option>
+              <option value="draw">Draw (Hikiwake)</option>
+            </optgroup>
+            <optgroup label="Referee decision (Hantei)">
+              <option value="red-hantei">{b.red} (Red) wins by Hantei</option>
+              <option value="white-hantei">
+                {b.white} (White) wins by Hantei
+              </option>
+            </optgroup>
+            <optgroup label="Other outcomes (Fusen / Kiken)">
+              <option value="red-fusen">
+                {b.red} (Red) wins by Fusen (White absent)
+              </option>
+              <option value="white-fusen">
+                {b.white} (White) wins by Fusen (Red absent)
+              </option>
+              <option value="kiken">Kiken (injury withdrawal)…</option>
+            </optgroup>
+          </select>
+        </label>
+      )}
 
       {(outcome === 'kiken' || outcome.startsWith('kiken:')) && (
         <div className="kiken-box">
@@ -504,7 +572,7 @@ export function ResultForm({
         </label>
       )}
 
-      {(requireOperator || correct || operatorDraft) && (
+      {!compactLive && (requireOperator || correct || operatorDraft) && (
         <label>
           {correct
             ? 'Volunteer / shunin full name'
@@ -522,20 +590,13 @@ export function ResultForm({
         </label>
       )}
 
-      <div className="buttons">
-        <button className="primary">
-          {correct ? 'Save correction' : 'Confirm result'}
-        </button>
-        {!correct && !paper && !showOther && (
-          <small className="muted">
-            {effectiveOperator
-              ? `Recording as ${effectiveOperator} (${formatInitials(effectiveOperator)})`
-              : attributionPolicy === 'none'
-                ? 'Quick club mode · volunteer name optional'
-                : ''}
-          </small>
-        )}
-      </div>
+      {!compactLive && (
+        <div className="buttons">
+          <button className="primary">
+            {correct ? 'Save correction' : 'Confirm result'}
+          </button>
+        </div>
+      )}
     </form>
   )
 }
@@ -550,6 +611,7 @@ export function Court({ bout: b, send, assignment }) {
   const [manualConfirm, setManualConfirm] = useState(false)
   const [selectedMark, setSelectedMark] = useState(null)
   const [confirmSwap, setConfirmSwap] = useState(false)
+  const [extraMarkOpen, setExtraMarkOpen] = useState(false)
 
   const [flipped, setFlipped] = useState(() => {
     try {
@@ -678,9 +740,9 @@ export function Court({ bout: b, send, assignment }) {
                 type="button"
                 aria-pressed={flipped}
                 onClick={() => setFlipped((f) => !f)}
-                title="Desk display only: matches physical left and right without changing Red/White in the match log"
+                title="Desk display only: flip left/right to match the floor without changing Red/White records"
               >
-                ⇄ Flip left/right
+                ⇄ Flip
               </button>
               {!b.isTeam && (
                 <button
@@ -689,9 +751,9 @@ export function Court({ bout: b, send, assignment }) {
                     if ((b.marks || []).length > 0) setConfirmSwap(true)
                     else doSwap()
                   }}
-                  title="Use if competitors lined up in the wrong Red/White tasuki"
+                  title="Swap Red and White tasuki if competitors lined up on the wrong sides"
                 >
-                  Swap Red/White tasuki
+                  Swap tasuki
                 </button>
               )}
               <button
@@ -700,10 +762,10 @@ export function Court({ bout: b, send, assignment }) {
                 onClick={() => setShowHints((h) => !h)}
                 title="Show or hide English target hints (Head, Wrist, Torso, Throat)"
               >
-                Target hints
+                Hints
               </button>
               <button type="button" onClick={() => setPaper(!paper)}>
-                {paper ? 'Score live' : 'Record from paper'}
+                {paper ? 'Score live' : 'Paper entry'}
               </button>
             </>
           )}
@@ -859,9 +921,9 @@ export function Court({ bout: b, send, assignment }) {
               type="button"
               className="undo-btn"
               onClick={() => doUndo(lastUndoable.origin, 'mistake')}
-              title="Immediately remove the last recorded mark as a mistaken entry"
+              title="Undo the last recorded mark"
             >
-              ↶ Undo last mark
+              ↶ Undo
             </button>
           )}
         </div>
@@ -929,12 +991,46 @@ export function Court({ bout: b, send, assignment }) {
         )}
       </div>
 
-      {decided && !paper && (
-        <aside className="decided-banner" aria-live="polite">
-          <strong>Deciding point recorded. Confirm the official result below.</strong>
-          <details>
-            <summary>Record an additional referee-awarded mark</summary>
+      {!showConfirmPanel ? (
+        <div className="finish-bar">
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => setManualConfirm(true)}
+            title={`Opens automatically at ${b.ipponToWin || 2} ippon or when time expires`}
+          >
+            Finish bout…
+          </button>
+        </div>
+      ) : (
+        <>
+          <ResultForm
+            key={`${b.id}:${paper ? 'paper' : 'live'}:${b.red}:${b.white}`}
+            bout={b}
+            send={send}
+            paper={paper}
+            onCancel={
+              !paper && !decided && !expired
+                ? () => setManualConfirm(false)
+                : undefined
+            }
+            extraAction={
+              decided && !paper ? (
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  aria-expanded={extraMarkOpen}
+                  onClick={() => setExtraMarkOpen((o) => !o)}
+                  title="Record an additional referee-awarded mark"
+                >
+                  {extraMarkOpen ? 'Hide extra mark' : '+ Extra mark'}
+                </button>
+              ) : undefined
+            }
+          />
+          {decided && !paper && extraMarkOpen && (
             <form
+              className="extra-mark-form row"
               onSubmit={(e) => {
                 e.preventDefault()
                 const data = fields(e.currentTarget)
@@ -944,67 +1040,35 @@ export function Court({ bout: b, send, assignment }) {
                   ...data,
                   initials: data.initials || operatorName || '',
                 })
+                setExtraMarkOpen(false)
               }}
             >
-              <label>
-                Competitor
-                <select name="side">
-                  {sides.map((side) => (
-                    <option key={side} value={side}>
-                      {b[side]} ({side})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Mark
-                <select name="type">
-                  {strikes.map((t) => (
-                    <option key={t} value={t}>
-                      {markLabel(t, notation)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button>Add official mark</button>
+              <select aria-label="Competitor" name="side">
+                {sides.map((side) => (
+                  <option key={side} value={side}>
+                    {b[side]} ({side})
+                  </option>
+                ))}
+              </select>
+              <select aria-label="Mark" name="type">
+                {strikes.map((t) => (
+                  <option key={t} value={t}>
+                    {markLabel(t, notation)}
+                  </option>
+                ))}
+              </select>
+              <button type="submit">Add mark</button>
             </form>
-          </details>
-        </aside>
-      )}
-
-      {!showConfirmPanel ? (
-        <div className="finish-bar">
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => setManualConfirm(true)}
-          >
-            Finish / Confirm bout…
-          </button>
-          <small className="muted">
-            Confirmation also opens automatically at {b.ipponToWin || 2} ippon
-            or when time expires.
-          </small>
-        </div>
-      ) : (
-        <ResultForm
-          key={`${b.id}:${paper ? 'paper' : 'live'}:${b.red}:${b.white}`}
-          bout={b}
-          send={send}
-          paper={paper}
-          onCancel={
-            !paper && !decided && !expired
-              ? () => setManualConfirm(false)
-              : undefined
-          }
-        />
+          )}
+        </>
       )}
     </article>
   )
 }
 
-export function Previous({ bouts, send, opened }) {
+export function Previous({ bouts, send, opened, hideEmpty = false }) {
   const notation = useContext(MarkNotation)
+  if (hideEmpty && bouts.length === 0) return null
   return (
     <section>
       <h2>Previous results</h2>
