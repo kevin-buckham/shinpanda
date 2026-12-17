@@ -14,39 +14,35 @@ function loadPrefs() {
       layout: raw.layout === 'call' ? 'call' : 'score',
       style: raw.style === 'ajkf' ? 'ajkf' : 'modern',
       leftSide: raw.leftSide === 'white' ? 'white' : 'red',
-      showClock: raw.showClock === true,
+      safeMargin: raw.safeMargin === true,
     }
   } catch {
     return {
       layout: 'score',
       style: 'modern',
       leftSide: 'red',
-      showClock: false,
+      safeMargin: false,
     }
   }
 }
 
-function readClock(bout) {
-  if (!bout) return null
+// Only read an actual desk-written clock from localStorage — never synthesize
+// fake remaining time from bout duration on a remote or unclocked display.
+function readLiveDeskClock(boutID) {
+  if (!boutID) return null
   try {
-    const saved = JSON.parse(localStorage.getItem('shinpanda.clock.' + bout.id))
+    const raw = localStorage.getItem('shinpanda.clock.' + boutID)
+    if (!raw) return null
+    const saved = JSON.parse(raw)
     if (
       saved &&
       Number.isFinite(saved.remaining) &&
       Number.isFinite(saved.end)
     ) {
-      return {
-        ...saved,
-        period: Math.max(saved.period || 0, bout.encho || 0),
-      }
+      return saved
     }
   } catch {}
-  return {
-    duration: bout.durationSeconds || 180,
-    remaining: bout.durationSeconds || 180,
-    end: 0,
-    period: bout.encho || 0,
-  }
+  return null
 }
 
 function outcomeSummary(b) {
@@ -67,14 +63,39 @@ const wallFmt = new Intl.DateTimeFormat(undefined, {
 
 function AJKFLedger({ bout, scoreline, notation, leftSide }) {
   const rightSide = leftSide === 'red' ? 'white' : 'red'
-  const slots = [0, 1, 2]
+  if (bout && !bout.scoreKnown) {
+    return (
+      <div className="tv-ledger unreported" aria-label="Result without detailed score">
+        <span className="tv-unreported-label">
+          {bout.outcomeKind === 'fusen'
+            ? 'Fusen'
+            : bout.outcomeKind === 'kiken'
+              ? 'Kiken'
+              : bout.outcomeKind === 'hantei'
+                ? 'Hantei'
+                : 'Result recorded'}
+        </span>
+      </div>
+    )
+  }
+
+  const slotCount = Math.max(
+    3,
+    scoreline.red.points.length,
+    scoreline.white.points.length,
+  )
+  const slots = Array.from({ length: slotCount }, (_, i) => i)
+
   const renderSlots = (side) => {
     const line = scoreline[side]
     const pts = line.points
     const ordered = side === rightSide ? [...slots].reverse() : slots
     return (
       <div className={'tv-record ' + side}>
-        <div className="tv-points">
+        <div
+          className="tv-points"
+          style={{ gridTemplateColumns: `repeat(${slotCount}, 1.32em)` }}
+        >
           {ordered.map((slotIdx) => {
             const pt = pts[slotIdx]
             return (
@@ -117,6 +138,7 @@ function ModernSideCard({
   side,
   name,
   points,
+  scoreKnown,
   sideLine,
   notation,
   isWinner,
@@ -141,63 +163,127 @@ function ModernSideCard({
             <span className="tv-winner-badge">WINNER</span>
           )}
         </div>
-        <div className="tv-marks-inline">
-          {sideLine.points.map((pt, i) => {
-            const needEncho = pt.encho && !shownEncho
-            if (needEncho) shownEncho = true
-            return (
-              <React.Fragment key={pt.origin || i}>
-                {needEncho && (
-                  <span className="tv-encho-sep">
-                    {markSymbol('encho', notation)}
+        {scoreKnown && (
+          <div className="tv-marks-inline">
+            {sideLine.points.map((pt, i) => {
+              const needEncho = pt.encho && !shownEncho
+              if (needEncho) shownEncho = true
+              return (
+                <React.Fragment key={i}>
+                  {needEncho && (
+                    <span className="tv-encho-sep">
+                      {markSymbol('encho', notation)}
+                    </span>
+                  )}
+                  <span
+                    className={'tv-mark-glyph' + (pt.first ? ' first' : '')}
+                  >
+                    {markSymbol(pt.type, notation)}
                   </span>
-                )}
-                <span className={'tv-mark-glyph' + (pt.first ? ' first' : '')}>
-                  {markSymbol(pt.type, notation)}
-                </span>
-              </React.Fragment>
-            )
-          })}
-          {sideLine.outstandingHansoku && (
-            <span className="tv-hansoku-flag" title="Outstanding hansoku">
-              △
-            </span>
-          )}
-        </div>
+                </React.Fragment>
+              )
+            })}
+            {sideLine.outstandingHansoku && (
+              <span className="tv-hansoku-flag" title="Outstanding hansoku">
+                △
+              </span>
+            )}
+          </div>
+        )}
       </div>
       <div className="tv-modern-body">
         <h2 className="tv-competitor">{name}</h2>
-        <strong className="tv-big-score">{points}</strong>
+        {scoreKnown && <strong className="tv-big-score">{points}</strong>}
       </div>
     </section>
   )
 }
 
-function DisplayApp() {
-  const initialQuery = useMemo(
-    () => new URLSearchParams(location.search),
-    [],
+function CalibrationCard({ court, leftSide, onExit }) {
+  const leftRed = leftSide === 'red'
+  return (
+    <section
+      className="tv-calibration"
+      aria-label="Court display calibration and privacy check"
+    >
+      <span className="cal-corner tl" aria-hidden="true">+</span>
+      <span className="cal-corner tr" aria-hidden="true">+</span>
+      <span className="cal-corner bl" aria-hidden="true">+</span>
+      <span className="cal-corner br" aria-hidden="true">+</span>
+      <div className="cal-body">
+        <span className="cal-kicker">SAMPLE DISPLAY · TEST ONLY</span>
+        <h1 className="cal-court">{court || 'COURT A'}</h1>
+        <div className="cal-sample-row">
+          <div className={'cal-box ' + (leftRed ? 'aka' : 'shiro')}>
+            <span>{leftRed ? 'RED · AKA' : 'WHITE · SHIRO'}</span>
+            <strong>{leftRed ? '田中 · TANAKA' : 'KIM · キム'}</strong>
+            <em>{leftRed ? '◯M  K  △' : '◯コ  ド'}</em>
+          </div>
+          <div className={'cal-box ' + (leftRed ? 'shiro' : 'aka')}>
+            <span>{leftRed ? 'WHITE · SHIRO' : 'RED · AKA'}</span>
+            <strong>{leftRed ? 'KIM · キム' : '田中 · TANAKA'}</strong>
+            <em>{leftRed ? '◯コ  ド' : '◯M  K  △'}</em>
+          </div>
+        </div>
+        <div className="cal-checks">
+          <p>
+            <strong>Check 1:</strong> Can you see all four <code>+</code> corner
+            markers? (If edges are clipped, switch Margin to 5% safe.)
+          </p>
+          <p>
+            <strong>Check 2:</strong> Is the scoring desk still private on your
+            laptop screen? (If mirrored: Windows <code>Win + P</code> → Extend ·
+            macOS Displays → Extended · Linux <code>Super + P</code> → Join.)
+          </p>
+          <p>
+            <strong>Check 3:</strong> Do Red and White match the physical court
+            from here?
+          </p>
+        </div>
+        <button type="button" className="cal-done" onClick={onExit}>
+          Return to live display
+        </button>
+      </div>
+    </section>
   )
+}
+
+function PrivacyScreen({ court, sessionName }) {
+  return (
+    <section className="tv-privacy" aria-label="Privacy standby screen">
+      <img src="/referee.png" alt="" className="tv-privacy-crest" />
+      <h1>{court || 'Court A'}</h1>
+      <p>{sessionName || 'Shinpanda'} · Standby</p>
+    </section>
+  )
+}
+
+function DisplayApp() {
+  const initialQuery = useMemo(() => new URLSearchParams(location.search), [])
   const [sessions, setSessions] = useState([])
   const [sessionID, setSessionID] = useState(
     () => initialQuery.get('session') || '',
   )
-  const [session, setSession] = useState(null)
-  const [error, setError] = useState('')
+  const [view, setView] = useState(null)
+  const [fetchError, setFetchError] = useState('')
+  const [lastOkAt, setLastOkAt] = useState(0)
   const [prefs, setPrefs] = useState(() => {
     const saved = loadPrefs()
     const qLayout = initialQuery.get('layout')
     const qStyle = initialQuery.get('style')
     const qLeft = initialQuery.get('left')
-    const qClock = initialQuery.get('clock')
     return {
       layout: qLayout === 'call' || qLayout === 'score' ? qLayout : saved.layout,
       style: qStyle === 'ajkf' || qStyle === 'modern' ? qStyle : saved.style,
       leftSide: qLeft === 'white' || qLeft === 'red' ? qLeft : saved.leftSide,
-      showClock:
-        qClock === '1' ? true : qClock === '0' ? false : saved.showClock,
+      safeMargin: saved.safeMargin,
     }
   })
+  // Never persist public countdown clock across sessions (D38).
+  const [showClock, setShowClock] = useState(
+    () => initialQuery.get('clock') === '1',
+  )
+  const [screenMode, setScreenMode] = useState('live') // 'live' | 'calibration' | 'privacy'
   const [circleRule, setCircleRule] = useState(() => {
     try {
       return localStorage.getItem(CIRCLE_KEY) === 'bout' ? 'bout' : 'side'
@@ -206,6 +292,8 @@ function DisplayApp() {
     }
   })
   const [controlsHidden, setControlsHidden] = useState(false)
+  const [fsNotice, setFsNotice] = useState('')
+  const [wakeStatus, setWakeStatus] = useState('')
   const [clearedBoutID, setClearedBoutID] = useState('')
   const [wallTime, setWallTime] = useState(() => wallFmt.format(new Date()))
   const [clockState, setClockState] = useState(null)
@@ -213,7 +301,10 @@ function DisplayApp() {
 
   const sessionIDRef = useRef(sessionID)
   sessionIDRef.current = sessionID
+  const reqSeqRef = useRef(0)
+  const abortRef = useRef(null)
 
+  // Persist visual preferences (excluding showClock).
   useEffect(() => {
     try {
       localStorage.setItem(PREF_KEY, JSON.stringify(prefs))
@@ -226,9 +317,80 @@ function DisplayApp() {
     } catch {}
   }, [circleRule])
 
-  // Wall clock updater (every 10s).
+  // Restore session-scoped clearedBoutID so reloading doesn't resurrect cleared results.
   useEffect(() => {
-    const id = setInterval(() => setWallTime(wallFmt.format(new Date())), 10000)
+    if (!sessionID) return
+    try {
+      setClearedBoutID(
+        sessionStorage.getItem('shinpanda.tv.cleared.' + sessionID) || '',
+      )
+    } catch {
+      setClearedBoutID('')
+    }
+  }, [sessionID])
+
+  const updateCleared = useCallback(
+    (id) => {
+      setClearedBoutID(id)
+      if (!sessionIDRef.current) return
+      try {
+        if (id) {
+          sessionStorage.setItem(
+            'shinpanda.tv.cleared.' + sessionIDRef.current,
+            id,
+          )
+        } else {
+          sessionStorage.removeItem(
+            'shinpanda.tv.cleared.' + sessionIDRef.current,
+          )
+        }
+      } catch {}
+    },
+    [],
+  )
+
+  // Screen Wake Lock while presenting.
+  useEffect(() => {
+    let lock = null
+    let cancelled = false
+    async function acquire() {
+      if (!('wakeLock' in navigator)) {
+        setWakeStatus('unavailable')
+        return
+      }
+      try {
+        lock = await navigator.wakeLock.request('screen')
+        if (cancelled) {
+          lock.release?.().catch(() => {})
+          return
+        }
+        setWakeStatus('active')
+        lock.addEventListener?.('release', () => {
+          if (!cancelled) setWakeStatus('released')
+        })
+      } catch {
+        if (!cancelled) setWakeStatus('unavailable')
+      }
+    }
+    acquire()
+    const onVis = () => {
+      if (!document.hidden) acquire()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVis)
+      lock?.release?.().catch(() => {})
+    }
+  }, [])
+
+  // 1-second heartbeat ticker for freshness detection and wall clock.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const t = Date.now()
+      setNow(t)
+      setWallTime(wallFmt.format(new Date(t)))
+    }, 1000)
     return () => clearInterval(id)
   }, [])
 
@@ -248,48 +410,59 @@ function DisplayApp() {
     return list
   }, [])
 
-  const fetchSession = useCallback(async (id) => {
+  const fetchDisplay = useCallback(async (id) => {
     if (!id) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const seq = ++reqSeqRef.current
     try {
-      const res = await fetch('/api/sessions/' + encodeURIComponent(id))
-      if (!res.ok) throw new Error('Session unavailable.')
+      const res = await fetch('/api/display/' + encodeURIComponent(id), {
+        signal: controller.signal,
+      })
+      if (!res.ok) throw new Error('Display feed unavailable.')
       const detail = await res.json()
-      setSession(detail)
-      setError('')
+      if (seq !== reqSeqRef.current || id !== sessionIDRef.current) return
+      setView(detail)
+      setLastOkAt(Date.now())
+      setFetchError('')
+      // Enforce D38: formal tournaments never allow a public countdown clock.
+      if (detail.formal) setShowClock(false)
     } catch (e) {
-      setError(e.message)
+      if (e.name === 'AbortError') return
+      if (seq === reqSeqRef.current) setFetchError(e.message)
     }
   }, [])
 
   useEffect(() => {
-    fetchList().catch((e) => setError(e.message))
+    fetchList().catch((e) => setFetchError(e.message))
   }, [fetchList])
 
   useEffect(() => {
     if (!sessionID) return
-    fetchSession(sessionID)
+    fetchDisplay(sessionID)
     const id = setInterval(() => {
-      if (!document.hidden) fetchSession(sessionID)
+      if (!document.hidden) fetchDisplay(sessionID)
     }, 1500)
     const onVis = () => {
-      if (!document.hidden) fetchSession(sessionID)
+      if (!document.hidden) fetchDisplay(sessionID)
     }
     document.addEventListener('visibilitychange', onVis)
     return () => {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVis)
+      abortRef.current?.abort()
     }
-  }, [sessionID, fetchSession])
+  }, [sessionID, fetchDisplay])
 
-  const bouts = session?.bouts || []
-  const active = bouts.find((b) => b.id === session?.activeBout) || null
+  const active = view?.active || null
   const activeID = active?.id || ''
+  const lastCompleted = view?.lastCompleted || null
 
-  // Sync clock from localStorage when active bout changes.
+  // Sync desk clock only from actual localStorage clock state (never synthesized).
   useEffect(() => {
-    setClockState(readClock(active))
-    setNow(Date.now())
-  }, [activeID, active?.encho, active?.durationSeconds])
+    setClockState(readLiveDeskClock(activeID))
+  }, [activeID, active?.encho])
 
   // Real-time BroadcastChannel & storage sync with the Court desk tab.
   useEffect(() => {
@@ -300,19 +473,45 @@ function DisplayApp() {
         const msg = e.data || {}
         if (msg.type === 'session') {
           if (!sessionIDRef.current || msg.sessionID === sessionIDRef.current) {
-            fetchSession(msg.sessionID || sessionIDRef.current)
+            fetchDisplay(msg.sessionID || sessionIDRef.current)
           }
-          fetchList().catch(() => {})
         } else if (msg.type === 'clock' && msg.boutID === activeID) {
           setClockState(msg.clock)
           setNow(Date.now())
+        } else if (
+          msg.type === 'tv-control' &&
+          (!msg.sessionID || msg.sessionID === sessionIDRef.current)
+        ) {
+          if (msg.command === 'layout') {
+            setScreenMode('live')
+            setPrefs((p) => ({
+              ...p,
+              layout: msg.value === 'call' ? 'call' : 'score',
+            }))
+          } else if (msg.command === 'mode') {
+            setScreenMode(
+              msg.value === 'calibration' || msg.value === 'privacy'
+                ? msg.value
+                : 'live',
+            )
+          } else if (msg.command === 'clear-result') {
+            setScreenMode('live')
+            if (msg.boutID) updateCleared(msg.boutID)
+          } else if (msg.command === 'show-result') {
+            setScreenMode('live')
+            updateCleared('')
+          }
         }
       }
     } catch {}
     function onStorage(e) {
       if (e.key === CIRCLE_KEY) {
         setCircleRule(e.newValue === 'bout' ? 'bout' : 'side')
-      } else if (activeID && e.key === 'shinpanda.clock.' + activeID && e.newValue) {
+      } else if (
+        activeID &&
+        e.key === 'shinpanda.clock.' + activeID &&
+        e.newValue
+      ) {
         try {
           setClockState(JSON.parse(e.newValue))
           setNow(Date.now())
@@ -324,51 +523,75 @@ function DisplayApp() {
       if (ch) ch.close()
       window.removeEventListener('storage', onStorage)
     }
-  }, [activeID, fetchSession, fetchList])
+  }, [activeID, fetchDisplay, updateCleared])
 
-  // Smooth countdown tick when clock is running.
+  // Smooth countdown tick only when desk clock is actively running and shown.
+  const canShowClock = Boolean(showClock && !view?.formal && clockState)
   useEffect(() => {
-    if (!clockState?.end) return
+    if (!canShowClock || !clockState?.end) return
     const tick = () => setNow(Date.now())
     tick()
     const id = setInterval(tick, 150)
     return () => clearInterval(id)
-  }, [clockState?.end])
+  }, [canShowClock, clockState?.end])
 
-  // Presenter keyboard shortcuts: P toggles controls, F toggles fullscreen.
+  const toggleFullscreen = useCallback(async () => {
+    setFsNotice('')
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.()
+      } else {
+        await document.exitFullscreen?.()
+      }
+    } catch {
+      setFsNotice('Fullscreen blocked — click "Fullscreen (F)" again or press F.')
+    }
+  }, [])
+
+  // Track fullscreen exits and presenter keyboard shortcuts (ignoring key repeat).
   useEffect(() => {
+    const wasFsRef = { current: Boolean(document.fullscreenElement) }
+    function onFsChange() {
+      const isNowFs = Boolean(document.fullscreenElement)
+      if (wasFsRef.current && !isNowFs) {
+        setFsNotice('Fullscreen ended — click Fullscreen or press F.')
+      } else if (isNowFs) {
+        setFsNotice('')
+      }
+      wasFsRef.current = isNowFs
+    }
     function onKey(e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       const tag = e.target?.tagName
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
       if (e.key === 'p' || e.key === 'P') {
         setControlsHidden((h) => !h)
       } else if (e.key === 'f' || e.key === 'F') {
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen?.().catch(() => {})
-        } else {
-          document.exitFullscreen?.().catch(() => {})
-        }
+        toggleFullscreen()
+      } else if (e.key === 'Escape' && screenMode !== 'live') {
+        setScreenMode('live')
       }
     }
+    document.addEventListener('fullscreenchange', onFsChange)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [toggleFullscreen, screenMode])
 
-  const notation = session?.markNotation || 'latin'
-  const queue = session?.queue || []
-  const completed = bouts.filter((b) => b.winner)
-  const lastCompleted = completed[completed.length - 1] || null
-  const displayBout =
-    active ||
-    (lastCompleted && lastCompleted.id !== clearedBoutID ? lastCompleted : null)
+  const notation = view?.markNotation || 'latin'
+  const isCleared = Boolean(lastCompleted && lastCompleted.id === clearedBoutID)
+  const displayBout = active || (!isCleared ? lastCompleted : null)
   const showingFinal = Boolean(!active && displayBout)
-  const assignment = displayBout
-    ? queue.find((q) => q.id === displayBout.id)
-    : null
-  const upcoming = queue
-    .filter((q) => !q.done && q.id !== active?.id)
-    .slice(0, prefs.layout === 'call' ? 6 : 3)
+  const reportingOrder = view?.reportingOrder || []
+  const visibleOrder = reportingOrder.slice(0, prefs.layout === 'call' ? 6 : 3)
+  const reportNowRow = reportingOrder.find((r) => r.state === 'report_now') || null
+
+  // Freshness status: separate from time since last scored point.
+  const staleSec = lastOkAt ? Math.floor((now - lastOkAt) / 1000) : 0
+  const feedOutage = Boolean(lastOkAt && staleSec >= 20)
+  const feedDelayed = Boolean(lastOkAt && staleSec >= 6 && staleSec < 20)
 
   const remaining = clockState
     ? clockState.end
@@ -384,46 +607,67 @@ function DisplayApp() {
     : null
   const leftSide = prefs.leftSide
   const rightSide = leftSide === 'red' ? 'white' : 'red'
-  const showDeck = prefs.layout === 'call' || upcoming.length > 0
+  const showDeck =
+    !feedOutage && (prefs.layout === 'call' || visibleOrder.length > 0)
 
-  const metaHeading = assignment
-    ? [assignment.group, assignment.stage, assignment.label]
-        .filter(Boolean)
-        .join(' · ')
-    : session?.name || 'Shinpanda'
+  const metaHeading =
+    displayBout && (displayBout.group || displayBout.stage || displayBout.label)
+      ? [displayBout.group, displayBout.stage, displayBout.label]
+          .filter(Boolean)
+          .join(' · ')
+      : view?.sessionName || 'Shinpanda'
 
   function renderActiveBlock() {
     if (!displayBout) {
-      const nextReady = upcoming.find((q) => q.ready) || upcoming[0]
+      const leftName = reportNowRow
+        ? leftSide === 'red'
+          ? reportNowRow.red
+          : reportNowRow.white
+        : ''
+      const rightName = reportNowRow
+        ? rightSide === 'red'
+          ? reportNowRow.red
+          : reportNowRow.white
+        : ''
       return (
         <section className="tv-idle" aria-label="Between bouts">
           <div className="tv-idle-inner">
             <span className="tv-idle-kicker">
-              {nextReady
-                ? 'Up next on ' + (session?.court || 'Court A')
-                : 'Standby'}
+              {feedOutage
+                ? 'CHECK WITH COURT DESK'
+                : reportNowRow
+                  ? 'Report now · ' + (view?.court || 'Court A')
+                  : 'Standby'}
             </span>
-            {nextReady ? (
+            {!feedOutage && reportNowRow ? (
               <div className="tv-idle-pair">
-                <span className="tv-idle-side aka">
-                  <span className="tv-tasuki-pill red">RED</span>
-                  <strong>{nextReady.red || nextReady.redFeed || 'TBD'}</strong>
+                <span
+                  className={
+                    'tv-idle-side ' + (leftSide === 'red' ? 'aka' : 'shiro')
+                  }
+                >
+                  <span className={'tv-tasuki-pill ' + leftSide}>
+                    {leftSide === 'red' ? 'RED' : 'WHITE'}
+                  </span>
+                  <strong>{leftName || 'TBD'}</strong>
                 </span>
                 <span className="tv-idle-vs">vs</span>
-                <span className="tv-idle-side shiro">
-                  <span className="tv-tasuki-pill white">WHITE</span>
-                  <strong>
-                    {nextReady.white || nextReady.whiteFeed || 'TBD'}
-                  </strong>
+                <span
+                  className={
+                    'tv-idle-side ' + (rightSide === 'red' ? 'aka' : 'shiro')
+                  }
+                >
+                  <span className={'tv-tasuki-pill ' + rightSide}>
+                    {rightSide === 'red' ? 'RED' : 'WHITE'}
+                  </span>
+                  <strong>{rightName || 'TBD'}</strong>
                 </span>
               </div>
             ) : (
-              <p className="tv-idle-sub">Waiting for next bout to be called…</p>
-            )}
-            {lastCompleted && (
-              <p className="tv-last-result">
-                Previous: {lastCompleted.red} vs {lastCompleted.white} —{' '}
-                <strong>{outcomeSummary(lastCompleted)}</strong>
+              <p className="tv-idle-sub">
+                {feedOutage
+                  ? 'Display updates paused — confirm next pairing at the court desk.'
+                  : 'Waiting for next bout to be called…'}
               </p>
             )}
           </div>
@@ -435,7 +679,7 @@ function DisplayApp() {
       return (
         <section
           className={'tv-ajkf-board' + (showingFinal ? ' is-final' : '')}
-          aria-label={showingFinal ? 'Final scoreboard' : 'Live scoreboard'}
+          aria-label={showingFinal ? 'Completed bout' : 'Live scoreboard'}
         >
           <div
             className={
@@ -488,7 +732,7 @@ function DisplayApp() {
     return (
       <section
         className={'tv-modern-board' + (showingFinal ? ' is-final' : '')}
-        aria-label={showingFinal ? 'Final scoreboard' : 'Live scoreboard'}
+        aria-label={showingFinal ? 'Completed bout' : 'Live scoreboard'}
       >
         {[leftSide, rightSide].map((side) => (
           <ModernSideCard
@@ -496,6 +740,7 @@ function DisplayApp() {
             side={side}
             name={displayBout[side]}
             points={displayBout[side + 'Points'] || 0}
+            scoreKnown={displayBout.scoreKnown !== false}
             sideLine={scoreline[side]}
             notation={notation}
             isWinner={displayBout.winner === side}
@@ -507,42 +752,77 @@ function DisplayApp() {
   }
 
   function renderDeckBlock() {
+    const leftLabel = leftSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'
+    const rightLabel = rightSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'
+    const leftChip = leftSide === 'red' ? 'aka' : 'shiro'
+    const rightChip = rightSide === 'red' ? 'aka' : 'shiro'
     return (
       <section className="tv-deck" aria-label="On deck reporting order">
         <div className="tv-deck-head">
           <h2>{prefs.layout === 'call' ? 'Reporting order' : 'On deck'}</h2>
-          {lastCompleted && active && (
+          {lastCompleted && active && !isCleared && (
             <span className="tv-prev-pill">
               Last: {outcomeSummary(lastCompleted)}
             </span>
           )}
         </div>
-        {upcoming.length === 0 ? (
+        {visibleOrder.length === 0 ? (
           <p className="tv-deck-empty">No upcoming bouts queued.</p>
         ) : (
           <table className="tv-deck-table">
             <thead>
               <tr>
-                <th className="col-match">Bout</th>
+                <th className="col-match">Status</th>
                 <th>
-                  <span className="tv-side-chip aka">RED · AKA</span>
+                  <span className={'tv-side-chip ' + leftChip}>{leftLabel}</span>
                 </th>
                 <th>
-                  <span className="tv-side-chip shiro">WHITE · SHIRO</span>
+                  <span className={'tv-side-chip ' + rightChip}>
+                    {rightLabel}
+                  </span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {upcoming.map((q, idx) => (
-                <tr key={q.id} className={idx === 0 ? 'next-up' : ''}>
-                  <td className="col-match">
-                    <strong>{idx === 0 ? 'NEXT' : q.label || `#${idx + 1}`}</strong>
-                    {q.group && <small> · {q.group}</small>}
-                  </td>
-                  <td>{q.red || q.redFeed || 'Awaiting result'}</td>
-                  <td>{q.white || q.whiteFeed || 'Awaiting result'}</td>
-                </tr>
-              ))}
+              {visibleOrder.map((q) => {
+                const isReportNow = q.state === 'report_now'
+                const isAwaiting = q.state === 'awaiting'
+                const badge = isReportNow
+                  ? 'REPORT NOW'
+                  : isAwaiting
+                    ? 'AWAITING'
+                    : 'ON DECK'
+                return (
+                  <tr
+                    key={q.id}
+                    className={
+                      isReportNow
+                        ? 'next-up'
+                        : isAwaiting
+                          ? 'awaiting-row'
+                          : ''
+                    }
+                  >
+                    <td className="col-match">
+                      <strong>{badge}</strong>
+                      {(q.label || q.group) && (
+                        <small>
+                          {' '}
+                          · {[q.label, q.group].filter(Boolean).join(' ')}
+                        </small>
+                      )}
+                    </td>
+                    <td>
+                      {(leftSide === 'red' ? q.red : q.white) ||
+                        'Awaiting confirmation'}
+                    </td>
+                    <td>
+                      {(rightSide === 'red' ? q.red : q.white) ||
+                        'Awaiting confirmation'}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}
@@ -557,12 +837,17 @@ function DisplayApp() {
         prefs.layout +
         ' style-' +
         prefs.style +
+        (prefs.safeMargin ? ' safe-margin' : '') +
         (controlsHidden ? ' controls-hidden' : '')
       }
     >
       {!controlsHidden ? (
         <header className="tv-toolbar" aria-label="Display controls">
-          <a href={sessionID ? `/#session=${encodeURIComponent(sessionID)}` : '/'}>
+          <a
+            href={
+              sessionID ? `/#session=${encodeURIComponent(sessionID)}` : '/'
+            }
+          >
             ‹ Table desk
           </a>
           {sessions.length > 0 && (
@@ -573,6 +858,8 @@ function DisplayApp() {
                 onChange={(e) => {
                   const id = e.target.value
                   setSessionID(id)
+                  setView(null)
+                  setLastOkAt(0)
                   const u = new URL(location.href)
                   u.searchParams.set('session', id)
                   history.replaceState(null, '', u)
@@ -590,12 +877,13 @@ function DisplayApp() {
             Layout
             <select
               value={prefs.layout}
-              onChange={(e) =>
+              onChange={(e) => {
+                setScreenMode('live')
                 setPrefs((p) => ({ ...p, layout: e.target.value }))
-              }
+              }}
             >
               <option value="score">Score-first</option>
-              <option value="call">Call-first (On deck)</option>
+              <option value="call">Call-first</option>
             </select>
           </label>
           <label>
@@ -632,41 +920,64 @@ function DisplayApp() {
               <option value="bout">1st / bout</option>
             </select>
           </label>
-          <label title="Hidden by default so spectators cannot call out time remaining">
-            Clock
+          {!view?.formal && (
+            <label title="Hidden by default (D38). Temporary per-tab setting only.">
+              Clock
+              <select
+                value={showClock ? 'show' : 'hide'}
+                onChange={(e) => setShowClock(e.target.value === 'show')}
+              >
+                <option value="hide">Hidden</option>
+                <option value="show">Show</option>
+              </select>
+            </label>
+          )}
+          <label title="Add 5% overscan safe border for projectors">
+            Margin
             <select
-              value={prefs.showClock ? 'show' : 'hide'}
+              value={prefs.safeMargin ? 'safe' : 'normal'}
               onChange={(e) =>
-                setPrefs((p) => ({ ...p, showClock: e.target.value === 'show' }))
+                setPrefs((p) => ({
+                  ...p,
+                  safeMargin: e.target.value === 'safe',
+                }))
               }
             >
-              <option value="hide">Hidden (default)</option>
-              <option value="show">Show timer</option>
+              <option value="normal">Normal</option>
+              <option value="safe">5% safe</option>
             </select>
           </label>
+          <button
+            type="button"
+            aria-pressed={screenMode === 'calibration'}
+            onClick={() =>
+              setScreenMode((m) =>
+                m === 'calibration' ? 'live' : 'calibration',
+              )
+            }
+          >
+            Test card
+          </button>
+          <button
+            type="button"
+            aria-pressed={screenMode === 'privacy'}
+            onClick={() =>
+              setScreenMode((m) => (m === 'privacy' ? 'live' : 'privacy'))
+            }
+          >
+            Privacy
+          </button>
           {!active && lastCompleted && (
             <button
               type="button"
               onClick={() =>
-                setClearedBoutID((cur) =>
-                  cur === lastCompleted.id ? '' : lastCompleted.id,
-                )
+                updateCleared(isCleared ? '' : lastCompleted.id)
               }
-              title="Toggle between keeping the last completed bout on screen and Standby"
             >
-              {showingFinal ? 'Clear result' : 'Show last result'}
+              {isCleared ? 'Show last result' : 'Clear result'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen?.().catch(() => {})
-              } else {
-                document.exitFullscreen?.().catch(() => {})
-              }
-            }}
-          >
+          <button type="button" onClick={toggleFullscreen}>
             Fullscreen (F)
           </button>
           <button type="button" onClick={() => setControlsHidden(true)}>
@@ -683,76 +994,124 @@ function DisplayApp() {
         </button>
       )}
 
-      <main className="tv-stage">
-        {error && (
-          <p className="tv-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="tv-mast">
-          <div className="tv-court-id">
-            <img src="/referee.png" alt="" className="tv-crest" />
-            <span>{session?.court || 'Court A'}</span>
-          </div>
-          <div className="tv-meta">{metaHeading}</div>
-          <div className="tv-clocks">
-            {active && prefs.showClock && remaining !== null ? (
-              <div
-                className={
-                  'tv-bout-clock ' +
-                  (clockExpired
-                    ? 'expired'
-                    : clockRunning
-                      ? 'running'
-                      : 'stopped')
+      {screenMode === 'calibration' ? (
+        <main className="tv-stage">
+          <CalibrationCard
+            court={view?.court}
+            leftSide={leftSide}
+            onExit={() => setScreenMode('live')}
+          />
+        </main>
+      ) : screenMode === 'privacy' ? (
+        <main className="tv-stage">
+          <PrivacyScreen
+            court={view?.court}
+            sessionName={view?.sessionName}
+          />
+        </main>
+      ) : (
+        <main className="tv-stage">
+          {fsNotice && !controlsHidden && (
+            <div className="tv-notice" role="status">
+              <span>{fsNotice}</span>
+              <button type="button" onClick={toggleFullscreen}>
+                Enter fullscreen
+              </button>
+            </div>
+          )}
+          {feedOutage ? (
+            <div className="tv-error" role="alert">
+              <strong>CHECK WITH COURT DESK</strong> — Display feed has not
+              updated for {staleSec}s.
+            </div>
+          ) : (
+            (feedDelayed || fetchError) && (
+              <div className="tv-warn-strip" role="status">
+                <strong>UPDATES DELAYED</strong>
+                {lastOkAt > 0 && (
+                  <span>
+                    {' '}
+                    · Last verified {wallFmt.format(new Date(lastOkAt))}
+                  </span>
+                )}
+              </div>
+            )
+          )}
+
+          <div className="tv-mast">
+            <div className="tv-court-id">
+              <img src="/referee.png" alt="" className="tv-crest" />
+              <span>{view?.court || 'Court A'}</span>
+            </div>
+            <div className="tv-meta">{metaHeading}</div>
+            <div className="tv-clocks">
+              {active && canShowClock && remaining !== null ? (
+                <div
+                  className={
+                    'tv-bout-clock ' +
+                    (clockExpired
+                      ? 'expired'
+                      : clockRunning
+                        ? 'running'
+                        : 'stopped')
+                  }
+                >
+                  <span className="tv-clock-tag">
+                    {period ? `ENCHO ${period}` : 'REG'}
+                  </span>
+                  <strong className="tv-clock-digits">
+                    {formatClock(remaining)}
+                  </strong>
+                  <span className="tv-clock-pill">
+                    {clockExpired
+                      ? notation === 'kana'
+                        ? '時間です'
+                        : 'TIME!'
+                      : clockRunning
+                        ? 'LIVE'
+                        : 'STOP'}
+                  </span>
+                </div>
+              ) : active && period > 0 ? (
+                <div className="tv-encho-banner" role="status">
+                  <span>ENCHO{period > 1 ? ` ${period}` : ''}</span>
+                </div>
+              ) : showingFinal ? (
+                <div className="tv-final-banner" role="status">
+                  <span className="tv-final-pill">BOUT COMPLETE</span>
+                  <strong>{outcomeSummary(displayBout)}</strong>
+                </div>
+              ) : null}
+              <span
+                className="tv-wall-time"
+                title={
+                  wakeStatus === 'unavailable'
+                    ? 'Screen Wake Lock unavailable — ensure laptop sleep is disabled'
+                    : undefined
                 }
               >
-                <span className="tv-clock-tag">
-                  {period ? `ENCHO ${period}` : 'REG'}
-                </span>
-                <strong className="tv-clock-digits">
-                  {formatClock(remaining)}
-                </strong>
-                <span className="tv-clock-pill">
-                  {clockExpired
-                    ? notation === 'kana'
-                      ? '時間です'
-                      : 'TIME!'
-                    : clockRunning
-                      ? 'LIVE'
-                      : 'STOP'}
-                </span>
-              </div>
-            ) : active && period > 0 ? (
-              <div className="tv-encho-banner" role="status">
-                <span>ENCHO{period > 1 ? ` ${period}` : ''}</span>
-              </div>
-            ) : showingFinal ? (
-              <div className="tv-final-banner" role="status">
-                <span className="tv-final-pill">FINAL</span>
-                <strong>{outcomeSummary(displayBout)}</strong>
-              </div>
-            ) : null}
-            <span className="tv-wall-time">{wallTime}</span>
+                {wallTime}
+              </span>
+            </div>
           </div>
-        </div>
 
-        <div
-          className={'tv-content' + (!showDeck ? ' single-stage' : '')}
-        >
-          {prefs.layout === 'call' ? (
-            <>
-              {renderDeckBlock()}
-              {renderActiveBlock()}
-            </>
-          ) : (
-            <>
-              {renderActiveBlock()}
-              {showDeck && renderDeckBlock()}
-            </>
-          )}
-        </div>
-      </main>
+          <div
+            className={'tv-content' + (!showDeck ? ' single-stage' : '')}
+          >
+            {prefs.layout === 'call' ? (
+              <>
+                {showDeck && renderDeckBlock()}
+                {renderActiveBlock()}
+              </>
+            ) : (
+              <>
+                {renderActiveBlock()}
+                {showDeck && renderDeckBlock()}
+              </>
+            )}
+          </div>
+        </main>
+      )}
     </div>
   )
 }

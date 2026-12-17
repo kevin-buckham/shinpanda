@@ -748,6 +748,7 @@ function App() {
   const [statusOpen, setStatusOpen] = useState(false)
   const [quitOpen, setQuitOpen] = useState(false)
   const [operatorOpen, setOperatorOpen] = useState(false)
+  const [tvRemoteOpen, setTvRemoteOpen] = useState(false)
   const [operatorName, setOperatorName] = useState(() => {
     try {
       return localStorage.getItem('shinpanda.operator') || ''
@@ -940,6 +941,46 @@ function App() {
     } catch {}
   }
 
+  function sendTVControl(command, extra = {}) {
+    try {
+      const ch = new BroadcastChannel('shinpanda.live')
+      ch.postMessage({
+        type: 'tv-control',
+        sessionID: session?.id || '',
+        command,
+        ...extra,
+      })
+      ch.close()
+    } catch {}
+  }
+
+  async function openTVWindow() {
+    if (!session) return
+    const url = `/display?session=${encodeURIComponent(session.id)}`
+    let features = 'popup=yes,width=1280,height=720,resizable=yes'
+    // Optional progressive enhancement on Chrome/Edge: place on the external screen when unambiguous.
+    try {
+      if (typeof window.getScreenDetails === 'function') {
+        const details = await window.getScreenDetails()
+        const others = (details.screens || []).filter(
+          (s) => s !== details.currentScreen,
+        )
+        if (others.length === 1) {
+          const t = others[0]
+          features = `popup=yes,left=${Math.round(t.availLeft)},top=${Math.round(t.availTop)},width=${Math.round(t.availWidth)},height=${Math.round(t.availHeight)},resizable=yes`
+        }
+      }
+    } catch {
+      // Fall back quietly to an ordinary detached popup window.
+    }
+    const win = window.open(url, 'shinpanda-tv', features)
+    if (win) {
+      win.focus?.()
+    } else {
+      window.open(url, '_blank', 'noopener')
+    }
+  }
+
   function handleOpenPractice(reset) {
     save('/api/practice', { reset })
       .then(enter)
@@ -1071,15 +1112,22 @@ function App() {
                         Organize into a draw
                       </button>
                     )}
-                    <a
-                      className="btn-link"
-                      href={`/display?session=${encodeURIComponent(session.id)}`}
-                      target="_blank"
-                      rel="noopener"
-                      title="Open live external scoreboard / TV display in a new window"
+                    <button
+                      type="button"
+                      onClick={openTVWindow}
+                      title="Open live external scoreboard / TV display in a detached window"
                     >
                       TV display
-                    </a>
+                    </button>
+                    <button
+                      type="button"
+                      aria-expanded={tvRemoteOpen}
+                      aria-pressed={tvRemoteOpen}
+                      onClick={() => setTvRemoteOpen((o) => !o)}
+                      title="Control the external TV from the scoring desk"
+                    >
+                      TV controls
+                    </button>
                     <button
                       className="session-settings"
                       aria-current={
@@ -1095,6 +1143,65 @@ function App() {
                   {session.court || 'Court A'} · {dateLabel(session.date)}
                   {session.practice && ' · Practice Mode'}
                 </p>
+                {tvRemoteOpen && (
+                  <div
+                    className="tv-remote-bar row spread"
+                    role="region"
+                    aria-label="External TV controls"
+                  >
+                    <div className="buttons">
+                      <span className="confirm-label">TV:</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('layout', { value: 'score' })
+                        }
+                      >
+                        Show score
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('layout', { value: 'call' })
+                        }
+                      >
+                        Show calls
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('mode', { value: 'calibration' })
+                        }
+                      >
+                        Test card
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('mode', { value: 'privacy' })
+                        }
+                      >
+                        Privacy
+                      </button>
+                      {!active && lastCompleted && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            sendTVControl('clear-result', {
+                              boutID: lastCompleted.id,
+                            })
+                          }
+                        >
+                          Clear result
+                        </button>
+                      )}
+                    </div>
+                    <small className="muted">
+                      Extend display: Win+P (Win) · Displays (Mac) · Super+P
+                      (Linux)
+                    </small>
+                  </div>
+                )}
                 <h1>{session.name}</h1>
                 <nav className="tabs" aria-label="Session">
                   {visibleTabs.map((v) => (

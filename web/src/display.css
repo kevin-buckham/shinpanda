@@ -72,6 +72,11 @@ body {
 .tv-toolbar select:hover {
   background: #223150;
 }
+.tv-toolbar button[aria-pressed='true'] {
+  background: #2b59a8;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
 .tv-restore {
   position: fixed;
   top: 0.6rem;
@@ -103,13 +108,192 @@ body {
   gap: 2vh;
   container-type: size;
 }
+.safe-margin .tv-stage {
+  padding: 5vh 5vw;
+}
 .tv-error {
   margin: 0;
-  padding: 0.5rem 0.85rem;
+  padding: 0.55rem 0.9rem;
   background: #401820;
   color: #fecaca;
   border-left: 4px solid #ef4444;
   border-radius: 6px;
+}
+.tv-warn-strip {
+  margin: 0;
+  padding: 0.45rem 0.85rem;
+  background: #282018;
+  color: #fde68a;
+  border-left: 4px solid #f5b430;
+  border-radius: 6px;
+  font-size: 0.92rem;
+}
+.tv-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.85rem;
+  background: #16223a;
+  color: #dbeafe;
+  border-left: 4px solid #60a5fa;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+.tv-notice button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.25rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid #60a5fa;
+  background: #29539e;
+  color: #ffffff;
+  cursor: pointer;
+}
+.tv-ledger.unreported {
+  display: grid;
+  place-items: center;
+  min-width: 9rem;
+  font-size: clamp(1.1rem, 2.2vw, 2rem);
+  font-weight: 700;
+  color: #525e72;
+}
+.tv-deck-table tbody tr.awaiting-row {
+  opacity: 0.72;
+}
+
+/* Calibration Test Card & Privacy Standby */
+.tv-calibration {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #d6b15c;
+  border-radius: 14px;
+  padding: 3vh 4vw;
+  background: #101728;
+  color: #f1f5fd;
+}
+.style-ajkf .tv-calibration {
+  background: #fffdf8;
+  color: #18202e;
+  border-color: #1b355e;
+}
+.cal-corner {
+  position: absolute;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 2rem;
+  font-weight: 900;
+  color: #d6b15c;
+  line-height: 1;
+}
+.style-ajkf .cal-corner {
+  color: #ad2629;
+}
+.cal-corner.tl { top: 0.5rem; left: 0.75rem; }
+.cal-corner.tr { top: 0.5rem; right: 0.75rem; }
+.cal-corner.bl { bottom: 0.5rem; left: 0.75rem; }
+.cal-corner.br { bottom: 0.5rem; right: 0.75rem; }
+.cal-body {
+  text-align: center;
+  display: grid;
+  gap: 1.6vh;
+  max-width: 58rem;
+  width: 100%;
+}
+.cal-kicker {
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #d6b15c;
+  font-size: clamp(0.85rem, 1.3vw, 1.2rem);
+}
+.style-ajkf .cal-kicker {
+  color: #1b355e;
+}
+.cal-court {
+  margin: 0;
+  font-size: clamp(2.4rem, 6vw, 5.5rem);
+  line-height: 1;
+}
+.cal-sample-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.2rem;
+}
+.cal-box {
+  padding: 1.2rem;
+  border-radius: 12px;
+  display: grid;
+  gap: 0.35rem;
+  border: 2px solid;
+}
+.cal-box.aka {
+  background: #2b141c;
+  border-color: #e5484d;
+  color: #ffffff;
+}
+.cal-box.shiro {
+  background: #ffffff;
+  border-color: #48566e;
+  color: #18202e;
+}
+.cal-box strong {
+  font-size: clamp(1.3rem, 2.6vw, 2.4rem);
+}
+.cal-box em {
+  font-style: normal;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: clamp(1.1rem, 2vw, 1.8rem);
+  font-weight: 700;
+}
+.cal-checks {
+  text-align: left;
+  font-size: clamp(0.88rem, 1.3vw, 1.15rem);
+  display: grid;
+  gap: 0.35rem;
+  opacity: 0.92;
+}
+.cal-checks p {
+  margin: 0;
+}
+.cal-done {
+  justify-self: center;
+  font: inherit;
+  font-weight: 700;
+  padding: 0.55rem 1.25rem;
+  border-radius: 8px;
+  border: 1px solid #3e72cc;
+  background: #29539e;
+  color: #ffffff;
+  cursor: pointer;
+}
+.tv-privacy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+}
+.tv-privacy-crest {
+  height: clamp(5rem, 16vh, 10rem);
+  width: auto;
+  border-radius: 16px;
+  background: #f4f2eb;
+  padding: 8px;
+}
+.tv-privacy h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 6vw, 5.5rem);
+}
+.tv-privacy p {
+  margin: 0;
+  font-size: clamp(1.1rem, 2vw, 2rem);
+  color: #93a6c7;
+}
+.style-ajkf .tv-privacy p {
+  color: #525e72;
 }
 
 /* Masthead */

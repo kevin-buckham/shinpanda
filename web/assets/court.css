@@ -353,6 +353,17 @@ small {
 .session-tools .back {
   margin: 0;
 }
+.tv-remote-bar {
+  padding: 0.5rem 0.8rem;
+  margin: 0.4rem 0 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+}
+.tv-remote-bar button {
+  padding: 0.32rem 0.65rem;
+  font-size: 0.86rem;
+}
 .session-settings {
   text-decoration: underline;
   text-underline-offset: 0.16em;

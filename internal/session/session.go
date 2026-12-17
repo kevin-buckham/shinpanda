@@ -31,6 +31,7 @@ const maxCachedLogs = 8
 // Summary describes a session on the Welcome screen.
 type Summary struct {
 	ID, Name, Date, Court string
+	CourtID               core.EntityID
 	Mode                  string
 	Practice              bool
 	AttributionPolicy     string
@@ -701,6 +702,7 @@ func (l *local) view() (View, error) {
 			Name:              st.Tournament.Name,
 			Date:              date,
 			Court:             st.Courts[courtID].Name,
+			CourtID:           courtID,
 			Mode:              st.Tournament.Mode,
 			Practice:          st.Tournament.Practice,
 			AttributionPolicy: string(st.Attribution()),

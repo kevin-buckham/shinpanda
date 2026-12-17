@@ -271,6 +271,15 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
 	})
+	mux.HandleFunc("GET /api/display/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v, err := service.Get(r.PathValue("id"))
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		sendJSON(w, http.StatusOK, projectPublicDisplay(v, r.URL.Query().Get("court")))
+	})
 	mux.HandleFunc("GET /api/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, err := service.Get(r.PathValue("id"))
 		finish(w, v, err)

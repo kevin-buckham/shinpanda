@@ -102,6 +102,7 @@ type Placement struct {
 type QueueRow struct {
 	ID        core.EntityID `json:"id"`
 	StageID   core.EntityID `json:"stageID"`
+	CourtID   core.EntityID `json:"courtID,omitempty"`
 	Group     string        `json:"group"`
 	Label     string        `json:"label"`
 	Stage     string        `json:"stage"`
@@ -457,7 +458,14 @@ func activityQueue(st core.TournamentState, div core.Division, format string, na
 		if stage.Kind == core.Elimination && (!hasFirstOpen[stage.ID] || firstOpen[stage.ID] != p.Round) {
 			ready = false
 		}
-		rows = append(rows, QueueRow{ID: p.ID, StageID: p.StageID, Group: div.Name, Stage: stage.Name, Label: label, Position: pos, Round: p.Round, RedID: red, WhiteID: white, Red: names[red], White: names[white], Ready: ready, Done: m.Result != nil, Started: m.Started, Conflict: p.ParticipantConflict})
+		rowCourt := p.CourtID
+		if m.ID != "" && m.CourtID != "" {
+			rowCourt = m.CourtID
+		}
+		if rowCourt == "" {
+			rowCourt = div.CourtID
+		}
+		rows = append(rows, QueueRow{ID: p.ID, StageID: p.StageID, CourtID: rowCourt, Group: div.Name, Stage: stage.Name, Label: label, Position: pos, Round: p.Round, RedID: red, WhiteID: white, Red: names[red], White: names[white], Ready: ready, Done: m.Result != nil, Started: m.Started, Conflict: p.ParticipantConflict})
 		labels[p.ID] = stage.Name + " " + label
 	}
 	feed := func(s core.ScheduleSlot) string {

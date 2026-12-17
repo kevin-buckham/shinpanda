@@ -155,6 +155,68 @@ func TestHTTPStatusCodesAndStructuredErrors(t *testing.T) {
 	}
 }
 
+func TestDisplayPublicProjectionPrivacyAndStates(t *testing.T) {
+	dir := t.TempDir()
+	host := "127.0.0.1:54321"
+	svc, err := session.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+	app := appHandler(startCheck(dir, false, nil), host, filepath.Join(dir, "settings.json"), settings{}, nil, func() {}, svc)
+
+	post := func(path, body string) map[string]any {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "http://"+host+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		app.ServeHTTP(w, r)
+		if w.Code != http.StatusOK && w.Code != http.StatusCreated {
+			t.Fatalf("POST %s -> %d: %s", path, w.Code, w.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	created := post("/api/sessions", `{"requestID":"d1","name":"UVic Taikai","mode":"taikai","attributionPolicy":"all"}`)
+	sid := created["id"].(string)
+	sessPath := "/api/sessions/" + sid
+
+	// Start a bout and record via paper as winner-only Kiken (injury withdrawal)
+	// with operator full name — verify NONE of those private fields leak to /api/display/{id}
+	// and that scoreKnown=false is preserved.
+	started := post(sessPath, `{"action":"start","requestID":"d2","red":"Mara Chen","white":"Emi Kato"}`)
+	boutID := started["activeBout"].(string)
+	post(sessPath, `{"action":"paper","requestID":"d3","boutID":"`+boutID+`","winner":"kiken:white:opponent_foul","scoreKnown":false,"initials":"Kevin Buckham","reason":"Private medical note"}`)
+
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "http://"+host+"/api/display/"+sid, nil)
+	app.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /api/display -> %d: %s", w.Code, w.Body.String())
+	}
+	raw := w.Body.String()
+	for _, forbidden := range []string{"Kevin Buckham", "opponent_foul", "Private medical note", "kikenCause", "initials", "history"} {
+		if strings.Contains(raw, forbidden) {
+			t.Fatalf("/api/display leaked private field %q in %s", forbidden, raw)
+		}
+	}
+	var pub map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &pub); err != nil {
+		t.Fatal(err)
+	}
+	if pub["formal"] != true {
+		t.Fatalf("expected formal=true for taikai mode, got %v", pub["formal"])
+	}
+	last := pub["lastCompleted"].(map[string]any)
+	if last["scoreKnown"] != false || last["outcomeKind"] != "kiken" {
+		t.Fatalf("expected winner-only kiken projection, got %+v", last)
+	}
+}
+
 func TestDisplayRouteAndAssets(t *testing.T) {
 	dir := t.TempDir()
 	host := "127.0.0.1:54321"

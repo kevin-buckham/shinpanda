@@ -51,8 +51,8 @@ export default function Timer({
   const [durationErr, setDurationErr] = useState('')
 
   const initial = {
-    duration: bout.durationSeconds || 120,
-    remaining: bout.durationSeconds || 120,
+    duration: bout.durationSeconds || 180,
+    remaining: bout.durationSeconds || 180,
     end: 0,
     period: bout.encho || 0,
   }

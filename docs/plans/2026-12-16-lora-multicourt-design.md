@@ -1,102 +1,112 @@
 # Phase 3 Multi-Court & LoRa Radio Sync Design
 
-**Date:** 2026-12-16  
-**Status:** Design agreed — ready for hardware bench testing once the 4 Waveshare SX1262 HF USB dongles arrive.  
-**Guiding principle:** Err toward simplicity and reliability over cleverness. Every workflow must make sense to a first-time volunteer in a loud gym and degrade gracefully if radio or Wi-Fi drops.
+**Date:** 2026-12-16 *(revised after Codex `gpt-6.3-astra` Devil's Advocate review — see [2026-12-16-codex-astra-da-review.md](2026-12-16-codex-astra-da-review.md))*  
+**Status:** Design revised — hardware certification & `cmd/lora-bench` characterization must pass before building tournament radio sync.  
+**Guiding principle:** Err toward simplicity and reliability over cleverness. LAN + signed USB packs remain the Phase 3 baseline (D19–D21); LoRa is built as an incremental constrained transport over the same verified sync engine.
 
 ---
 
-## 1. Hardware Baseline
+## 1. Hardware Baseline & Mandatory First Check (Canadian Compliance)
 
-- **Module:** Waveshare `USB-TO-LoRa-HF` (SX1262, TCXO, 850–930 MHz, ABS case, USB-A, 6 dBi SMA omni antenna).
-- **Initial kit:** 4 dongles (1 Head Table + 3 Courts, or 1 Head Table + 2 Courts + 1 Spare/TV).
-- **Physical tip:** Use a short 15–30 cm USB extension / USB-C adapter cable per dongle so antennas stand upright and never lever against laptop USB ports. Always attach antennas before plugging into USB.
-- **Stateless, interchangeable dongles:** Cryptographic device identity and tournament keys live in the laptop's local Shinpanda data folder — **never** inside the USB dongle. Whenever any Waveshare dongle is plugged in, Shinpanda auto-detects its serial port, probes `AT`, and configures the laptop's saved radio parameters in ~300 ms. Any dongle can replace any other dongle without re-pairing.
-- **Radio parameters (North America 915 MHz — Canada ISED RSS-247):**
-  - Mode: `AT+MODE=2` (Packet Transfer Mode: 2-byte destination address + 1-byte channel).
-  - Modulation: `AT+SF=7`, `AT+BW=2` (500 kHz — wideband DTS compliant under RSS-247 §5.2; ~21.8 kbps raw air rate, ~50–90 ms per 240-byte frame), `AT+CR=1` (4/5).
-  - Collision & diagnostics: `AT+LBT=1` (Listen Before Talk), `AT+RSSI=1` (append live dBm per packet).
-  - Power: `AT+PWR=12` (10–14 dBm indoors — plenty for a 60 m gym without saturating nearby receivers; configurable up to 22 dBm only if needed across walls).
+- **Ordered kit:** 4 × Waveshare `USB-TO-LoRa-HF` (SX1262, TCXO, 850–930 MHz, ABS case, USB-A, 6 dBi SMA antenna).
+- **Mandatory Gate 0 — ISED RSS-247 Issue 4 verification:**
+  - Setting `AT+BW=2` (500 kHz) alone does **not** establish Canadian compliance. Under ISED RSS-247 Issue 4 §6.3, DTS devices must satisfy measured 6 dB bandwidth ≥ 500 kHz, conducted PSD ≤ 8 dBm/3 kHz, EIRP ≤ 4 W (including the 6 dBi antenna), unwanted emissions, and Category I equipment certification.
+  - Before any tournament deployment: obtain the exact ISED certification number / HVIN for the received SKU from Waveshare, verify it against the Canadian Radio Equipment List (REL), and lock Shinpanda to the approved Canadian channel/power/modulation profile. Never expose unrestricted frequency/power sliders to volunteers.
+- **Physical kit hygiene:** Label each physical dongle with a number and tested firmware version, attach antennas before USB power, and use short 15–30 cm USB-A extension / USB-C adapter pigtails so antennas stand upright without stressing laptop ports. Discourage pressing the dongle's multifunction reset/DFU button.
+- **Dongles are interchangeable spares, NOT stateless:**
+  - Cryptographic identity and tournament keys live on the laptop (never in the dongle).
+  - However, each Waveshare dongle holds mutable flash settings — and its **factory default is Channel 18 (868 MHz, EU band) in transparent mode**.
+  - Shinpanda must treat any newly attached serial port as unknown-state and run a strict state machine (`Disconnected → Port identified → +++\r\n config mode → Firmware & profile verified → Data mode → Authenticated peer reachable`), failing closed if any step is uncertain. Never transmit blindly on an unverified port.
+- **Pure-Go (`CGO_ENABLED=0`) serial caution:**
+  - `go.bug.st/serial/enumerator` requires cgo/IOKit on macOS. Use pure-Go port discovery (macOS `/dev/cu.*`, Linux `/dev/serial/by-id` + permissions check, Windows COM registry/SetupAPI) with explicit manual port selection fallback, and test on real non-admin Windows, macOS, and Pop!_OS laptops. Never blindly probe unrelated serial peripherals with `AT` commands.
 
 ---
 
-## 2. Topology & Multi-Transport Priority
+## 2. Topology, Bandwidth Reality & Multi-Transport Coordination
 
 - **Star (Hub & Spoke) only for v1 — no ad-hoc mesh:**
-  - **Head Table (Main)** is the hub (radio address `0x0001`).
-  - **Courts / Helpers / TVs** get sequential addresses (`0x0002`, `0x0003`, …) and talk directly to the Head Table.
-  - No routing tables, no multi-hop relay loops, no doubled airtime. If a remote court is ever truly out of RF range, existing **USB update packs** (`.ktpack`) are the zero-surprise fallback.
-- **Collision & loss handling:**
-  - Courts push new signed events immediately using `AT+LBT=1` + small random jitter, expecting a 1-packet ACK (retry with backoff if missed).
-  - Head Table sends a quiet periodic **heartbeat/digest** (~5–10 s when idle) carrying its version vector; any peer behind pulls missing events automatically.
-- **Automatic transport failover (zero mode switches for volunteers):**
-  - LAN WebSocket, LoRa serial, and USB packs all feed the **same idempotent `Import(events)` merge path** (`internal/core`).
-  - If LAN is connected, use LAN (keeps 915 MHz airtime free and bulk syncs instant); if LAN is absent or silent for >5 s, LoRa takes over seamlessly.
-- **Standby Main promotion:**
-  - If the Main laptop fails, a pre-enrolled **Head table (Helper / Standby)** laptop promotes itself to Main in 1 click (`MainChanged`), takes over hub heartbeats, and continues running the event (D32).
+  - **Head Table (Main)** is the hub (`0x0001`). Courts/helpers talk only to Main.
+  - Note: Hub-and-spoke removes routing complexity, **not** downlink fan-out (a 3-frame Court A result relayed individually to B and C costs 9 data frames + ACKs).
+- **Measured payload sizes (from `internal/store/testdata/phase1d-300.json.gz`, 1,652 signed events):**
+  - Full 300-competitor event gzipped JSON: **~255 KB** (~1,205 frames at 212 B payload).
+  - Median `MatchEnded`: **505 B** (3 frames). Median `ResultCorrected`: **568 B** (3 frames). Median competitor registration: **320 B** (2 frames). Median stage draw: **~2,045 B** (10 frames).
+  - Idealized single 240-byte LoRa air frame at SF7/BW500/CR4/5 ≈ **95 ms** before module buffering, LBT, serial transfer, ACKs, or retries.
+  - **Operational consequence:** Never use LoRa for the initial bulk tournament seed during normal setup — seed via LAN or USB `.ktpack` first, then run LoRa for live deltas. Never transmit bout clock ticks over LoRa.
+- **Traffic priority queues & Radio Rescue Mode:**
+  1. Authority changes (`MainChanged`, `CourtDeviceChanged`) and confirmed results.
+  2. Court assignments, corrections, and bracket dependencies.
+  3. Live marks.
+  4. Background history reconciliation.
+  5. Diagnostics.
+  - Under RF degradation, **Radio Rescue Mode** suspends tiers 3–5 so confirmed results, corrections, and court moves never stall behind cosmetic traffic.
+- **Contention & failover hygiene:**
+  - Hardware `AT+LBT=1` reduces (does not eliminate — hidden nodes exist!) collisions. Use randomized backoff, one outstanding transfer per peer, bounded retries, and Main-driven polling if bench tests show contention.
+  - Do **not** infer LAN failure from 5 seconds of silence; track authenticated peer liveness and confirmed sync progress independently with hysteresis, and use a version-vector digest exchange on LAN recovery instead of replaying radio queues.
+  - Note: Signed USB `.ktpack` export/import is part of the Phase 3 sync deliverable (`ROADMAP.md`), not yet implemented in Phase 2 — build it alongside the shared `internal/sync` layer.
 
 ---
 
-## 3. Station Roles & Joining Flow
+## 3. Station Roles, Enrollment & Authorization Matrix
 
-### Plain-language station roles
-1. **Head table (Main):** Creates draws, assigns courts, approves joining stations, exports final results.
-2. **Head table (Helper / Standby):** Assists with registration/check-in/paper checks, views all courts, and can promote to Main in 1 click.
-3. **Timing & scoring:** Assigned to a specific court (`Court A`, `Court B`, `Court C`, `Court D`…) for live scoring, bout clock, and paper entry.
-4. **TV display (read-only):** External scoreboard / reporting board (`/display`); never writes events.
+### Plain-language station roles (enforced in `internal/core` replay, not just React UI)
+| Capability | Main | Designated Standby | Helper | Active Court | Spare Court | Remote TV |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Enroll / revoke stations | Yes | No | No | No | No | No |
+| Reassign court ownership | Yes | No | No | Request | Request | No |
+| Record court scores/results | Existing rules | No | No | Own court only | No | No |
+| Register / check in | Yes | Yes | Explicit grant | Existing policy | No | No |
+| Emergency promote to Main | — | Yes (1 designated) | No | No | No | No |
+| Receive full private tournament log | Yes | Yes | As authorized | As authorized | As authorized | **No** (public projection only) |
 
-### Over-the-air join (primary flow — zero USB required)
-1. **Head Table** clicks **Host / Allow joining** → displays a **6-character join code** (Crockford Base32, e.g. `K7M-4PX`, 10-minute TTL).
-2. **Joining laptop** plugs in its LoRa dongle (auto-detected — no COM port, baud rate, or frequency setup), clicks **Join event**, and fills in three simple fields:
-   - **Station name:** e.g. `Court B` *(placeholder: `e.g. Court A, Court B, Head table 2`)*
-   - **Requested role:** `Timing & scoring` (default) / `TV display (read-only)` / `Head table (helper / standby)`
-   - **Join code:** `K7M-4PX`
-3. Joining laptop derives the 915 MHz channel deterministically from the join code, generates its local Ed25519 keypair + ephemeral X25519 key, sends the join request, and displays a **4-digit check code** (`4821`).
-4. **Head Table** shows a clear approval card:
-   > **`Court B`** wants to join as **`Timing & scoring`** *(Check: `4821`)*  
-   > Role: `[ Timing & scoring ▼ ]` · Court: `[ Court B ▼ ]` *(pre-filled from request; editable by organizer)*  
-   > **`[ Approve ]`**  `[ Decline ]`
-5. Clicking **Approve** signs the device enrollment (`DeviceEnrolled` + `CourtDeviceChanged`), encrypts the tournament's 256-bit radio key via X25519, assigns a 2-byte radio address, and syncs the event.
-
-### USB stick bootstrap (fast bulk seed & fallback)
-- Produces the exact same enrolled trust state via `.shinpanda-enroll` + initial snapshot.
-- Especially useful for large 200–300 competitor tournaments (~100–150 KB compressed: **~2 s via USB** vs ~90–120 s per court over LoRa), after which live scoring deltas (~150–300 B, **~60–180 ms**) flow over LoRa all day.
+- **Enrollment in v1: USB (`.shinpanda-enroll`) and authenticated LAN first; defer over-the-air LoRa pairing until ordinary sync is proven.**
+  - Enrollment binds: tournament ID, bootstrap trust root, station Ed25519 public key, station `DeviceID`, friendly station name (e.g. `Court B`, `Head table 2`), assigned role/court, and authorization revision.
+  - The joining laptop pre-fills its **station name** and **requested role** (`Timing & scoring`, `TV display (read-only)`, `Head table (helper)`), so the Head Table approves in 1 click while retaining final signed authority to adjust role/court.
+  - If over-the-air radio pairing is added later, use a fixed commissioned RF channel (never tie channel selection to rotating join codes) and a proper transcript-bound PAKE (e.g. SPAKE2, RFC 9382) with key confirmation and explicit matching check code on both screens *after* both sides contribute.
 
 ---
 
 ## 4. Multi-Laptop Courts (Battery Swaps & Shift Handoffs)
 
-Multiple **Timing & scoring** laptops may be enrolled for the same court (e.g. `Court D (Laptop 1)` and `Court D (Laptop 2)` when there is no power outlet at Court D or volunteers rotate shifts):
+Multiple **Timing & scoring** laptops can be enrolled for the same court (e.g. `Court D (Laptop 1)` and `Court D (Laptop 2)` when there is no power at Court D), respecting `internal/core`'s Main-authority model:
 
-- **One Active Scorer per court at a time:** Both laptops stay live-synced, so Laptop 2 always has the current bout, marks, and queue ready.
-- **Calm standby bar on the non-active laptop:**
-  > *Court D is currently scored on **Court D (Laptop 1)** (synced 2s ago).* **`[ Take over Court D ]`**
-- **1-click handoff between bouts (no trip to Head Table):**
-  - Clicking **`Take over Court D`** emits a signed `CourtDeviceChanged` event.
-  - Laptop 2 immediately becomes the active scorer ready to call the next bout; Laptop 1 automatically switches to read-only *"Court D moved to Laptop 2"* so two volunteers can never double-score.
-  - *(Note: Seamless live mid-bout clock handoff is deferred to a future pass — normal battery/shift swaps happen between bouts. In an unexpected mid-bout crash, synced marks are already on Laptop 2 and the volunteer can enter remaining time or use a physical stopwatch.)*
-- **Unplugging/moving a single dongle:** If Court D only has one dongle and Laptop 1's battery is dying, unplug the dongle from Laptop 1, plug it into Laptop 2 (Shinpanda reconfigures it in ~300 ms), and click **`Take over Court D`**.
-- **Dead-battery / offline crash:** **`Take over Court D`** still works immediately when Laptop 1 is offline, displaying *"Last sync from Laptop 1 was Xs ago"* so the volunteer can check the score against paper. Any late-reconnecting conflicting marks are flagged for review without silently breaking brackets.
-
----
-
-## 5. Security & Privacy on Open 915 MHz RF
-
-Anyone within 1–5 km with an SX1262 can listen to or transmit on 915 MHz. Because tournaments include youth/junior names and injury (*kiken*) notes:
-
-- **Confidentiality (Application-Layer AEAD):** Encrypt every LoRa frame payload in Go with **ChaCha20-Poly1305** using a per-tournament 256-bit radio key + unique nonces (`srcAddr || frameCounter`). Do not rely on Waveshare's undocumented `AT+KEY` alone.
-- **Integrity & Authority:** Every synced event retains its **Ed25519 signature** from an enrolled station key (`internal/core`). Joining laptops can *request* a role, but only the Head Table's signed approval grants authority. Tampered or unenrolled packets are dropped/quarantined.
-- **Pairing security:** Never encrypt the permanent radio key directly under the 6-char join code (vulnerable to offline brute-force if sniffed). Use ephemeral **X25519** key exchange authenticated by the **4-digit visual check** on Head Table before clicking Approve.
-- **Replay & DoS resilience:** Monotonic per-sender `frameCounter` rejects RF replays; `internal/core` is already idempotent on `(DeviceID, Seq)`. Against physical RF jamming, local-first SQLite + USB packs ensure scoring never stops.
+- **Explicit assignment generations (fixing the ABA bug):** Extend `CourtDeviceChanged` with a monotonic court assignment generation and expected previous assignment reference; bind court scoring events to the assignment generation under which they were recorded so `L1 → L2 → L1` cannot confuse delayed events.
+- **Normal between-bout handoff (no walk to Head Table):**
+  1. Laptop 1 finishes and confirms the current bout, then clicks **Hand over Court D** (immediately locking local scoring).
+  2. Main receives Laptop 1's final committed events + handoff request and signs the new `CourtDeviceChanged` generation for Laptop 2.
+  3. Laptop 2 receives the signed reassignment + preceding history and displays **You are scoring Court D**.
+- **Emergency handoff (Laptop 1 dies / battery gone):**
+  - **No unrestricted offline takeover** (an unreachable Laptop 1 cannot be locked remotely and would cause silent double-scoring).
+  - Main explicitly authorizes replacement to Laptop 2 after showing the last durably received bout from Laptop 1 so the volunteer verifies against the paper sheet.
+  - If Main is also unreachable, continue on paper or isolated local capture for later human reconciliation.
+- **Honest readiness labels (including single-dongle cold spares):**
+  - `Ready to take over` (connected + caught up) · `Catching up` · `Last synced at HH:MM` (offline cold spare) · `Paper recovery required`.
+- **Clock on unexpected mid-bout swap:** Do not sync timer ticks over LoRa. If a takeover happens mid-bout, show *"Time remaining unknown — check with timekeeper"* and require explicit confirmation while preserving synced marks and Encho period.
 
 ---
 
-## 6. Wire Framing & Build Order
+## 5. Security, Framing & Durable Sync Semantics
 
-- **Wire format (v1):** Keep **gzipped JSON of existing Ed25519-signed envelopes** (identical to LAN & USB sync — one merge path, zero codec drift), chunked into ≤240-byte LoRa frames:
-  `[Magic(1) | VerFlags(1) | Src(2) | FrameCounter(4) | StreamID(2) | ChunkIdx(1) | TotalChunks(1) | Ciphertext(≤212) | Poly1305Tag(16)]`
-  *(Compact CBOR/binary wire encoding remains deferred unless real 4-node gym testing shows single-frame optimization is needed.)*
-- **Implementation sequence once the 4 dongles arrive:**
-  1. **`cmd/lora-bench` (Hardware Bench CLI):** Pure-Go serial auto-detection (`CGO_ENABLED=0`), Waveshare AT configuration (`SF7`, `BW500`, `LBT=1`, `RSSI=1`, `MODE=2`), and a 4-node bench test measuring latency, packet loss, LBT collisions, and RSSI indoors.
-  2. **`internal/sync` (Transport-Agnostic Sync Engine):** Shared version-vector exchange + chunked AEAD LoRa transport + LAN WebSocket transport + USB `.ktpack` import/export.
-  3. **Enrollment & Head Table UI:** Host/Join screens (station name + requested role + 6-char code + 4-digit check), Stations dashboard with live RSSI/last-seen status, court work assignment, and 1-click **`Take over Court`** handoff.
+- **Per-station directional session keys (no tournament-wide shared radio key):**
+  - Star topology makes this clean: Main establishes an authenticated link session with each station using fresh directional **ChaCha20-Poly1305** keys (12-byte RFC 8439 nonce derived from session-scoped monotonic counter, authenticated header AAD, rekey on restart or counter exhaustion — restored backups can never reuse a nonce).
+  - Every tournament event keeps its **Ed25519 signature** end-to-end.
+- **Bounded replay window:** Track a sliding replay window per authenticated link session (authenticating before advancing window state) so out-of-order frames (`100 → 102 → 101`) are accepted instead of dropped.
+- **Serial & batch framing (fixing the 54 KB limit and stream boundaries):**
+  - Disable Waveshare RSSI suffix initially (validate exact encoding in `cmd/lora-bench` before ever enabling).
+  - Transfer **bounded event batches** (never one monolithic 255 KB transfer with a 1-byte chunk counter), with explicit frame lengths + COBS resynchronization on the serial stream, bounded write queues (avoiding 960 B cache overflow), and strict compressed/decompressed size caps (zip-bomb protection).
+- **Clear ACK meaning & volunteer-friendly status:**
+  - Separate transport receipt from durable verified persistence on Main.
+  - Show volunteers a plain paper-reconciliation footer instead of raw dBm gauges:
+    > **Court B · Last saved here: B-18 · Last received by Main: B-17 · 1 waiting to send — keep scoring**
+  - Keep RSSI, retries, and serial counters inside a diagnostic drawer.
+- **Quarantine safety & gap repair:** Guard `Log.Add` against untrusted quarantine ID-poisoning/storage exhaustion; use `internal/core/version.go` contiguous vectors with bounded targeted gap repair and periodic history digest checks (never silently resolve `ErrIDConflict`).
+
+---
+
+## 6. Build & Validation Sequence
+
+1. **Gate 0 — Hardware & ISED certification check:** Verify exact Waveshare SKU certification on Canadian REL and inspect factory firmware/defaults.
+2. **`cmd/lora-bench` (Stage A + B):**
+   - Stage A: firmware/USB IDs, non-admin OS port permissions (Windows/macOS/Linux), `+++` config persistence, real packet/cache limits, RSSI suffix format, USB-C adapter stability.
+   - Stage B: 4-node tests with real fixture-sized payloads (3 simultaneous results, missing middle chunk, lost ACK, USB unplug mid-TX, Main restart, 20-min partition catch-up, 8-hour soak). Target: 0 silent drops, 0 duplicate projections, p95 durable result delivery < 3 s.
+3. **Core authority + `internal/sync` (LAN + signed USB `.ktpack` first):** Implement `DeviceEnrolled` projection, authorization matrix, court assignment generations, durable `Import`, and pass the Phase 3 6-court convergence gate over LAN/USB.
+4. **Shadow LoRa tournament run:** Run all 4 LoRa dongles alongside LAN/paper at a real club day/taikai (generating an end-of-day delivery & latency report, plus using the 4th dongle for pre-event venue walk-testing) before making LoRa a live tournament transport.

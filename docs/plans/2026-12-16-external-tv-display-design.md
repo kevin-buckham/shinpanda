@@ -1,70 +1,77 @@
 # External Court TV & Display Setup Design
 
-**Date:** 2026-12-16  
-**Status:** Design agreed — `/display` live TV route is shipped (`87b1e78`, `c2b19af`, `b78de91`); OS display detector, dedicated setup section, and 1-click `Send to TV` placement are queued next.  
-**Guiding principle:** Keep Shinpanda a single portable `CGO_ENABLED=0` binary with one scoreboard UI across HDMI, LAN, and future LoRa TVs, while removing the real-world gym stumbling blocks (mirrored monitors, dragging/misaligning windows, and accidental spectator coaching).
+**Date:** 2026-12-16 *(revised after Codex `gpt-6.3-astra` Devil's Advocate review — see [2026-12-16-codex-astra-da-review.md](2026-12-16-codex-astra-da-review.md))*  
+**Status:** Design revised — browser-based `/display` is shipped; public projection API, correctness/freshness fixes, Wake Lock, calibration test card, and desk remote controls are the immediate priority.  
+**Guiding principle:** One portable `CGO_ENABLED=0` binary, one HTML/CSS scoreboard everywhere, zero false calls or leaked private desk data, and simple manual-first HDMI ergonomics.
 
 ---
 
-## 1. Kendo Etiquette & Live Scoreboard Behaviour (Shipped)
+## 1. Architecture: Browser-Based `/display` + Dedicated Public Projection API
 
-- **Bout countdown clock hidden by default (D38):** Public countdown timers invite illegal sideline coaching (*"20 seconds left, hold on!"*). `/display` hides remaining bout time by default, showing only the local time of day and a clean `ENCHO` badge during overtime. An opt-in `Clock: Show timer` selector (or `?clock=1`) remains in the presenter bar for casual club drills.
-- **Post-bout `FINAL` hold:** Confirming a bout keeps the completed scoreboard visible (final marks, score, gold `FINAL` banner, and `WINNER` badge) while competitors perform *sonkyo* and bow out. Calling the next bout transitions automatically; a `Clear result` button in the presenter bar allows clearing during breaks.
-- **Two layouts × two visual styles:**
-  - **Layouts:** `Score-first` (split live scoreboard + On deck bar, hiding empty On deck on single-match club sessions) and `Call-first` (large reporting table on top with Red/White tasuki badges + live bout below).
-  - **Styles:** `Modern Aizome` (low-glare deep bogu navy + lacquer red + crisp white + antique gold) and `AJKF Classic` (traditional formal paper/red/white split with center 3-slot underlined ledger and circled first ippon).
-- **Independent hall orientation & circle rule:** Presenter bar lets the TV reverse Red/White left-to-right independently of the table's `Flip view`, switch `1st / side` vs `1st / bout` circling, press `F` for Fullscreen, and press `P` to hide/show controls.
+We keep **browser-rendered `/display`** (D22, D43) rather than a native WKWebView / WebView2 binary or Chromium `--app` window-positioning hacks, with two critical architectural boundaries:
 
----
-
-## 2. Why Browser-Based (Option 2) Instead of a Native Mac/Windows GUI Binary
-
-We explicitly chose **browser-rendered `/display` + OS-assisted setup** over a native WKWebView / WebView2 / Go GUI window:
-
-- **Preserves `CGO_ENABLED=0` single-machine cross-builds:** No Xcode SDKs, WebView2 runtime installers, WebKitGTK version breakage, or extra notarized binaries.
-- **One scoreboard codebase everywhere:** The exact same `/display` UI drives:
-  1. An HDMI TV/projector plugged straight into a **Timing & scoring** laptop (zero extra hardware or LoRa dongle), AND
-  2. A standalone **TV display (read-only)** device (spare laptop, mini PC, or Raspberry Pi) over LAN or LoRa in Phase 3.
-- **Avoids Wayland & `--app` traps:** Modern Linux (Wayland / Pop!_OS) blocks native apps from choosing monitor placement anyway, and Chromium's `--app --window-position` breaks when the user's browser is already running.
+1. **Minimized, Court-Scoped Public API (`GET /api/display/{sessionID}` with optional `?court=<courtID>`):**
+   - `/display` must **never** read the full private session API or replicate the full private tournament log to remote TVs.
+   - The public display projection exposes **only** authorized public state for the selected court:
+     - Court name/ID, session title, division/round label, formal-event flag, mark notation, server timestamp, and monotonic state revision.
+     - Active bout on **this court only** (public display names, marks sanitized to `{side, type, torikeshi}`, `scoreKnown`, `encho`).
+     - Held last completed bout on **this court only** (preventing Court B's finished match from hijacking Court A's TV in multi-court mode).
+     - Server-classified reporting queue (`report_now`, `on_deck`, `awaiting`) so the TV **never** promotes a withdrawn, away, conflicted, or unresolved competitor to `NEXT`.
+   - **Explicitly excluded from public display payloads:** injury/kiken causes, volunteer full names/initials, correction histories/reasons, registration contact info, unrelated courts/sessions, and keys.
+2. **Authoritative Server State + Local `BroadcastChannel` Acceleration:**
+   - `BroadcastChannel('shinpanda.live')` accelerates same-laptop HDMI updates and carries transient desk presentation commands (`Show score`, `Show calls`, `Calibration card`, `Privacy screen`, `Clear result`).
+   - All fetches use request cancellation (`AbortController`) + session/court/revision guards so out-of-order responses can **never** regress a `1–0` score back to `0–0` or bleed across sessions.
 
 ---
 
-## 3. Cross-OS Display Detection (`internal/displaycheck` + `GET /api/displays`)
+## 2. Kendo Etiquette, Truthfulness & Legibility Rules
 
-Because Shinpanda runs a native Go server locally, it can inspect the physical display arrangement (pure Go, `CGO_ENABLED=0`) and combine that with the browser's `window.screen.isExtended`:
-
-| OS | Detection method | Distinguishes |
-| --- | --- | --- |
-| **Windows** | Pure-Go `user32.dll` (`GetSystemMetrics(SM_CMONITORS)` + `QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS)`), <2 ms, no console flash | `single`, `mirrored` (2+ active paths sharing 1 source), `extended` |
-| **macOS** | Built-in `system_profiler SPDisplaysDataType -json` (3s timeout) | `single`, `mirrored` (`spdisplays_mirror: spdisplays_on`), `extended`, display names & resolutions |
-| **Linux** | Pure-Go `/sys/class/drm/card*-*/status` + `xrandr --listmonitors` (when X11/XWayland available) + browser `screen.isExtended` fallback for pure Wayland | `single`, `mirrored` (2+ connected DRM outputs with `isExtended === false` or identical offsets), `extended` |
-
-All OS errors degrade safely to `mode: "unknown"`, letting browser `screen.isExtended` and plain setup instructions still work cleanly.
-
----
-
-## 4. Dedicated "TV & Display Setup" Section + 1-Click "Send to TV"
-
-### Dedicated Setup Section (in Laptop Status modal + `/display` helper strip)
-- **Live status readout:** Shows detected mode (`Only 1 screen`, `Mirrored`, or `Extended — Ready`), connected display names, and a **`Re-check`** button.
-- **Exact OS-specific guidance when Single or Mirrored:**
-  - **Windows:** *"Press `Win + P` and choose **Extend**."*
-  - **macOS:** *"Open **System Settings → Displays** (or Control Center → Screen Mirroring) and switch from Mirror to **Extended Display**."*
-  - **Linux:** *"Open **Settings → Displays → Join Displays** (or press `Super + P`)."*
-- **Auto-hiding strip inside `/display`:** Appears automatically below the presenter bar only when `single` or `mirrored` (or when clicking **`TV setup`**), and hides automatically once Extended + Fullscreen or when pressing `P`.
-
-### 1-Click "Send to External TV" Placement
-1. **Chrome & Edge (Windows / macOS / Linux — covers all Windows Edge laptops and most Mac/Linux setups):**
-   - Uses the browser **Window Management API** (`window.getScreenDetails()`): requests display permission once, finds the non-primary monitor's exact bounds, opens `/display` directly onto Monitor 2, and enters borderless fullscreen (`requestFullscreen({ screen: externalScreen })`).
-   - Eliminates dragging, misaligning, resizing, and stray URL bars in one click.
-2. **Graceful fallback (Safari / Firefox / declined permission):**
-   - Opens `/display` in a **detached popup window** (`window.open(..., 'popup=yes,width=1280,height=720')`) so volunteers just drag one window onto the TV and press **`F`** (fluid `100vw × 100svh` layout guarantees clean framing on any aspect ratio).
-3. **Optional future Windows fallback (only if needed after real venue testing):**
-   - Pure-Go `user32.dll` (`SetWindowPos`) can snap any browser window titled `"Shinpanda · Court Display"` straight onto Monitor 2 without cgo or a second binary.
+- **Hidden public countdown by default (D38):** Public countdowns can encourage sideline time-coaching.
+  - Formal tournaments (`mode === "taikai"`): public countdown is locked off on `/display` (cannot be accidentally carried over from a club practice `localStorage` flag or `?clock=1`).
+  - Club drills: temporary per-tab opt-in only (not persisted across sessions), and **never** synthesized from `durationSeconds` if the desk's live clock is unavailable.
+  - During overtime, display a calm **`ENCHO`** indicator without revealing remaining seconds.
+- **Never invent scores (`ScoreKnown`):**
+  - Winner-only paper records (`scoreKnown === false`) display the winner and decision cleanly with score digits omitted — never a fabricated `0–0`.
+- **Honest post-bout hold (`BOUT COMPLETE`):**
+  - Keep the completed bout on screen while competitors perform *sonkyo* and bow out, labeled **`BOUT COMPLETE`** (respecting paper's official authority under `DESIGN.md:356`), until the next bout starts or the desk clicks **`Clear result`** (persisted in `sessionStorage` so reload doesn't resurrect cleared results, and truly cleared from the idle view too).
+- **Consistent hall orientation:**
+  - `Left side` (`Red` vs `White`) applies consistently across the live scoreboard, the idle "Up next" card, and the reporting order columns — independent of the table's `Flip view`.
+- **Never truncate recorded reality:**
+  - The AJKF ledger expands past 3 slots cleanly if more than 3 marks are recorded on a side.
+- **Quiet formal presentation & projector legibility:**
+  - No audio, no flashing, no celebratory effects, no private injury causes.
+  - Selectable **5% overscan safe margin** for gym projectors, high-contrast Red/White text + colour encoding, and offline-verified mark/kanji/kana glyphs.
 
 ---
 
-## 5. Live Sync Path
+## 3. Freshness, Recovery & Power Hygiene
 
-- **Same laptop (HDMI today):** Instant 0 ms updates via `BroadcastChannel('shinpanda.live')` + `localStorage` sync between Table Desk and `/display`, backed by 1.5 s polling of `GET /api/sessions/{id}`.
-- **Remote / standalone TV (Phase 3 LAN / LoRa):** Opens the same `/display` view against the local Shinpanda node enrolled as **`TV display (read-only)`**, fed by the shared event sync engine (`2026-12-16-lora-multicourt-design.md`).
+- **Never let a moving wall clock hide a frozen scoreboard:**
+  - Track heartbeat/server-fetch freshness independently of when the last point was scored (an uneventful 3-minute bout is normal!).
+  - After brief fetch failures (>6 s): show a subtle **`UPDATES DELAYED`** badge with last verified time.
+  - After prolonged outage (>20 s): show a prominent **`CHECK WITH COURT DESK`** banner and suppress reporting calls so stale names are never called.
+- **Screen Wake Lock:** Acquire `navigator.wakeLock.request('screen')` while `/display` is visible and re-acquire on `visibilitychange` (with a clear advisory if unsupported, plus OS sleep/Do Not Disturb reminders in the physical checklist).
+- **Fullscreen & key hygiene:** Handle `requestFullscreen()` rejections explicitly with a clickable recovery prompt, track `fullscreenchange`, and ignore repeated keydown events on `F` / `P`.
+- **Loopback port stability (follow-up):** Because `127.0.0.1:0` picks a new ephemeral port on every launch, browser origin-scoped permissions and `localStorage` reset across restarts. Long-term display preferences belong in server config (with an optional stable preferred loopback port + safe collision fallback).
+
+---
+
+## 4. Practical Volunteer Setup: Calibration Card + Desk Remote Controls (Instead of Heavy Native OS Detectors)
+
+Per Codex's DA review, we **defer cross-OS native display detection (`internal/displaycheck`)** and **permanently reject the fragile Windows `SetWindowPos` title-matching hack**:
+
+- **Why:** Native OS APIs (`system_profiler`, Linux `/sys/class/drm`, Windows clone groups) are brittle across Wayland, AirPlay, Sidecar, HDR, overscan, and wrong HDMI inputs — and still cannot verify what is actually visible on the gym TV.
+- **What actually solves the volunteer stumbling blocks (simpler & more reliable):**
+  1. **Control the TV from the Scoring Desk:** Compact desk controls (`[Score]`, `[Calls]`, `[Test card]`, `[Privacy]`, `[Clear]`) let volunteers manage the gym-facing TV without ever dragging a mouse onto the public monitor.
+  2. **One-Button Court Calibration & Privacy Test Card:** Displays 4 corner markers (`+`), huge **`COURT A`**, sample kanji/kana/triangles (`田中  MEN  △` / `KIM  KOTE  ◯`), `"SAMPLE DISPLAY · TEST ONLY"`, and two plain visual checks: *"Can you see all 4 corners? Is the scoring desk still private?"* — verifies HDMI cable, projector input, mirroring vs extending, overscan, CJK glyphs, and privacy in 5 seconds.
+  3. **Instant `Privacy` screen:** Blanks the TV to a calm court crest (`Shinpanda · Court A · Standby`) during HDMI setup, hotplug recovery, breaks, or disputes so junior registration or injury notes are never exposed.
+  4. **Detached popup window + optional Chrome/Edge `Send to TV`:** Open `/display` in a detached popup window (easy drag to TV + big **`Enter fullscreen`** button). Chrome/Edge `window.getScreenDetails()` is a purely optional progressive enhancement — never a guarantee.
+  5. **Simple OS cheat-sheet in the setup panel:** One-line Extend instructions (`Win + P` → Extend on Windows, System Settings → Displays on macOS, Settings → Displays → Join Displays on Linux) + reminder to turn on Do Not Disturb and plug into AC power.
+
+---
+
+## 5. Future Multi-Court Hall Enhancements (Phase 3+)
+
+- **Court-move TV banner:** When Main moves a pending bout from Court B to Court D, briefly show **`B-18 moved to Court D`** on both courts' TVs once verified.
+- **Calm multi-court hall overview:** Static table of all courts (`Court | Division | On court | Report now | Status`) — no scrolling tickers or auto-rotating slides.
+- **Remote TVs:** Subscribe to the minimized public projection API with revocable view-scoped credentials (never the raw tournament log).
