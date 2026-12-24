@@ -26,6 +26,65 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			return err
 		}
 	}
+	if e.Type == PaperVerified {
+		if m.Result == nil || !m.ResultEvent.Valid() {
+			return fmt.Errorf("paper verification requires a confirmed result")
+		}
+		if s.Courts[m.CourtID].DeviceID != e.ID.Device && e.ID.Device != main {
+			return fmt.Errorf("paper verification requires the owning court or main table")
+		}
+		p, err := decode[PaperVerification](e)
+		if err != nil {
+			return err
+		}
+		if p.ResultEvent != m.ResultEvent {
+			return fmt.Errorf("result has changed; verify the latest result against paper")
+		}
+		m.PaperVerifiedResult = p.ResultEvent
+		m.PaperVerifiedBy = strings.TrimSpace(e.Operator)
+		m.PaperVerifiedNote = strings.TrimSpace(p.Note)
+		s.setMatch(m)
+		return nil
+	}
+	if e.Type == BoutStartCancelled {
+		if m.Result != nil || !m.Started {
+			return fmt.Errorf("cancel start requires an active unconfirmed bout")
+		}
+		if s.Courts[m.CourtID].DeviceID != e.ID.Device && e.ID.Device != main {
+			return fmt.Errorf("cancel start requires the owning court or main table")
+		}
+		if _, err := decode[BoutStartCancellation](e); err != nil {
+			return err
+		}
+		if scheduled, ok := s.Schedule[m.ID]; ok {
+			scheduled.Called = false
+			scheduled.ParticipantConflict = false
+			s.Schedule[m.ID] = scheduled
+			s.deleteMatch(m.ID)
+			s.refreshSchedule(e.ID)
+			return nil
+		}
+		m.Started = false
+		m.Called = false
+		m.KeepOrder = false
+		m.StartEvent = EventID{}
+		m.StartHLC = HLC{}
+		m.Scorecard = nil
+		m.ScorecardEvent = EventID{}
+		m.LiveScore = BoutScore{}
+		m.Score = BoutScore{}
+		m.Rules = nil
+		m.RulesRecorded = false
+		if s.Stages[m.StageID].Kind == FreeMatches {
+			if s.OmittedMatches == nil {
+				s.OmittedMatches = map[EntityID]bool{}
+			}
+			s.OmittedMatches[m.ID] = true
+		}
+		s.setMatch(m)
+		s.refreshSchedule(e.ID)
+		return nil
+	}
 	resultEdit := e.Supersedes != nil && m.Result != nil && *e.Supersedes == m.ResultEvent
 	liveEdit := e.Type == ScorecardCorrected && m.Result == nil
 	mainEdit := e.ID.Device == main && (resultEdit || liveEdit && m.ScorecardEvent.Valid())
@@ -126,18 +185,45 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		if s.Competitors[p.RedID].ID == "" || s.Competitors[p.WhiteID].ID == "" {
 			return fmt.Errorf("participant correction references an unknown competitor")
 		}
-		for _, mark := range m.Scorecard {
+		beforeSwap := m.revision()
+		oldRed, oldWhite := m.RedID, m.WhiteID
+		marks := slices.Clone(m.Scorecard)
+		if p.KeepMarksWithSide && p.RedID == oldWhite && p.WhiteID == oldRed {
+			for i := range marks {
+				switch marks[i].CompetitorID {
+				case oldRed:
+					marks[i].CompetitorID = p.RedID
+				case oldWhite:
+					marks[i].CompetitorID = p.WhiteID
+				}
+			}
+		}
+		for _, mark := range marks {
 			if mark.CompetitorID != "" && mark.CompetitorID != p.RedID && mark.CompetitorID != p.WhiteID {
 				return fmt.Errorf("existing scorecard marks belong to a competitor outside the corrected pairing")
 			}
 		}
 		m.RedID = p.RedID
 		m.WhiteID = p.WhiteID
+		m.Scorecard = marks
 		score, err := tallyCard(m, m.Scorecard, EventID{})
 		if err != nil {
 			return err
 		}
 		m.Score = score
+		swapNote := strings.TrimSpace(p.Note)
+		if swapNote == "" {
+			swapNote = "Swapped Red/White tasuki"
+		}
+		m.Corrections = append(m.Corrections, ScoreCorrection{
+			Source:      "swap",
+			Note:        swapNote,
+			Event:       e.ID,
+			Initials:    strings.TrimSpace(e.Operator),
+			Attribution: e.Attribution.clone(),
+			Before:      beforeSwap,
+			After:       m.revision(),
+		})
 	case ScorecardCorrected:
 		p, err := decode[ScorecardEdit](e)
 		if err != nil {
@@ -231,7 +317,13 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		op := strings.TrimSpace(e.Operator)
 		m.LatestOperator = op
 		if !resultEdit {
+			m.FirstResultEvent = e.ID
+			m.FirstResultHLC = e.HLC
 			m.ConfirmedOperator = op
+		} else {
+			m.PaperVerifiedResult = EventID{}
+			m.PaperVerifiedBy = ""
+			m.PaperVerifiedNote = ""
 		}
 		for _, flag := range result.Flags {
 			s.Diagnostics = append(s.Diagnostics, Diagnostic{e.ID, flag})
@@ -240,6 +332,20 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		if !resultEdit {
 			return fmt.Errorf("void must supersede the active result")
 		}
+		// Return the voided bout cleanly to the waiting list so voiding while
+		// another bout is active never leaves two active bouts on the same court,
+		// and voided paper results reappear in Up next.
+		if scheduled, exists := s.Schedule[m.ID]; exists {
+			scheduled.Called = false
+			s.Schedule[m.ID] = scheduled
+		}
+		m.Started = false
+		m.Called = false
+		m.KeepOrder = false
+		m.StartEvent = EventID{}
+		m.StartHLC = HLC{}
+		m.Rules = nil
+		m.RulesRecorded = false
 		m.Score = m.LiveScore
 		m.OfficialScorecard = nil
 		m.ResultSource = ""
@@ -248,6 +354,11 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		m.InjuryEvent = EventID{}
 		m.ResultEvent = EventID{}
 		m.ResultHLC = HLC{}
+		m.FirstResultEvent = EventID{}
+		m.FirstResultHLC = HLC{}
+		m.PaperVerifiedResult = EventID{}
+		m.PaperVerifiedBy = ""
+		m.PaperVerifiedNote = ""
 		m.ConfirmedOperator = ""
 		m.LatestOperator = ""
 	default:

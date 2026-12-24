@@ -64,6 +64,9 @@ const (
 	Substitution         EventType = "Substitution"
 	ParticipantCorrected EventType = "ParticipantCorrected"
 	ResultVoided         EventType = "ResultVoided"
+	BoutStartCancelled   EventType = "BoutStartCancelled"
+	DrawDiscarded        EventType = "DrawDiscarded"
+	PaperVerified        EventType = "PaperVerified"
 
 	CheckIn      EventType = "CheckIn"
 	NoShowCalled EventType = "NoShowCalled"
@@ -79,6 +82,7 @@ func (t EventType) Known() bool {
 		OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced,
 		MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken,
 		CompetitorEdited, CompetitorWithdrawn, Substitution, ParticipantCorrected, ResultVoided,
+		BoutStartCancelled, DrawDiscarded, PaperVerified,
 		CheckIn, NoShowCalled, Note:
 		return true
 	default:

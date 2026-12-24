@@ -123,7 +123,7 @@ type statusJSON struct {
 	WriteSyncSampleCount int      `json:"writeSyncSampleCount"`
 }
 
-func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, configErr error, quit func()) {
+func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, configErr error, quit func(), hasActive ...func() bool) {
 	var mu sync.Mutex
 	snapshot := func() statusJSON {
 		mu.Lock()
@@ -269,7 +269,14 @@ func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, confi
 		mu.Unlock()
 		http.Redirect(w, r, "/status", http.StatusSeeOther)
 	})
-	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) {
+		force := r.URL.Query().Get("force") == "1" || r.FormValue("force") == "1"
+		if !force && len(hasActive) > 0 && hasActive[0] != nil && hasActive[0]() {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = fmt.Fprintln(w, "A bout is currently underway. Return to the desk to finish or cancel it, or confirm Quit from the top bar.")
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = fmt.Fprintln(w, "Shinpanda has closed. You can close this tab.")
 		quit()
@@ -370,7 +377,12 @@ func run() error {
 		return nil
 	}
 	prefs, configErr := loadSettings(*config)
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	// Prefer a stable loopback port so browser preferences (theme, flip, TV settings,
+	// timer checkpoints) survive restarts; fall back to an ephemeral port if busy.
+	ln, err := net.Listen("tcp4", "127.0.0.1:41905")
+	if err != nil {
+		ln, err = net.Listen("tcp4", "127.0.0.1:0")
+	}
 	if err != nil {
 		releaseLock()
 		return fmt.Errorf("open local window: %w", err)

@@ -7,10 +7,11 @@ import (
 )
 
 // DisplayPreferences records organizer-selected presentation for the whole tournament.
-// Empty fields inherit the defaults ("as-written", "latin").
+// Empty fields inherit the defaults ("as-written", "latin", "match-first").
 type DisplayPreferences struct {
 	NameOrder    string `json:"name_order,omitempty"`
 	MarkNotation string `json:"mark_notation,omitempty"`
+	CircleRule   string `json:"circle_rule,omitempty"`
 }
 
 // Validate checks that any supplied display preferences are recognized.
@@ -20,6 +21,9 @@ func (d DisplayPreferences) Validate() error {
 	}
 	if d.MarkNotation != "" && d.MarkNotation != "latin" && d.MarkNotation != "kana" {
 		return errors.New("choose a valid scorecard notation")
+	}
+	if d.CircleRule != "" && d.CircleRule != "match-first" && d.CircleRule != "per-side" {
+		return errors.New("choose a valid first-point circle rule")
 	}
 	return nil
 }
@@ -31,6 +35,9 @@ func (d DisplayPreferences) Effective() DisplayPreferences {
 	}
 	if d.MarkNotation == "" {
 		d.MarkNotation = "latin"
+	}
+	if d.CircleRule == "" {
+		d.CircleRule = "match-first"
 	}
 	return d
 }
@@ -118,6 +125,7 @@ type TournamentSettings struct {
 	Display           *DisplayPreferences `json:"display,omitempty"`
 	Timing            *TimingBudget       `json:"timing,omitempty"`
 	AttributionPolicy *AttributionPolicy  `json:"attribution_policy,omitempty"`
+	ActiveDivision    *EntityID           `json:"active_division,omitempty"`
 }
 
 // Attribution returns the tournament's effective volunteer attribution policy.
@@ -174,6 +182,11 @@ func (s *TournamentState) applyTournamentSettings(e Event) error {
 			return err
 		}
 	}
+	if p.ActiveDivision != nil && *p.ActiveDivision != "" {
+		if s.Divisions[*p.ActiveDivision].ID == "" {
+			return errors.New("choose an existing division")
+		}
+	}
 	if p.Name != nil {
 		s.Tournament.Name = strings.TrimSpace(*p.Name)
 	}
@@ -187,6 +200,9 @@ func (s *TournamentState) applyTournamentSettings(e Event) error {
 		if p.Display.MarkNotation != "" {
 			s.Tournament.Display.MarkNotation = p.Display.MarkNotation
 		}
+		if p.Display.CircleRule != "" {
+			s.Tournament.Display.CircleRule = p.Display.CircleRule
+		}
 	}
 	if p.Timing != nil {
 		timing := *p.Timing
@@ -194,6 +210,9 @@ func (s *TournamentState) applyTournamentSettings(e Event) error {
 	}
 	if p.AttributionPolicy != nil {
 		s.Tournament.AttributionPolicy = *p.AttributionPolicy
+	}
+	if p.ActiveDivision != nil {
+		s.Tournament.ActiveDivision = *p.ActiveDivision
 	}
 	return nil
 }

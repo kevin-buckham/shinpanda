@@ -3,7 +3,18 @@ package core
 import (
 	"cmp"
 	"slices"
+	"strconv"
+	"strings"
 )
+
+func matchCodeNum(code string) int {
+	if i := strings.LastIndexByte(code, '-'); i >= 0 && i+1 < len(code) {
+		if n, err := strconv.Atoi(code[i+1:]); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
+}
 
 // ReportingBout keeps the schedule and its current entrants visible even while waiting.
 // For a fought pairing, Matches[ID] holds the participants and rules recorded by the court.
@@ -64,7 +75,7 @@ func (s TournamentState) DivisionReportingOrder(division EntityID) []ReportingBo
 		if stages[m.StageID] && s.Schedule[m.ID].ID == "" {
 			p := ScheduledMatch{
 				ScheduledMatchDefinition: ScheduledMatchDefinition{
-					ID: m.ID, StageID: m.StageID, CourtID: m.CourtID, Round: m.Round,
+					ID: m.ID, StageID: m.StageID, CourtID: m.CourtID, Round: m.Round, MatchCode: m.MatchCode,
 					Red: ScheduleSlot{CompetitorID: m.RedID}, White: ScheduleSlot{CompetitorID: m.WhiteID},
 				},
 				BoutParticipants: BoutParticipants{RedID: m.RedID, WhiteID: m.WhiteID}, Called: m.Called,
@@ -72,11 +83,31 @@ func (s TournamentState) DivisionReportingOrder(division EntityID) []ReportingBo
 			rows = append(rows, ReportingBout{p, ready[m.ID]})
 		}
 	}
+	latePoolOrder := map[EntityID]int{}
+	for _, lp := range s.LatePlacements {
+		if lp.Kind == LatePool || lp.Kind == LateNewPool {
+			for _, id := range lp.NewMatchIDs {
+				latePoolOrder[id] = len(latePoolOrder) + 1
+			}
+		}
+	}
+	stageMaxRound := map[EntityID]int{}
+	for _, row := range rows {
+		if latePoolOrder[row.ID] == 0 {
+			stageMaxRound[row.StageID] = max(stageMaxRound[row.StageID], row.Round)
+		}
+	}
 	latest := map[ladderDependency]int{}
 	phases := map[EntityID]reportingPhase{}
 	firstOpen := map[EntityID]reportingPhase{}
 	for _, row := range rows {
-		phase := reportingPhase{main: row.StageID, round: row.Round}
+		round := row.Round
+		if ord := latePoolOrder[row.ID]; ord > 0 {
+			// Keep late-added pool bouts after the original draw in placement order
+			// instead of sorting Round 0 ahead of Round 1.
+			round = stageMaxRound[row.StageID] + ord
+		}
+		phase := reportingPhase{main: row.StageID, round: round}
 		if main := s.Stages[row.StageID].ConsolationOf; main != "" {
 			phase = reportingPhase{main: main, round: s.latestMainRound(main, row.ID, latest), consolation: true}
 		}
@@ -96,9 +127,14 @@ func (s TournamentState) DivisionReportingOrder(division EntityID) []ReportingBo
 		}
 	}
 	slices.SortFunc(rows, func(a, b ReportingBout) int {
+		na, nb := matchCodeNum(a.MatchCode), matchCodeNum(b.MatchCode)
+		codeCmp := 0
+		if na > 0 && nb > 0 {
+			codeCmp = cmp.Compare(na, nb)
+		}
 		return cmp.Or(
 			phases[a.ID].compare(phases[b.ID]), cmp.Compare(a.StageID, b.StageID),
-			cmp.Compare(a.Round, b.Round), cmp.Compare(a.Position, b.Position), cmp.Compare(a.ID, b.ID),
+			cmp.Compare(a.Round, b.Round), cmp.Compare(a.Position, b.Position), codeCmp, cmp.Compare(a.ID, b.ID),
 		)
 	})
 	return rows

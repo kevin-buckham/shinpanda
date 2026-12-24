@@ -18,23 +18,24 @@ export function markSymbol(type, notation = 'latin') {
  * Projects canonical bout marks into an AJKF/IKF per-side scoreline.
  *
  * circleRule:
- *   - 'side': circle each side's first effective ippon (AJKF standard)
- *   - 'bout': circle only the first effective ippon of the entire bout
+ *   - 'match-first' | 'bout': circle only the opening ippon of the match (AJKF senko standard)
+ *   - 'per-side' | 'side': circle each side's first effective ippon
  *
  * Torikeshi marks are excluded from active points and circling.
  * Paired hansoku (every 2 fouls on a side) award a penalty ippon ('penalty' -> H / 反)
  * to the opponent in chronological order.
  */
-export function projectScoreline(marks = [], circleRule = 'side') {
+export function projectScoreline(marks = [], circleRule = 'match-first') {
   const scored = new Set()
   const penalties = { red: 0, white: 0 }
   const redPoints = []
   const whitePoints = []
   let enchoCount = 0
   let seenEncho = false
+  const perSide = circleRule === 'side' || circleRule === 'per-side'
 
   function isFirst(side) {
-    const first = circleRule === 'bout' ? scored.size === 0 : !scored.has(side)
+    const first = perSide ? !scored.has(side) : scored.size === 0
     scored.add(side)
     return first
   }

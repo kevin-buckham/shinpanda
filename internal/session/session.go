@@ -35,6 +35,9 @@ type Summary struct {
 	Mode                  string
 	Practice              bool
 	AttributionPolicy     string
+	ActiveDivision        core.EntityID
+	ActiveDivisionName    string
+	Revision              int64
 	Completed, Total      int
 	ActiveBout            string
 	Unavailable           string
@@ -59,8 +62,10 @@ type Bout struct {
 type View struct {
 	Board
 	Summary
-	Active  *Bout
-	History []Bout
+	Active      *Bout
+	ActiveBouts map[core.EntityID]*Bout  `json:"-"`
+	Courts      map[core.EntityID]string `json:"-"`
+	History     []Bout
 }
 
 // Service opens the local catalog and serializes court operations across browser windows.
@@ -406,7 +411,7 @@ func (s *Service) List() ([]Summary, error) {
 		sum, rev, dirty, err := s.summarizeEntryLocked(e.ID, e.Name, e.Date, e.seed, e.device, cached[e.ID].rev, cached[e.ID].data)
 		if err != nil {
 			sum = e.Summary
-			sum.Unavailable = err.Error()
+			sum.Unavailable = "Session file could not be opened."
 		} else if dirty {
 			updates = append(updates, summaryUpdate{rev: rev, summary: sum})
 		}
@@ -628,7 +633,7 @@ func (l *local) initialize(opts CreateOptions) error {
 			Timing:            &timing,
 		}},
 		{Type: core.CourtDefined, Payload: core.Court{ID: court, Name: "Court A", DeviceID: l.device}},
-		{Type: core.DivisionDefined, Payload: core.Division{ID: freeDiv, CourtID: court, Name: "Practice"}},
+		{Type: core.DivisionDefined, Payload: core.Division{ID: freeDiv, CourtID: court, Name: "Practice", Rules: core.RuleOverride{Tie: &core.TiePolicy{AllowHikiwake: true, EnchoLimit: -1, EnchoSeconds: 180}}}},
 		{Type: core.StageDefined, Payload: core.Stage{ID: stable(l.id, "stage"), DivisionID: freeDiv, Kind: core.FreeMatches, Name: "Free matches"}},
 		{Type: core.DivisionDefined, Payload: core.Division{ID: divisionID(l.id, "Juniors"), CourtID: court, Name: "Juniors", PlannedFormat: "round-robin"}},
 		{Type: core.DivisionDefined, Payload: core.Division{ID: divisionID(l.id, "Adults"), CourtID: court, Name: "Adults", PlannedFormat: "opening-split"}},
@@ -696,24 +701,46 @@ func (l *local) view() (View, error) {
 	if date == "" {
 		date = datePrefix(l.date)
 	}
+	rev, _ := l.db.Revision()
+	activeDiv := st.Tournament.ActiveDivision
+	activeDivName := ""
+	if activeDiv != "" {
+		if d, ok := st.Divisions[activeDiv]; ok {
+			activeDivName = d.Name
+		} else {
+			activeDiv = ""
+		}
+	}
+	courtsMap := make(map[core.EntityID]string, len(st.Courts))
+	for cid, c := range st.Courts {
+		courtsMap[cid] = c.Name
+	}
 	v := View{
 		Summary: Summary{
-			ID:                l.id,
-			Name:              st.Tournament.Name,
-			Date:              date,
-			Court:             st.Courts[courtID].Name,
-			CourtID:           courtID,
-			Mode:              st.Tournament.Mode,
-			Practice:          st.Tournament.Practice,
-			AttributionPolicy: string(st.Attribution()),
+			ID:                 l.id,
+			Name:               st.Tournament.Name,
+			Date:               date,
+			Court:              st.Courts[courtID].Name,
+			CourtID:            courtID,
+			Mode:               st.Tournament.Mode,
+			Practice:           st.Tournament.Practice,
+			AttributionPolicy:  string(st.Attribution()),
+			ActiveDivision:     activeDiv,
+			ActiveDivisionName: activeDivName,
+			Revision:           rev,
 		},
-		History: []Bout{},
+		ActiveBouts: make(map[core.EntityID]*Bout),
+		Courts:      courtsMap,
+		History:     []Bout{},
 	}
 	board, labels := boardAndLabelsFor(st)
 	v.Board = board
 	v.Total = len(v.Queue)
 	freeStage := stable(l.id, "stage")
 	for id, m := range st.Matches {
+		if st.OmittedMatches[id] {
+			continue
+		}
 		if m.StageID == freeStage {
 			v.Total++
 		}
@@ -730,23 +757,36 @@ func (l *local) view() (View, error) {
 			Match:          m,
 		}
 		if m.Result == nil {
+			boutCopy := b
+			if _, exists := v.ActiveBouts[m.CourtID]; !exists {
+				v.ActiveBouts[m.CourtID] = &boutCopy
+			}
 			// Only track active bouts owned by this desk's court so multi-court
 			// logs with concurrent bouts on other courts never fail to open.
 			if m.CourtID != courtID {
 				continue
 			}
-			if v.Active != nil {
-				return View{}, conflictError("multiple bouts underway on this court")
+			// If a merged or recovered log ever has two unconfirmed active bouts on
+			// one court, show the most recently started one instead of locking out the desk.
+			if v.Active == nil || core.CompareEventOrder(m.StartHLC, m.StartEvent, v.Active.Match.StartHLC, v.Active.Match.StartEvent) > 0 {
+				v.Active = &boutCopy
+				v.ActiveBout = b.ID
 			}
-			v.Active = &b
-			v.ActiveBout = b.ID
 			continue
 		}
 		v.History = append(v.History, b)
 	}
 	sort.Slice(v.History, func(i, j int) bool {
 		a, b := v.History[i].Match, v.History[j].Match
-		return core.CompareEventOrder(a.ResultHLC, a.ResultEvent, b.ResultHLC, b.ResultEvent) < 0
+		aHLC, aEvt := a.FirstResultHLC, a.FirstResultEvent
+		if !aEvt.Valid() {
+			aHLC, aEvt = a.ResultHLC, a.ResultEvent
+		}
+		bHLC, bEvt := b.FirstResultHLC, b.FirstResultEvent
+		if !bEvt.Valid() {
+			bHLC, bEvt = b.ResultHLC, b.ResultEvent
+		}
+		return core.CompareEventOrder(aHLC, aEvt, bHLC, bEvt) < 0
 	})
 	v.Completed = len(v.History)
 	return v, nil

@@ -80,9 +80,10 @@ Scoring (Match flow):
 Results and export (D27):
 - [x] Completed scorecards, correction history and division placements on the club desk
 - [x] Consolidated day summary across activities (including pool standings tables)
-- [x] Excel export (`.xlsx` via pure-Go stdlib OOXML): one sheet per activity plus Day Summary, All Bouts, and Roster
-- [x] CSV export (UTF-8 BOM, formula-injection safe)
-- [x] Print-friendly results page ("Print / Save as PDF")
+- [x] Excel export (`.xlsx` via pure-Go stdlib OOXML): one sheet per activity plus Day Summary, All Bouts, and Roster (with Public vs Private Organizer modes)
+- [x] CSV export (UTF-8 BOM, formula-injection safe, Public vs Private Organizer modes)
+- [x] Print-friendly results page ("Print / Save as PDF") and printable blank court sheets with permanent short match codes (`J-1`, `A-1`, …)
+- [x] "Mark as matching paper" reconciliation check & filters on Results (auto-cleared if corrected)
 
 Registration (Registration, D18):
 - [ ] Registration inbox with review step
@@ -90,7 +91,7 @@ Registration (Registration, D18):
 - [ ] Google Forms via downloaded sheet, plus a ready-made form template
 
 Other:
-- [ ] Automatic backup scheduling (Failure modes and recovery)
+- [x] Automatic backup after every confirmed result, manual "Back up now", and verified Restore (Failure modes and recovery)
 - [x] Interactive Whiteboard design draft for practice walkthroughs with roster paste, format and time comparisons, brackets, scoring and optional team activities.
 - [x] Whiteboard mode for the UVic walkthrough: two-door Welcome (*Quick bouts* vs *Plan a taikai*), immediate scoring, roster paste, late-arrival placement, and tournament organization during the session.
 - [x] Practice mode: sample 8-competitor club tournament, sandbox marking, one-button reset, guided 5-step checklist (D5)

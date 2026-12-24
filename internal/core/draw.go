@@ -476,3 +476,93 @@ func (s *TournamentState) separateDojos(order []EntityID, fixed, pools int) []En
 	}
 	return result
 }
+
+// PreviewDrawOrder deterministically shuffles roster with seed and applies best-effort dojo separation.
+// Pass pools > 0 for pool/group separation, pools == -1 for opening-split adjacent pairs, or 0 for bracket seeds.
+func (s TournamentState) PreviewDrawOrder(roster []EntityID, seed uint64, seeds []EntityID, pools int) ([]EntityID, error) {
+	if len(roster) < 2 {
+		return slices.Clone(roster), nil
+	}
+	order, err := drawOrder(roster, DrawDefinition{Seed: seed, Seeds: seeds})
+	if err != nil {
+		return nil, err
+	}
+	copyState := s
+	if pools < 0 {
+		// Opening-split pairs adjacent elements (and groups the trailing 3 into an opening pool when odd).
+		// Separate dojos across pair buckets, then lay each bucket out sequentially with the 3-person group last.
+		pairGroups := len(order) / 2
+		if len(order)%2 == 1 {
+			pairGroups = (len(order)-3)/2 + 1
+		}
+		if pairGroups < 1 {
+			pairGroups = 1
+		}
+		grouped := copyState.separateDojos(order, len(seeds), pairGroups)
+		buckets := make([][]EntityID, pairGroups)
+		for i, id := range grouped {
+			buckets[i%pairGroups] = append(buckets[i%pairGroups], id)
+		}
+		// Keep any 3-person group at the end so OpeningSplitPlan puts it in the opening pool.
+		slices.SortStableFunc(buckets, func(a, b []EntityID) int {
+			return cmp.Compare(len(a), len(b))
+		})
+		flat := make([]EntityID, 0, len(order))
+		for _, b := range buckets {
+			flat = append(flat, b...)
+		}
+		return flat, nil
+	}
+	return copyState.separateDojos(order, len(seeds), pools), nil
+}
+
+// SameDojoOpeningPairs counts opening-round pairings between competitors sharing the same dojo.
+func (s TournamentState) SameDojoOpeningPairs(order []EntityID, format string) int {
+	if len(order) < 2 {
+		return 0
+	}
+	same := func(a, b EntityID) bool {
+		if a == "" || b == "" {
+			return false
+		}
+		da, db := s.Competitors[a].DojoID, s.Competitors[b].DojoID
+		return da != "" && da == db
+	}
+	count := 0
+	switch format {
+	case "single":
+		seeds := seedPositions(len(order))
+		for i := 0; i+1 < len(seeds); i += 2 {
+			var red, white EntityID
+			if seeds[i] <= len(order) {
+				red = order[seeds[i]-1]
+			}
+			if seeds[i+1] <= len(order) {
+				white = order[seeds[i+1]-1]
+			}
+			if same(red, white) {
+				count++
+			}
+		}
+	case "opening-split":
+		paired := len(order)
+		if paired%2 == 1 {
+			paired -= 3
+		}
+		for i := 0; i+1 < paired; i += 2 {
+			if same(order[i], order[i+1]) {
+				count++
+			}
+		}
+		if paired < len(order) {
+			for i := paired; i < len(order); i++ {
+				for j := i + 1; j < len(order); j++ {
+					if same(order[i], order[j]) {
+						count++
+					}
+				}
+			}
+		}
+	}
+	return count
+}

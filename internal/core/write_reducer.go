@@ -17,6 +17,7 @@ type WriteReducer struct {
 	receipts   appliedRequests
 	edits      fieldHistory
 	changed    map[EntityID]struct{}
+	deleted    bool
 }
 
 // NewWriteReducer takes exclusive ownership of log and replays accepted events.
@@ -66,6 +67,7 @@ func (r *WriteReducer) Admit(e Event) error {
 	}
 	e = cloneEvent(e)
 	clear(r.changed)
+	r.deleted = false
 	if r.club != nil {
 		if err := r.club.apply(e, r.club.Authority.Main, r.log.keys); err != nil {
 			return err
@@ -75,8 +77,11 @@ func (r *WriteReducer) Admit(e Event) error {
 			r.changed = make(map[EntityID]struct{})
 		}
 		r.tournament.changedMatches = r.changed
+		r.tournament.deletedMatches = false
 		err := r.tournament.applyVerified(e, r.tournament.Authority.Main, r.edits, r.log.keys)
+		r.deleted = r.tournament.deletedMatches
 		r.tournament.changedMatches = nil
+		r.tournament.deletedMatches = false
 		if err != nil {
 			return err
 		}
@@ -93,6 +98,16 @@ func (s *TournamentState) setMatch(m Match) {
 		s.changedMatches[m.ID] = struct{}{}
 	}
 }
+
+func (s *TournamentState) deleteMatch(id EntityID) {
+	if _, ok := s.Matches[id]; ok {
+		delete(s.Matches, id)
+		s.deletedMatches = true
+	}
+}
+
+// HasDeletions reports whether the latest admitted event removed any match from Matches.
+func (r *WriteReducer) HasDeletions() bool { return r.deleted }
 
 // VisitMatches supplies independent copies of all actual bouts, including
 // confirmed team forfeits. Visit order is unspecified.

@@ -186,7 +186,7 @@ func (s *Store) writeTx(tx *sql.Tx, device core.DeviceID, key ed25519.PrivateKey
 	if _, err := tx.Exec("INSERT INTO requests(request_id,digest,device,seq) VALUES(?,?,?,?)", requestID, digest[:], device, event.ID.Seq); err != nil {
 		return core.Event{}, fmt.Errorf("persist receipt: %w", err)
 	}
-	if err := saveBouts(tx, reducer, saved != revision); err != nil {
+	if err := saveBouts(tx, reducer, saved != revision || reducer.HasDeletions()); err != nil {
 		return core.Event{}, err
 	}
 	s.reducer = reducer

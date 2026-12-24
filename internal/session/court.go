@@ -84,8 +84,18 @@ func (s *Service) StartWithIDs(id, req, red, white, redID, whiteID string) (View
 
 func checkReady(st core.TournamentState, who core.EntityID) error {
 	c := st.Competitors[who]
-	if c.Withdrawn || c.NotReady || (c.ExpectedLate && !c.CheckedIn) || len(st.InjuryHolds(who)) != 0 {
-		return conflictError("an entrant is unavailable; review the call")
+	name := c.Name.Full
+	if name == "" {
+		name = "This competitor"
+	}
+	if len(st.InjuryHolds(who)) != 0 {
+		return conflictError(name + " is on injury hold. Record medical clearance in Competitors first.")
+	}
+	if c.Withdrawn {
+		return conflictError(name + " is marked withdrawn.")
+	}
+	if c.NotReady || (c.ExpectedLate && !c.CheckedIn) {
+		return conflictError(name + " is marked temporarily away. Mark them Ready in Competitors first.")
 	}
 	return nil
 }
@@ -154,7 +164,7 @@ func callAndStartWithOrder(req string, id, red, white core.EntityID, keepOrder b
 	}
 }
 
-func readyPair(st core.TournamentState, id, red, white core.EntityID, forfeit bool) error {
+func readyPair(st core.TournamentState, id, red, white core.EntityID, paperMode bool) error {
 	// Prepare without explicit participants to resolve the currently expected
 	// pair, including team positions and elimination feeds after corrections.
 	raw, err := st.PrepareMatchPayload(core.MatchStarted, core.MatchRef{MatchID: id}, "", nil)
@@ -165,20 +175,20 @@ func readyPair(st core.TournamentState, id, red, white core.EntityID, forfeit bo
 	if err := json.Unmarshal(raw, &actual); err != nil {
 		return err
 	}
-	if !forfeit {
+	if actual.RedID != red || actual.WhiteID != white {
+		return staleError("pairing has changed; review the call again")
+	}
+	if !paperMode {
 		for _, who := range []core.EntityID{red, white} {
 			if err := checkReady(st, who); err != nil {
 				return err
 			}
 		}
-		for _, row := range boardFor(st).Queue {
-			if row.ID == id && !row.Ready {
-				return conflictError("this bout is no longer ready to call")
-			}
+		// Never hard-block live calls simply because an earlier round or play-in is still open;
+		// only block if there is an unresolved participant conflict or missing competitor.
+		if p, ok := st.Schedule[id]; ok && p.ParticipantConflict {
+			return conflictError("this pairing is under review after a correction")
 		}
-	}
-	if actual.RedID != red || actual.WhiteID != white {
-		return staleError("pairing has changed; review the call again")
 	}
 	return nil
 }
@@ -278,10 +288,28 @@ func resolveOperator(st core.TournamentState, raw string, isCorrectionOrOverride
 
 // Mark appends a point or penalty on the actual court sheet.
 func (s *Service) Mark(id, req, boutID, side, target, initials string) (View, error) {
+	return s.MarkWithGuard(id, req, boutID, side, target, initials, "", nil)
+}
+
+// MarkWithGuard appends a point or penalty after optionally checking the displayed
+// scorecard revision and intended competitor ID so stale tabs never mis-credit a swapped bout.
+func (s *Service) MarkWithGuard(id, req, boutID, side, target, initials, expectedCompetitorID string, expectedRevision *core.EventID) (View, error) {
 	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
 		who, err := sideID(m, side)
 		if err != nil {
 			return err
+		}
+		retry, err := l.hasAppliedRequest("action/" + req)
+		if err != nil {
+			return err
+		}
+		if !retry {
+			if expectedRevision != nil && m.ScorecardEvent != *expectedRevision {
+				return staleError("scorecard changed in another window; review the latest marks")
+			}
+			if expectedCompetitorID != "" && who != core.EntityID(expectedCompetitorID) {
+				return staleError("red and white sides changed in another window; review the bout")
+			}
 		}
 		typ := core.PointAwarded
 		switch target {
@@ -303,13 +331,23 @@ func (s *Service) Mark(id, req, boutID, side, target, initials string) (View, er
 
 // StartEncho records an extension period (Encho) on the active bout.
 func (s *Service) StartEncho(id, req, boutID, initials string) (View, error) {
+	return s.StartEnchoWithGuard(id, req, boutID, initials, nil)
+}
+
+// StartEnchoWithGuard records Encho after optionally verifying the displayed scorecard revision.
+func (s *Service) StartEnchoWithGuard(id, req, boutID, initials string, expectedRevision *core.EventID) (View, error) {
 	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
 		retry, err := l.hasAppliedRequest("action/" + req)
 		if err != nil {
 			return err
 		}
-		if !retry && m.Result != nil {
-			return conflictError("cannot start encho on a confirmed bout")
+		if !retry {
+			if m.Result != nil {
+				return conflictError("cannot start encho on a confirmed bout")
+			}
+			if expectedRevision != nil && m.ScorecardEvent != *expectedRevision {
+				return staleError("scorecard changed in another window; review the bout")
+			}
 		}
 		op := strings.TrimSpace(initials)
 		var attr *core.Attribution
@@ -326,8 +364,15 @@ func (s *Service) StartEncho(id, req, boutID, initials string) (View, error) {
 }
 
 // SwapSides swaps the Red and White competitors on an active unconfirmed individual bout
-// when competitors lined up in the wrong tasuki.
+// when competitors lined up in the wrong tasuki, keeping marks with their original competitors.
 func (s *Service) SwapSides(id, req, boutID, initials string) (View, error) {
+	return s.SwapSidesWithOptions(id, req, boutID, initials, false, nil)
+}
+
+// SwapSidesWithOptions swaps Red and White on an active unconfirmed individual bout.
+// When keepMarksWithSide is true, existing marks remain on the Red/White flag colour
+// (remapped to the competitor now wearing that tasuki).
+func (s *Service) SwapSidesWithOptions(id, req, boutID, initials string, keepMarksWithSide bool, expectedRevision *core.EventID) (View, error) {
 	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
 		st, err := l.state()
 		if err != nil {
@@ -341,11 +386,16 @@ func (s *Service) SwapSides(id, req, boutID, initials string) (View, error) {
 		if err != nil {
 			return err
 		}
+		note := "tasuki_swapped"
+		if keepMarksWithSide {
+			note = "tasuki_swapped_keep_colour"
+		}
 		payload := core.ParticipantCorrection{
-			MatchID: m.ID,
-			RedID:   m.WhiteID,
-			WhiteID: m.RedID,
-			Note:    "tasuki_swapped",
+			MatchID:           m.ID,
+			RedID:             m.WhiteID,
+			WhiteID:           m.RedID,
+			KeepMarksWithSide: keepMarksWithSide,
+			Note:              note,
 		}
 		if retry {
 			var orig core.ParticipantCorrection
@@ -356,6 +406,9 @@ func (s *Service) SwapSides(id, req, boutID, initials string) (View, error) {
 			if m.Result != nil {
 				return conflictError("cannot swap sides after result confirmation")
 			}
+			if expectedRevision != nil && m.ScorecardEvent != *expectedRevision {
+				return staleError("scorecard changed in another window; review the bout before swapping")
+			}
 			if st.TeamBouts[m.ID] != "" || st.Stages[m.StageID].Kind == core.TeamActivity {
 				return conflictError("cannot swap red and white sides on a team bout")
 			}
@@ -365,6 +418,140 @@ func (s *Service) SwapSides(id, req, boutID, initials string) (View, error) {
 			Operator:    op,
 			Attribution: attr,
 			Payload:     payload,
+		})
+	})
+}
+
+// CancelStart returns a mistakenly started unconfirmed bout to the queue.
+func (s *Service) CancelStart(id, req, boutID, initials, note string) (View, error) {
+	if strings.TrimSpace(req) == "" {
+		return View{}, validationError("missing request ID")
+	}
+	return s.change(id, func(l *local) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		applied, retry, err := l.db.AppliedRequest("action/" + req)
+		if err != nil {
+			return err
+		}
+		if retry && applied.Type == core.BoutStartCancelled {
+			return nil
+		}
+		m, ok, err := l.db.CurrentBout(core.EntityID(boutID))
+		if err != nil {
+			return err
+		}
+		if !ok || !m.Started {
+			return conflictError("start this bout first")
+		}
+		if m.Result != nil {
+			return conflictError("this bout already has a confirmed result; erase the result instead")
+		}
+		op, attr, err := resolveOperator(st, initials, len(m.Scorecard) > 0, false)
+		if err != nil {
+			return err
+		}
+		return l.write("action/"+req, store.EventDraft{
+			Type:        core.BoutStartCancelled,
+			Operator:    op,
+			Attribution: attr,
+			Payload:     core.BoutStartCancellation{MatchID: m.ID, Note: strings.TrimSpace(note)},
+		})
+	})
+}
+
+// VoidResult voids a confirmed result so the bout can be re-fought or re-entered cleanly.
+func (s *Service) VoidResult(id, req, boutID, initials, note string, previous core.EventID) (View, error) {
+	if strings.TrimSpace(req) == "" {
+		return View{}, validationError("missing request ID")
+	}
+	if !previous.Valid() {
+		return View{}, validationError("select the saved result to erase")
+	}
+	return s.change(id, func(l *local) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		applied, retry, err := l.db.AppliedRequest("action/" + req)
+		if err != nil {
+			return err
+		}
+		if retry && applied.Type == core.ResultVoided {
+			return nil
+		}
+		m, ok, err := l.db.CurrentBout(core.EntityID(boutID))
+		if err != nil {
+			return err
+		}
+		if !ok || m.Result == nil {
+			return conflictError("this bout does not have a confirmed result to erase")
+		}
+		op, attr, err := resolveOperator(st, initials, true, true)
+		if err != nil {
+			return err
+		}
+		return l.write("action/"+req, store.EventDraft{
+			Type:        core.ResultVoided,
+			Operator:    op,
+			Attribution: attr,
+			Supersedes:  &previous,
+			Payload: struct {
+				core.MatchRef
+				Note string `json:"note,omitempty"`
+			}{core.MatchRef{MatchID: m.ID}, strings.TrimSpace(note)},
+		})
+	})
+}
+
+// VerifyPaper records that a confirmed result revision was checked against the official paper sheet.
+func (s *Service) VerifyPaper(id, req, boutID, initials, note string, resultEvent core.EventID) (View, error) {
+	if !resultEvent.Valid() {
+		return View{}, validationError("select the confirmed result to verify")
+	}
+	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, false, false)
+		if err != nil {
+			return err
+		}
+		return l.write("action/"+req, store.EventDraft{
+			Type:        core.PaperVerified,
+			Operator:    op,
+			Attribution: attr,
+			Payload:     core.PaperVerification{MatchID: m.ID, ResultEvent: resultEvent, Note: strings.TrimSpace(note)},
+		})
+	})
+}
+
+// ClearInjury records medical clearance for a competitor's active kiken injury hold.
+func (s *Service) ClearInjury(id, req, matchID, entrantID, initials string, injuryEvent core.EventID) (View, error) {
+	if strings.TrimSpace(req) == "" || !core.EntityID(matchID).Valid() || !core.EntityID(entrantID).Valid() || !injuryEvent.Valid() {
+		return View{}, validationError("select the injured competitor and active injury to clear")
+	}
+	return s.change(id, func(l *local) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		op, attr, err := resolveOperator(st, initials, true, true)
+		if err != nil {
+			return err
+		}
+		return l.write("clearance/"+req, store.EventDraft{
+			Type:        core.MedicalClearanceRecorded,
+			Operator:    op,
+			Attribution: attr,
+			Payload: core.MedicalClearance{
+				MatchID:      core.EntityID(matchID),
+				CompetitorID: core.EntityID(entrantID),
+				InjuryEvent:  injuryEvent,
+			},
 		})
 	})
 }
@@ -409,6 +596,7 @@ func (s *Service) EditLiveMark(id, req, boutID, initials, newTarget string, targ
 		if p.MatchID != m.ID {
 			return validationError("mark belongs to a different bout")
 		}
+		effComp := p.CompetitorID
 		if !retry {
 			found := false
 			for _, mk := range m.Scorecard {
@@ -416,6 +604,7 @@ func (s *Service) EditLiveMark(id, req, boutID, initials, newTarget string, targ
 					if mk.Torikeshi {
 						return conflictError("cannot change target of a cancelled (torikeshi) point")
 					}
+					effComp = mk.CompetitorID
 					found = true
 					break
 				}
@@ -426,7 +615,7 @@ func (s *Service) EditLiveMark(id, req, boutID, initials, newTarget string, targ
 		}
 		amend := core.MarkAmendment{
 			Target: target,
-			Mark:   &core.ScoreMark{Origin: target, Kind: core.PointAwarded, Target: newTarget, CompetitorID: p.CompetitorID},
+			Mark:   &core.ScoreMark{Origin: target, Kind: core.PointAwarded, Target: newTarget, CompetitorID: effComp},
 		}
 		return l.write("action/"+req, store.EventDraft{
 			Type:        core.ScorecardCorrected,
@@ -494,7 +683,18 @@ func (s *Service) UndoMark(id, req, boutID, initials, reason string, target, pre
 			if e.Type != core.PointAwarded {
 				return validationError("torikeshi requires a point")
 			}
-			amend.Mark = &core.ScoreMark{Origin: target, Kind: e.Type, Target: p.Target, CompetitorID: p.CompetitorID, Torikeshi: true}
+			// Read the currently effective target and competitor from the live
+			// scorecard so Men -> Kote -> Torikeshi preserves Kote instead of reverting to Men.
+			effTarget := p.Target
+			effComp := p.CompetitorID
+			for _, mk := range m.Scorecard {
+				if mk.Origin == target {
+					effTarget = mk.Target
+					effComp = mk.CompetitorID
+					break
+				}
+			}
+			amend.Mark = &core.ScoreMark{Origin: target, Kind: e.Type, Target: effTarget, CompetitorID: effComp, Torikeshi: true}
 		case "withdrawn_hansoku":
 			if e.Type != core.HansokuGiven {
 				return validationError("select a hansoku to withdraw")
@@ -528,7 +728,7 @@ func isSpecialOutcome(kind core.OutcomeKind) bool {
 }
 
 func (s *Service) result(id, req, boutID, decision, initials string, p core.ResultPayload, previous, expectedCard *core.EventID, sideMarks *[]SideMark) (View, error) {
-	return s.onBout(id, req, boutID, func(l *local, m core.Match) error {
+	v, err := s.onBout(id, req, boutID, func(l *local, m core.Match) error {
 		st, err := l.state()
 		if err != nil {
 			return err
@@ -563,6 +763,10 @@ func (s *Service) result(id, req, boutID, decision, initials string, p core.Resu
 		}
 		return l.write("action/"+req, store.EventDraft{Type: typ, Payload: p, Operator: op, Attribution: attr, Supersedes: previous})
 	})
+	if err == nil {
+		s.autoBackupBestEffort(id)
+	}
+	return v, err
 }
 
 // Result saves a live confirmation or paper entry against the displayed card.
@@ -648,7 +852,7 @@ func (s *Service) ScheduledPaperWithSideMarks(id, req, boutID, redID, whiteID, d
 	if err := setDecision(&p, m, decision); err != nil {
 		return View{}, err
 	}
-	return s.change(id, func(l *local) error {
+	v, err := s.change(id, func(l *local) error {
 		st, err := l.state()
 		if err != nil {
 			return err
@@ -662,7 +866,7 @@ func (s *Service) ScheduledPaperWithSideMarks(id, req, boutID, redID, whiteID, d
 			return err
 		}
 		if !retry {
-			if err := readyPair(st, m.ID, m.RedID, m.WhiteID, p.Outcome.Kind == core.OutcomeFusen); err != nil {
+			if err := readyPair(st, m.ID, m.RedID, m.WhiteID, true); err != nil {
 				return err
 			}
 			if actual := st.Matches[m.ID]; actual.Started || actual.Result != nil {
@@ -675,4 +879,8 @@ func (s *Service) ScheduledPaperWithSideMarks(id, req, boutID, redID, whiteID, d
 		}{p, core.BoutParticipants{RedID: m.RedID, WhiteID: m.WhiteID}}
 		return l.write("action/"+req, store.EventDraft{Type: core.MatchEnded, Payload: payload, Operator: op, Attribution: attr})
 	})
+	if err == nil {
+		s.autoBackupBestEffort(id)
+	}
+	return v, err
 }

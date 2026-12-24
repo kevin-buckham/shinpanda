@@ -83,8 +83,7 @@ function defaultOutcomeFor(b, paper) {
   if (b.winner) {
     if (b.outcomeKind === 'fusen') return b.winner + '-fusen'
     if (b.outcomeKind === 'hantei') return b.winner + '-hantei'
-    if (b.outcomeKind === 'kiken' && b.affectedSide && b.kikenCause)
-      return `kiken:${b.affectedSide}:${b.kikenCause}`
+    if (b.outcomeKind === 'kiken') return 'kiken'
     return b.winner
   }
   if (b.redPoints > b.whitePoints) return 'red'
@@ -96,20 +95,27 @@ function defaultOutcomeFor(b, paper) {
 export function Pair({ send, roster = [], showTitle = true, lastBout = null }) {
   const [selected, choose] = useState({ red: '', white: '' })
   const [names, setNames] = useState({ red: '', white: '' })
+  const redInputRef = useRef(null)
   const whiteInputRef = useRef(null)
 
-  function findRosterID(name) {
+  function findRosterID(id, name) {
+    if (id) {
+      const exact = roster.find((p) => p.id === id && p.status !== 'withdrawn')
+      if (exact) return exact.id
+    }
     if (!name) return ''
     const matches = roster.filter(
-      (p) => p.name === name && p.status !== 'withdrawn',
+      (p) =>
+        (p.name === name || p.displayName === name) &&
+        p.status !== 'withdrawn',
     )
     return matches.length === 1 ? matches[0].id : ''
   }
 
   function startRematch() {
     if (!lastBout) return
-    const redID = findRosterID(lastBout.red)
-    const whiteID = findRosterID(lastBout.white)
+    const redID = findRosterID(lastBout.redID, lastBout.red)
+    const whiteID = findRosterID(lastBout.whiteID, lastBout.white)
     send({
       action: 'start',
       red: lastBout.red,
@@ -121,17 +127,21 @@ export function Pair({ send, roster = [], showTitle = true, lastBout = null }) {
 
   function keepWinner() {
     if (!lastBout || !lastBout.winner || lastBout.winner === 'draw') return
-    const winnerName = lastBout[lastBout.winner]
+    const winSide = lastBout.winner === 'white' ? 'white' : 'red'
+    const otherSide = winSide === 'red' ? 'white' : 'red'
+    const winnerName = lastBout[winSide]
     if (!winnerName) return
-    const winnerID = findRosterID(winnerName)
+    const winnerID = findRosterID(lastBout[winSide + 'ID'], winnerName)
     if (winnerID) {
-      choose({ red: winnerID, white: '' })
+      choose({ red: '', white: '', [winSide]: winnerID })
       setNames({ red: '', white: '' })
     } else {
       choose({ red: '', white: '' })
-      setNames({ red: winnerName, white: '' })
+      setNames({ red: '', white: '', [winSide]: winnerName })
     }
-    requestAnimationFrame(() => whiteInputRef.current?.focus())
+    requestAnimationFrame(() =>
+      (otherSide === 'white' ? whiteInputRef : redInputRef).current?.focus(),
+    )
   }
 
   const canKeepWinner =
@@ -175,7 +185,7 @@ export function Pair({ send, roster = [], showTitle = true, lastBout = null }) {
               <button
                 type="button"
                 onClick={keepWinner}
-                title={`Keep ${lastBout[lastBout.winner]} on Red and pick next challenger`}
+                title={`Keep ${lastBout[lastBout.winner]} on and choose the next opponent`}
               >
                 Winner stays ({lastBout[lastBout.winner]})
               </button>
@@ -214,7 +224,7 @@ export function Pair({ send, roster = [], showTitle = true, lastBout = null }) {
               <label>
                 {side === 'red' ? 'Red (aka)' : 'White (shiro)'} competitor
                 <input
-                  ref={side === 'white' ? whiteInputRef : undefined}
+                  ref={side === 'white' ? whiteInputRef : redInputRef}
                   required
                   name={side}
                   autoComplete="off"
@@ -266,14 +276,12 @@ export function ResultForm({
   const [whitePts, setWhitePts] = useState(String(b.whitePoints || 0))
   const [outcome, setOutcome] = useState(() => defaultOutcomeFor(b, paper))
   const [touchedOutcome, setTouchedOutcome] = useState(false)
-  const [showOther, setShowOther] = useState(
-    () => b.outcomeKind === 'fusen' || b.outcomeKind === 'kiken',
-  )
   const [kikenSide, setKikenSide] = useState(b.affectedSide || 'white')
   const [kikenCause, setKikenCause] = useState(b.kikenCause || 'self')
   const [operatorDraft, setOperatorDraft] = useState(operatorName || '')
   const prevOperatorRef = useRef(operatorName || '')
   const [reason, setReason] = useState('')
+  const [confirmVoid, setConfirmVoid] = useState(false)
 
   // Keep reactive leader & score synced without remounting the form when marks change.
   useEffect(() => {
@@ -307,7 +315,7 @@ export function ResultForm({
   function submit(e) {
     e.preventDefault()
     let finalWinner = outcome
-    if (outcome === 'kiken') {
+    if (outcome === 'kiken' || outcome.startsWith('kiken:')) {
       finalWinner = `kiken:${kikenSide}:${kikenCause}`
     }
     const isMarks = (correct || paper) && paperMode === 'marks'
@@ -412,9 +420,7 @@ export function ResultForm({
             value={outcome.startsWith('kiken:') ? 'kiken' : outcome}
             onChange={(e) => {
               setTouchedOutcome(true)
-              const val = e.target.value
-              setOutcome(val)
-              if (val === 'kiken' || val.includes('fusen')) setShowOther(true)
+              setOutcome(e.target.value)
             }}
           >
             <option value="" disabled>
@@ -470,9 +476,7 @@ export function ResultForm({
             value={outcome.startsWith('kiken:') ? 'kiken' : outcome}
             onChange={(e) => {
               setTouchedOutcome(true)
-              const val = e.target.value
-              setOutcome(val)
-              if (val === 'kiken' || val.includes('fusen')) setShowOther(true)
+              setOutcome(e.target.value)
             }}
           >
             <option value="" disabled>
@@ -710,7 +714,7 @@ export function ResultForm({
             name="initials"
             required={requireOperator}
             autoComplete="name"
-            placeholder="e.g. Kevin Buckham"
+            placeholder="e.g. Alex Sato"
             value={operatorDraft}
             onChange={(e) => setOperatorDraft(e.target.value)}
           />
@@ -718,17 +722,65 @@ export function ResultForm({
       )}
 
       {!compactLive && (
-        <div className="buttons">
-          <button className="primary">
-            {correct ? 'Save correction' : 'Confirm result'}
-          </button>
+        <div className="row spread">
+          <div className="buttons">
+            <button className="primary">
+              {correct ? 'Save correction' : 'Confirm result'}
+            </button>
+          </div>
+          {correct && (
+            confirmVoid ? (
+              <span className="inline-confirm" role="group" aria-label="Confirm erase result">
+                <span className="confirm-label">
+                  Erase {b.matchCode ? `${b.matchCode}, ` : ''}
+                  {b.red} vs {b.white}? Returns bout to waiting list — check any
+                  later bout that used this winner.
+                </span>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    setConfirmVoid(false)
+                    send({
+                      action: 'void',
+                      boutID: b.id,
+                      previous: b.revision || '',
+                      initials: effectiveOperator,
+                      reason: reason.trim() || 'Erased from desk',
+                    })
+                  }}
+                >
+                  Erase result
+                </button>
+                <button type="button" onClick={() => setConfirmVoid(false)}>
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={() => setConfirmVoid(true)}
+                title="Clear this confirmed result so the bout can be re-fought or re-entered"
+              >
+                Erase this result…
+              </button>
+            )
+          )}
         </div>
       )}
     </form>
   )
 }
 
-export function Court({ bout: b, send, assignment }) {
+export function Court({
+  bout: b,
+  send,
+  assignment,
+  roster = [],
+  circleRule: sessionCircleRule = 'match-first',
+  timer,
+}) {
   const notation = useContext(MarkNotation)
   const { operatorName, attributionPolicy, openOperatorSignIn } =
     useContext(OperatorContext)
@@ -738,6 +790,8 @@ export function Court({ bout: b, send, assignment }) {
   const [manualConfirm, setManualConfirm] = useState(false)
   const [selectedMark, setSelectedMark] = useState(null)
   const [confirmSwap, setConfirmSwap] = useState(false)
+  const [keepMarksWithSide, setKeepMarksWithSide] = useState(true)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const [extraMarkOpen, setExtraMarkOpen] = useState(false)
 
   const [flipped, setFlipped] = useState(() => {
@@ -754,25 +808,7 @@ export function Court({ bout: b, send, assignment }) {
       return false
     }
   })
-  const [circleRule, setCircleRule] = useState(() => {
-    try {
-      return localStorage.getItem('shinpanda.circleRule') === 'bout'
-        ? 'bout'
-        : 'side'
-    } catch {
-      return 'side'
-    }
-  })
-
-  useEffect(() => {
-    function onStorage(e) {
-      if (e.key === 'shinpanda.circleRule') {
-        setCircleRule(e.newValue === 'bout' ? 'bout' : 'side')
-      }
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  const circleRule = sessionCircleRule || 'match-first'
 
   useEffect(() => {
     try {
@@ -798,16 +834,26 @@ export function Court({ bout: b, send, assignment }) {
 
   // Esc closes open inline popovers/confirmations without touching active dialogs.
   useEffect(() => {
-    if (!selectedMark && !confirmSwap && !extraMarkOpen) return
+    if (!selectedMark && !confirmSwap && !confirmCancel && !extraMarkOpen) return
     function onKey(e) {
       if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
       setSelectedMark(null)
       setConfirmSwap(false)
+      setConfirmCancel(false)
       setExtraMarkOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectedMark, confirmSwap, extraMarkOpen])
+  }, [selectedMark, confirmSwap, confirmCancel, extraMarkOpen])
+
+  function fullNameWithDojo(id, fallbackName) {
+    const p = roster.find((x) => x.id === id)
+    if (!p) return fallbackName || ''
+    const base = p.name || fallbackName || ''
+    return p.dojo ? `${base} (${p.dojo})` : base
+  }
+  const redFull = fullNameWithDojo(b.redID, b.red)
+  const whiteFull = fullNameWithDojo(b.whiteID, b.white)
 
   const displaySides = flipped ? ['white', 'red'] : ['red', 'white']
   const undoableMarks = (b.marks || []).filter(
@@ -858,21 +904,39 @@ export function Court({ bout: b, send, assignment }) {
     })
   }
 
-  function doSwap() {
+  function doSwap(keepColour = false) {
     if (!ensureOperator(true)) return
     setConfirmSwap(false)
     send({
       action: 'swap',
       boutID: b.id,
+      previous: b.revision || '',
+      keepMarksWithSide: keepColour,
       initials: operatorName || '',
     })
   }
+
+  function doCancelStart() {
+    if (!ensureOperator((b.marks || []).length > 0)) return
+    setConfirmCancel(false)
+    send({
+      action: 'cancel-start',
+      boutID: b.id,
+      initials: operatorName || '',
+      reason: 'Cancelled from court desk',
+    })
+  }
+
+  const boutCode = b.matchCode || assignment?.matchCode || ''
 
   return (
     <article className="court-card">
       <div className="row spread court-header">
         <div>
-          <h2>On court</h2>
+          <h2>
+            On court{' '}
+            {boutCode && <span className="code-badge">{boutCode}</span>}
+          </h2>
           {assignment && (
             <small>
               {[assignment.group, assignment.stage, assignment.label]
@@ -882,59 +946,128 @@ export function Court({ bout: b, send, assignment }) {
           )}
         </div>
         <div className="buttons court-toolbar">
-          {confirmSwap ? (
-            <span
-              className="inline-confirm"
-              role="group"
-              aria-label="Confirm tasuki swap"
+          <button
+            type="button"
+            aria-pressed={flipped}
+            onClick={() => setFlipped((f) => !f)}
+            title="Desk display only: flip left/right to match the floor without changing Red/White records"
+          >
+            ⇄ Flip view
+          </button>
+          {!b.isTeam && (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmCancel(false)
+                if ((b.marks || []).length > 0) {
+                  setKeepMarksWithSide(true)
+                  setConfirmSwap(true)
+                } else {
+                  doSwap(false)
+                }
+              }}
+              title="Swap Red and White tasuki if competitors lined up on the wrong sides"
             >
-              <span className="confirm-label">
-                Swap Red &amp; White sides and marks?
-              </span>
-              <button type="button" className="danger" onClick={doSwap}>
-                Confirm swap
-              </button>
-              <button type="button" onClick={() => setConfirmSwap(false)}>
-                Cancel
-              </button>
-            </span>
-          ) : (
-            <>
-              <button
-                type="button"
-                aria-pressed={flipped}
-                onClick={() => setFlipped((f) => !f)}
-                title="Desk display only: flip left/right to match the floor without changing Red/White records"
-              >
-                ⇄ Flip view
-              </button>
-              {!b.isTeam && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if ((b.marks || []).length > 0) setConfirmSwap(true)
-                    else doSwap()
-                  }}
-                  title="Swap Red and White tasuki if competitors lined up on the wrong sides"
-                >
-                  Swap tasuki
-                </button>
-              )}
-              <button
-                type="button"
-                aria-pressed={showHints}
-                onClick={() => setShowHints((h) => !h)}
-                title="Show or hide English target hints (Head, Wrist, Torso, Throat)"
-              >
-                Hints
-              </button>
-              <button type="button" onClick={() => setPaper(!paper)}>
-                {paper ? 'Score live' : 'Paper entry'}
-              </button>
-            </>
+              Swap Red/White
+            </button>
           )}
+          <button
+            type="button"
+            aria-pressed={showHints}
+            onClick={() => setShowHints((h) => !h)}
+            title="Show or hide English target hints (Head, Wrist, Torso, Throat)"
+          >
+            Hints
+          </button>
+          <button type="button" onClick={() => setPaper(!paper)}>
+            {paper ? 'Score live' : 'Record from paper'}
+          </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              setConfirmSwap(false)
+              setConfirmCancel(true)
+            }}
+            title="Started the wrong bout? Return it to the waiting list cleanly"
+          >
+            Started wrong bout
+          </button>
         </div>
       </div>
+
+      {confirmSwap && (
+        <div className="swap-confirm-card" role="region" aria-label="Confirm tasuki swap">
+          <strong>
+            Swap sides? {whiteFull} becomes Red. {redFull} becomes White.
+          </strong>
+          <p className="muted">Who should get the points already recorded?</p>
+          <div className="swap-choices">
+            <label className="check">
+              <input
+                type="radio"
+                name="swapMarksMode"
+                checked={keepMarksWithSide}
+                onChange={() => setKeepMarksWithSide(true)}
+              />
+              <span>
+                <strong>Keep points on the same colour.</strong> Choose this if
+                only the names were the wrong way round ({whiteFull} gets Red’s
+                points, {redFull} gets White’s).
+              </span>
+            </label>
+            <label className="check">
+              <input
+                type="radio"
+                name="swapMarksMode"
+                checked={!keepMarksWithSide}
+                onChange={() => setKeepMarksWithSide(false)}
+              />
+              <span>
+                <strong>Keep points with the same person.</strong> {redFull}{' '}
+                keeps their points and is now White.
+              </span>
+            </label>
+          </div>
+          <div className="buttons">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => doSwap(keepMarksWithSide)}
+            >
+              Confirm swap
+            </button>
+            <button type="button" onClick={() => setConfirmSwap(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {confirmCancel && (
+        <div className="swap-confirm-card" role="region" aria-label="Confirm cancel bout start">
+          <strong>
+            {assignment
+              ? 'Put this bout back in the waiting list?'
+              : 'Remove this bout? It won’t be counted.'}
+          </strong>
+          {(b.marks || []).length > 0 && (
+            <p className="muted">
+              The {(b.marks || []).length}{' '}
+              {(b.marks || []).length === 1 ? 'mark' : 'marks'} recorded so far
+              will be cleared from the court.
+            </p>
+          )}
+          <div className="buttons">
+            <button type="button" className="danger" onClick={doCancelStart}>
+              {assignment ? 'Return to waiting list' : 'Remove bout'}
+            </button>
+            <button type="button" onClick={() => setConfirmCancel(false)}>
+              Keep scoring
+            </button>
+          </div>
+        </div>
+      )}
 
       {flipped && (
         <p className="desk-notice">
@@ -946,12 +1079,14 @@ export function Court({ bout: b, send, assignment }) {
       {!paper && (
         <Timer
           bout={b}
+          timer={timer}
           onDecision={setDecided}
           onExpired={setExpired}
           onStartEncho={() =>
             send({
               action: 'encho',
               boutID: b.id,
+              previous: b.revision || '',
               initials: operatorName || '',
             })
           }
@@ -1041,6 +1176,8 @@ export function Court({ bout: b, send, assignment }) {
                             boutID: b.id,
                             side: s,
                             type,
+                            previous: b.revision || '',
+                            expectedCompetitorID: b[s + 'ID'] || '',
                             initials: operatorName || '',
                           })
                         }}
@@ -1067,6 +1204,8 @@ export function Court({ bout: b, send, assignment }) {
                         boutID: b.id,
                         side: s,
                         type: 'hansoku',
+                        previous: b.revision || '',
+                        expectedCompetitorID: b[s + 'ID'] || '',
                         initials: operatorName || '',
                       })
                     }}
@@ -1217,6 +1356,7 @@ export function Court({ bout: b, send, assignment }) {
               send({
                 action: 'encho',
                 boutID: b.id,
+                previous: b.revision || '',
                 initials: operatorName || '',
               })
             }
@@ -1249,6 +1389,8 @@ export function Court({ bout: b, send, assignment }) {
                   action: 'mark',
                   boutID: b.id,
                   ...data,
+                  previous: b.revision || '',
+                  expectedCompetitorID: b[data.side + 'ID'] || '',
                   initials: data.initials || operatorName || '',
                 })
                 setExtraMarkOpen(false)
@@ -1277,37 +1419,128 @@ export function Court({ bout: b, send, assignment }) {
   )
 }
 
-export function Previous({ bouts, send, opened, hideEmpty = false }) {
+export function Previous({
+  bouts,
+  send,
+  opened,
+  hideEmpty = false,
+  showPaperFilter = false,
+}) {
   const notation = useContext(MarkNotation)
+  const { operatorName } = useContext(OperatorContext)
+  const [paperFilter, setPaperFilter] = useState('all')
   if (hideEmpty && bouts.length === 0) return null
+
+  const filtered = showPaperFilter
+    ? bouts.filter((b) => {
+        if (paperFilter === 'unchecked') return !b.paperVerified
+        if (paperFilter === 'missing-score')
+          return !b.scoreKnown && b.outcomeKind !== 'fusen'
+        if (paperFilter === 'flagged') return (b.flags || []).length > 0
+        return true
+      })
+    : bouts
+
+  const uncheckedCount = bouts.filter((b) => !b.paperVerified).length
+  const missingScoreCount = bouts.filter(
+    (b) => !b.scoreKnown && b.outcomeKind !== 'fusen',
+  ).length
+  const flaggedCount = bouts.filter((b) => (b.flags || []).length > 0).length
+
   return (
     <section>
-      <h2>Completed bouts</h2>
-      {bouts.length === 0 && <p className="muted">No completed bouts yet.</p>}
-      {bouts.map((b) => (
+      <div className="row spread">
+        <h2>Completed bouts</h2>
+        {showPaperFilter && bouts.length > 0 && (
+          <div className="buttons" role="group" aria-label="Filter completed bouts">
+            {[
+              ['all', `All (${bouts.length})`],
+              ['unchecked', `Not checked yet (${uncheckedCount})`],
+              ['missing-score', `Winner only, no score (${missingScoreCount})`],
+              ...(flaggedCount > 0 ? [['flagged', `Needs a look (${flaggedCount})`]] : []),
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                className={paperFilter === val ? 'primary' : undefined}
+                onClick={() => setPaperFilter(val)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {filtered.length === 0 && (
+        <p className="muted">
+          {bouts.length === 0
+            ? 'No completed bouts yet.'
+            : 'No completed bouts match this filter.'}
+        </p>
+      )}
+      {filtered.map((b) => (
         <details key={b.id} open={opened === b.id || undefined}>
           <summary>
+            {b.matchCode && <span className="code-badge">{b.matchCode}</span>}{' '}
             <strong>
               {b.red} / {b.white}
             </strong>{' '}
             · {winnerLabel(b)} · {scoreText(b)}
+            {b.paperVerified && (
+              <span
+                className="paper-ok-pill"
+                title={
+                  b.paperVerifiedBy
+                    ? `Matches paper · checked by ${b.paperVerifiedBy}`
+                    : 'Matches paper'
+                }
+              >
+                ✓ Matches paper
+              </span>
+            )}
             {b.initials && (
               <span className="initials-pill" title={`Confirmed by ${b.initials}`}>
                 {formatInitials(b.initials)}
               </span>
             )}
           </summary>
-          {b.initials && (
-            <p>
-              Confirmed by <strong>{b.initials}</strong>
-              {b.latestInitials && b.latestInitials !== b.initials && (
-                <>
-                  {' '}
-                  · Latest edit by <strong>{b.latestInitials}</strong>
-                </>
+          <div className="row spread">
+            <div>
+              {b.initials && (
+                <p>
+                  Confirmed by <strong>{b.initials}</strong>
+                  {b.latestInitials && b.latestInitials !== b.initials && (
+                    <>
+                      {' '}
+                      · Latest edit by <strong>{b.latestInitials}</strong>
+                    </>
+                  )}
+                </p>
               )}
-            </p>
-          )}
+            </div>
+            <div>
+              {b.paperVerified ? (
+                <small className="muted">
+                  ✓ Matches paper
+                  {b.paperVerifiedBy ? ` · checked by ${b.paperVerifiedBy}` : ''}
+                </small>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    send({
+                      action: 'verify-paper',
+                      boutID: b.id,
+                      resultEvent: b.revision || '',
+                      initials: operatorName || '',
+                    })
+                  }
+                >
+                  Mark as matching paper
+                </button>
+              )}
+            </div>
+          </div>
           {(b.flags || []).map((flag) => (
             <p key={flag} role="status" className="flag-notice">
               {flag}

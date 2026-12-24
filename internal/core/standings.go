@@ -129,7 +129,7 @@ func (s TournamentState) rawPoolStandings(poolID EntityID) ([]Standing, bool, er
 			return nil, false, fmt.Errorf("pool %q has a result with invalid participants", poolID)
 		}
 		played[poolPair{min(m.RedID, m.WhiteID), max(m.RedID, m.WhiteID)}] = true
-		if result.ScoreUnreported {
+		if result.ScoreUnreported && result.Kind != OutcomeFusen {
 			red.ScoreUnreported = true
 			white.ScoreUnreported = true
 		} else if !addPoolTotal(&red.IpponFor, result.RedIppon) || !addPoolTotal(&red.IpponAgainst, result.WhiteIppon) ||

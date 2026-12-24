@@ -69,7 +69,7 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 		return s.clearInjury(e, main)
 	case ClubCreated, ClubMemberDefined, ClubSessionLinked:
 		return fmt.Errorf("%s belongs to a club log", e.Type)
-	case TournamentSettingsChanged, CourtRenamed, WithdrawalRevised, PoolPlayoffRecorded, TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
+	case TournamentSettingsChanged, CourtRenamed, WithdrawalRevised, PoolPlayoffRecorded, DrawDiscarded, TournamentCreated, DojoDefined, CourtDefined, CourtDeviceChanged, DivisionDefined, PoolDefined, StageDefined, TeamDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged,
 		ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined, LateArrivalPlaced, TeamEncounterDefined, TeamRepresentativesSelected, PoolsDrawn, BracketGenerated, FeedRuleDefined:
 		if e.ID.Device != main {
 			return fmt.Errorf("main table required for %s", e.Type)
@@ -80,7 +80,7 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 			return fmt.Errorf("roster edit requires a court or main table")
 		}
 		return s.roster(e, edits, main)
-	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided, ParticipantCorrected:
+	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided, ParticipantCorrected, BoutStartCancelled, PaperVerified:
 		return s.matchEvent(e, main)
 	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, DeviceEnrolled, NoShowCalled:
 		return fmt.Errorf("%s has no projection in this version", e.Type)
@@ -110,6 +110,8 @@ func (s *TournamentState) structure(e Event) error {
 		return s.applyCourtRename(e)
 	case WithdrawalRevised:
 		return s.applyWithdrawalRevision(e)
+	case DrawDiscarded:
+		return s.applyDrawDiscard(e)
 	case PoolPlayoffRecorded:
 		p, err := decode[PoolPlayoffPlacement](e)
 		if err != nil {
@@ -313,7 +315,7 @@ func (s *TournamentState) structure(e Event) error {
 		if !p.ID.Valid() {
 			return fmt.Errorf("invalid entity ID %q", p.ID)
 		}
-		s.setMatch(Match{ID: p.ID, PoolID: p.PoolID, StageID: p.StageID, CourtID: p.CourtID, RedID: p.RedID, WhiteID: p.WhiteID, Round: p.Round})
+		s.setMatch(Match{ID: p.ID, PoolID: p.PoolID, StageID: p.StageID, CourtID: p.CourtID, MatchCode: p.MatchCode, RedID: p.RedID, WhiteID: p.WhiteID, Round: p.Round})
 		return nil
 	case DivisionRulesChanged:
 		p, err := decode[DivisionRuleChange](e)
@@ -396,4 +398,58 @@ func (s *TournamentState) validRoster(ids []EntityID) bool {
 		seen[id] = true
 	}
 	return true
+}
+
+func (s *TournamentState) applyDrawDiscard(e Event) error {
+	p, err := decode[DrawDiscard](e)
+	if err != nil {
+		return err
+	}
+	if s.Divisions[p.DivisionID].ID == "" {
+		return fmt.Errorf("unknown division")
+	}
+	stageIDs := map[EntityID]bool{}
+	for id, st := range s.Stages {
+		if st.DivisionID == p.DivisionID && st.Kind != FreeMatches {
+			stageIDs[id] = true
+		}
+	}
+	if len(stageIDs) == 0 {
+		return fmt.Errorf("division has no draw to discard")
+	}
+	for _, m := range s.Matches {
+		if stageIDs[m.StageID] && (m.Started || m.Result != nil || len(m.Scorecard) > 0) {
+			return fmt.Errorf("cannot discard a draw after a bout has started")
+		}
+	}
+	for id, m := range s.Matches {
+		if stageIDs[m.StageID] {
+			s.deleteMatch(id)
+			delete(s.OmittedMatches, id)
+		}
+	}
+	for id, sm := range s.Schedule {
+		if stageIDs[sm.StageID] {
+			delete(s.Schedule, id)
+			delete(s.OmittedMatches, id)
+		}
+	}
+	for id, pool := range s.Pools {
+		if stageIDs[pool.StageID] {
+			delete(s.Pools, id)
+			delete(s.PoolExclusions, id)
+		}
+	}
+	for id := range stageIDs {
+		delete(s.Stages, id)
+	}
+	var kept []LatePlacement
+	for _, lp := range s.LatePlacements {
+		if !stageIDs[lp.StageID] {
+			kept = append(kept, lp)
+		}
+	}
+	s.LatePlacements = kept
+	s.refreshSchedule(e.ID)
+	return nil
 }

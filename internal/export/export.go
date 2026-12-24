@@ -62,20 +62,32 @@ func sanitizeCell(s string) string {
 	return s
 }
 
+// Audience selects whether an export is intended for public posting or private organizer archiving.
+type Audience string
+
+const (
+	AudiencePublic  Audience = "public"
+	AudienceArchive Audience = "archive"
+)
+
 type boutExportRow struct {
-	Number      int
-	Group       string
-	Stage       string
-	Label       string
-	Red         string
-	White       string
-	Outcome     string
-	Winner      string
-	Score       string
-	Marks       string
-	Operator    string
-	Corrections int
-	Flags       string
+	Number        int
+	Code          string
+	Group         string
+	Stage         string
+	Label         string
+	Red           string
+	White         string
+	Outcome       string
+	Winner        string
+	RedScore      string
+	WhiteScore    string
+	Score         string
+	Marks         string
+	PaperVerified string
+	Operator      string
+	Corrections   int
+	Flags         string
 }
 
 func formatMark(m core.Match, mark core.ScoreMark, notation string) string {
@@ -123,7 +135,7 @@ func formatMark(m core.Match, mark core.ScoreMark, notation string) string {
 	return out
 }
 
-func formatOutcome(kind core.OutcomeKind, out *core.RecordedOutcome) string {
+func formatOutcome(kind core.OutcomeKind, out *core.RecordedOutcome, public bool) string {
 	switch kind {
 	case core.OutcomePoints:
 		return "Points"
@@ -134,8 +146,20 @@ func formatOutcome(kind core.OutcomeKind, out *core.RecordedOutcome) string {
 	case core.OutcomeFusen:
 		return "Fusen (Forfeit)"
 	case core.OutcomeKiken:
+		if public {
+			return "Kiken"
+		}
 		if out != nil && out.Cause != "" {
-			return fmt.Sprintf("Kiken (%s)", out.Cause)
+			switch out.Cause {
+			case core.KikenSelf:
+				return "Kiken (injury)"
+			case core.KikenOpponentFoul:
+				return "Kiken (opponent foul)"
+			case core.KikenUnclear:
+				return "Kiken (unclear cause)"
+			default:
+				return fmt.Sprintf("Kiken (%s)", out.Cause)
+			}
 		}
 		return "Kiken (Injury withdrawal)"
 	default:
@@ -143,7 +167,8 @@ func formatOutcome(kind core.OutcomeKind, out *core.RecordedOutcome) string {
 	}
 }
 
-func buildBoutRows(v session.View) []boutExportRow {
+func buildBoutRows(v session.View, audience Audience) []boutExportRow {
+	public := audience == AudiencePublic
 	queueByID := make(map[core.EntityID]session.QueueRow, len(v.Queue))
 	for _, q := range v.Queue {
 		queueByID[q.ID] = q
@@ -166,6 +191,10 @@ func buildBoutRows(v session.View) []boutExportRow {
 		group := q.Group
 		stage := q.Stage
 		label := q.Label
+		code := m.MatchCode
+		if code == "" {
+			code = q.MatchCode
+		}
 		if group == "" {
 			group = freeLabel
 		}
@@ -175,9 +204,10 @@ func buildBoutRows(v session.View) []boutExportRow {
 		winner := "Draw"
 		outcome := ""
 		score := "Score unreported"
+		redScore, whiteScore := "", ""
 		flags := ""
 		if m.Result != nil {
-			outcome = formatOutcome(m.Result.Kind, m.Outcome)
+			outcome = formatOutcome(m.Result.Kind, m.Outcome, public)
 			switch m.Result.Winner {
 			case m.RedID:
 				winner = b.Red
@@ -186,49 +216,76 @@ func buildBoutRows(v session.View) []boutExportRow {
 			case "":
 				winner = "Draw"
 			}
-			if !m.Result.ScoreUnreported {
+			if !m.Result.ScoreUnreported || m.Result.Kind == core.OutcomeFusen {
 				r, w := m.Score.Totals()
 				if m.Result.Kind == core.OutcomeFusen || m.Result.Kind == core.OutcomeKiken {
 					r, w = m.Result.RedIppon, m.Result.WhiteIppon
 				}
+				redScore = fmt.Sprint(r)
+				whiteScore = fmt.Sprint(w)
 				score = fmt.Sprintf("%d - %d", r, w)
 			}
-			flags = strings.Join(m.Result.Flags, "; ")
+			if !public {
+				flags = strings.Join(m.Result.Flags, "; ")
+			}
 		}
 		markList := make([]string, 0, len(m.OfficialScorecard))
 		for _, mk := range m.OfficialScorecard {
 			markList = append(markList, formatMark(m, mk, notation))
 		}
-		op := b.Initials
-		if b.LatestInitials != "" && b.LatestInitials != b.Initials {
-			if op != "" {
-				op = fmt.Sprintf("%s (corrected by %s)", op, b.LatestInitials)
+		op := ""
+		corrections := 0
+		paperChecked := ""
+		if !public {
+			op = b.Initials
+			if b.LatestInitials != "" && b.LatestInitials != b.Initials {
+				if op != "" {
+					op = fmt.Sprintf("%s (corrected by %s)", op, b.LatestInitials)
+				} else {
+					op = b.LatestInitials
+				}
+			}
+			corrections = len(m.Corrections)
+			if m.Result != nil && m.ResultEvent.Valid() && m.PaperVerifiedResult == m.ResultEvent {
+				paperChecked = "Checked"
+				if m.PaperVerifiedBy != "" {
+					paperChecked += " (" + m.PaperVerifiedBy + ")"
+				}
 			} else {
-				op = b.LatestInitials
+				paperChecked = "Unchecked"
 			}
 		}
 		rows = append(rows, boutExportRow{
-			Number:      i + 1,
-			Group:       group,
-			Stage:       stage,
-			Label:       label,
-			Red:         b.Red,
-			White:       b.White,
-			Outcome:     outcome,
-			Winner:      winner,
-			Score:       score,
-			Marks:       strings.Join(markList, " | "),
-			Operator:    op,
-			Corrections: len(m.Corrections),
-			Flags:       flags,
+			Number:        i + 1,
+			Code:          code,
+			Group:         group,
+			Stage:         stage,
+			Label:         label,
+			Red:           b.Red,
+			White:         b.White,
+			Outcome:       outcome,
+			Winner:        winner,
+			RedScore:      redScore,
+			WhiteScore:    whiteScore,
+			Score:         score,
+			Marks:         strings.Join(markList, " | "),
+			PaperVerified: paperChecked,
+			Operator:      op,
+			Corrections:   corrections,
+			Flags:         flags,
 		})
 	}
 	return rows
 }
 
-// CSV exports a consolidated UTF-8 (with BOM for Excel compatibility) CSV report
-// covering session summary, placements, pool standings, completed bouts, and roster.
+// CSV exports a consolidated UTF-8 (with BOM for Excel compatibility) organizer archive CSV report.
 func CSV(v session.View) ([]byte, error) {
+	return CSVWithAudience(v, AudienceArchive)
+}
+
+// CSVWithAudience exports a UTF-8 CSV report tailored for either public posting or organizer archiving.
+func CSVWithAudience(v session.View, audience Audience) ([]byte, error) {
+	public := audience == AudiencePublic
 	var buf bytes.Buffer
 	// UTF-8 BOM ensures Excel on Windows displays kanji/kana names properly.
 	buf.Write([]byte{0xEF, 0xBB, 0xBF})
@@ -241,7 +298,11 @@ func CSV(v session.View) ([]byte, error) {
 		return w.Write(safe)
 	}
 
-	if err := writeRow("SHINPANDA DAY RESULTS SUMMARY"); err != nil {
+	title := "SHINPANDA DAY RESULTS SUMMARY"
+	if public {
+		title = "SHINPANDA PUBLIC RESULTS"
+	}
+	if err := writeRow(title); err != nil {
 		return nil, err
 	}
 	for _, kv := range [][2]string{
@@ -284,7 +345,7 @@ func CSV(v session.View) ([]byte, error) {
 		if err := writeRow("POOL STANDINGS"); err != nil {
 			return nil, err
 		}
-		if err := writeRow("Division", "Pool", "Rank", "Competitor", "Played", "Wins", "Draws", "Losses", "Ippon For", "Ippon Against", "Status"); err != nil {
+		if err := writeRow("Division", "Pool", "Rank", "Competitor", "Played", "Wins", "Draws", "Losses", "Points", "Ippon For", "Ippon Against", "Status"); err != nil {
 			return nil, err
 		}
 		for _, r := range v.PoolStandings {
@@ -295,7 +356,7 @@ func CSV(v session.View) ([]byte, error) {
 			if err := writeRow(
 				r.Group, r.Pool, fmt.Sprint(r.Rank), r.Name,
 				fmt.Sprint(r.Played), fmt.Sprint(r.Wins), fmt.Sprint(r.Draws), fmt.Sprint(r.Losses),
-				fmt.Sprint(r.IpponFor), fmt.Sprint(r.IpponAgainst), status,
+				fmt.Sprint(r.Points), fmt.Sprint(r.IpponFor), fmt.Sprint(r.IpponAgainst), status,
 			); err != nil {
 				return nil, err
 			}
@@ -305,39 +366,55 @@ func CSV(v session.View) ([]byte, error) {
 		}
 	}
 
-	bouts := buildBoutRows(v)
+	bouts := buildBoutRows(v, audience)
 	if err := writeRow("COMPLETED BOUTS"); err != nil {
 		return nil, err
 	}
-	if err := writeRow("#", "Division", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Score", "Marks", "Recorded By", "Edits", "Flags"); err != nil {
-		return nil, err
-	}
-	for _, b := range bouts {
-		if err := writeRow(
-			fmt.Sprint(b.Number), b.Group, b.Stage, b.Label,
-			b.Red, b.White, b.Outcome, b.Winner, b.Score,
-			b.Marks, b.Operator, fmt.Sprint(b.Corrections), b.Flags,
-		); err != nil {
+	if public {
+		if err := writeRow("#", "Code", "Division", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Red Score", "White Score", "Score", "Marks"); err != nil {
 			return nil, err
+		}
+		for _, b := range bouts {
+			if err := writeRow(
+				fmt.Sprint(b.Number), b.Code, b.Group, b.Stage, b.Label,
+				b.Red, b.White, b.Outcome, b.Winner, b.RedScore, b.WhiteScore, b.Score, b.Marks,
+			); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		if err := writeRow("#", "Code", "Division", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Red Score", "White Score", "Score", "Marks", "Paper", "Recorded By", "Edits", "Flags"); err != nil {
+			return nil, err
+		}
+		for _, b := range bouts {
+			if err := writeRow(
+				fmt.Sprint(b.Number), b.Code, b.Group, b.Stage, b.Label,
+				b.Red, b.White, b.Outcome, b.Winner, b.RedScore, b.WhiteScore, b.Score,
+				b.Marks, b.PaperVerified, b.Operator, fmt.Sprint(b.Corrections), b.Flags,
+			); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := writeRow(); err != nil {
 		return nil, err
 	}
 
-	if err := writeRow("ROSTER"); err != nil {
-		return nil, err
-	}
-	if err := writeRow("Name", "Display Name", "Division", "Dojo", "Status"); err != nil {
-		return nil, err
-	}
-	for _, p := range v.Roster {
-		disp := p.DisplayName
-		if disp == "" {
-			disp = p.Name
-		}
-		if err := writeRow(p.Name, disp, p.Group, p.Dojo, p.Status); err != nil {
+	if !public {
+		if err := writeRow("ROSTER"); err != nil {
 			return nil, err
+		}
+		if err := writeRow("Name", "Display Name", "Division", "Dojo", "Status"); err != nil {
+			return nil, err
+		}
+		for _, p := range v.Roster {
+			disp := p.DisplayName
+			if disp == "" {
+				disp = p.Name
+			}
+			if err := writeRow(p.Name, disp, p.Group, p.Dojo, p.Status); err != nil {
+				return nil, err
+			}
 		}
 	}
 	w.Flush()
@@ -423,6 +500,18 @@ func xmlEscape(s string) string {
 	return buf.String()
 }
 
+func isPlainNonNegativeInt(s string) bool {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return len(s) <= 10
+}
+
 func buildSheetXML(sheet xlsxSheet) []byte {
 	var buf bytes.Buffer
 	buf.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`)
@@ -469,6 +558,10 @@ func buildSheetXML(sheet xlsxSheet) []byte {
 			if row.Header {
 				style = ` s="1"`
 			}
+			if !row.Header && isPlainNonNegativeInt(val) {
+				fmt.Fprintf(&buf, `<c r="%s%d" t="n"%s><v>%s</v></c>`, colRef(colIdx), rowIdx+1, style, val)
+				continue
+			}
 			fmt.Fprintf(&buf, `<c r="%s%d" t="inlineStr"%s><is><t xml:space="preserve">%s</t></is></c>`,
 				colRef(colIdx), rowIdx+1, style, xmlEscape(sanitizeCell(val)))
 		}
@@ -478,10 +571,16 @@ func buildSheetXML(sheet xlsxSheet) []byte {
 	return buf.Bytes()
 }
 
-// XLSX exports a multi-sheet OOXML Excel workbook containing a Day Summary sheet,
-// one sheet per division/activity, an All Bouts sheet, and a Roster sheet.
+// XLSX exports a multi-sheet OOXML Excel organizer archive workbook.
 func XLSX(v session.View) ([]byte, error) {
-	bouts := buildBoutRows(v)
+	return XLSXWithAudience(v, AudienceArchive)
+}
+
+// XLSXWithAudience exports a multi-sheet OOXML Excel workbook tailored for either
+// public posting (AudiencePublic) or private organizer archiving (AudienceArchive).
+func XLSXWithAudience(v session.View, audience Audience) ([]byte, error) {
+	public := audience == AudiencePublic
+	bouts := buildBoutRows(v, audience)
 	usedNames := map[string]bool{}
 	var sheets []xlsxSheet
 
@@ -543,7 +642,7 @@ func XLSX(v session.View) ([]byte, error) {
 			}
 		}
 		if len(groupPools) > 0 {
-			rows = append(rows, xlsxRow{}, xlsxRow{Header: true, Cells: []string{"Pool", "Rank", "Competitor", "Played", "Wins", "Draws", "Losses", "Ippon For", "Ippon Against", "Status"}})
+			rows = append(rows, xlsxRow{}, xlsxRow{Header: true, Cells: []string{"Pool", "Rank", "Competitor", "Played", "Wins", "Draws", "Losses", "Points", "Ippon For", "Ippon Against", "Status"}})
 			for _, r := range groupPools {
 				st := r.Status
 				if st == "" {
@@ -552,7 +651,7 @@ func XLSX(v session.View) ([]byte, error) {
 				rows = append(rows, xlsxRow{Cells: []string{
 					r.Pool, fmt.Sprint(r.Rank), r.Name,
 					fmt.Sprint(r.Played), fmt.Sprint(r.Wins), fmt.Sprint(r.Draws), fmt.Sprint(r.Losses),
-					fmt.Sprint(r.IpponFor), fmt.Sprint(r.IpponAgainst), st,
+					fmt.Sprint(r.Points), fmt.Sprint(r.IpponFor), fmt.Sprint(r.IpponAgainst), st,
 				}})
 			}
 		}
@@ -574,14 +673,26 @@ func XLSX(v session.View) ([]byte, error) {
 			}
 		}
 		// Bouts for this group.
-		rows = append(rows, xlsxRow{}, xlsxRow{Header: true, Cells: []string{"#", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Score", "Marks", "Recorded By", "Flags"}})
-		for _, b := range bouts {
-			if b.Group != group {
-				continue
+		if public {
+			rows = append(rows, xlsxRow{}, xlsxRow{Header: true, Cells: []string{"#", "Code", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Red Score", "White Score", "Score", "Marks"}})
+			for _, b := range bouts {
+				if b.Group != group {
+					continue
+				}
+				rows = append(rows, xlsxRow{Cells: []string{
+					fmt.Sprint(b.Number), b.Code, b.Stage, b.Label, b.Red, b.White, b.Outcome, b.Winner, b.RedScore, b.WhiteScore, b.Score, b.Marks,
+				}})
 			}
-			rows = append(rows, xlsxRow{Cells: []string{
-				fmt.Sprint(b.Number), b.Stage, b.Label, b.Red, b.White, b.Outcome, b.Winner, b.Score, b.Marks, b.Operator, b.Flags,
-			}})
+		} else {
+			rows = append(rows, xlsxRow{}, xlsxRow{Header: true, Cells: []string{"#", "Code", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Red Score", "White Score", "Score", "Marks", "Paper", "Recorded By", "Flags"}})
+			for _, b := range bouts {
+				if b.Group != group {
+					continue
+				}
+				rows = append(rows, xlsxRow{Cells: []string{
+					fmt.Sprint(b.Number), b.Code, b.Stage, b.Label, b.Red, b.White, b.Outcome, b.Winner, b.RedScore, b.WhiteScore, b.Score, b.Marks, b.PaperVerified, b.Operator, b.Flags,
+				}})
+			}
 		}
 		sheets = append(sheets, xlsxSheet{
 			Name: uniqueSheetName(group, usedNames),
@@ -590,36 +701,51 @@ func XLSX(v session.View) ([]byte, error) {
 	}
 
 	// 3. All Bouts sheet.
-	allBoutRows := []xlsxRow{
-		{Header: true, Cells: []string{"#", "Division", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Score", "Marks", "Recorded By", "Edits", "Flags"}},
-	}
-	for _, b := range bouts {
-		allBoutRows = append(allBoutRows, xlsxRow{Cells: []string{
-			fmt.Sprint(b.Number), b.Group, b.Stage, b.Label,
-			b.Red, b.White, b.Outcome, b.Winner, b.Score,
-			b.Marks, b.Operator, fmt.Sprint(b.Corrections), b.Flags,
-		}})
+	var allBoutRows []xlsxRow
+	if public {
+		allBoutRows = []xlsxRow{
+			{Header: true, Cells: []string{"#", "Code", "Division", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Red Score", "White Score", "Score", "Marks"}},
+		}
+		for _, b := range bouts {
+			allBoutRows = append(allBoutRows, xlsxRow{Cells: []string{
+				fmt.Sprint(b.Number), b.Code, b.Group, b.Stage, b.Label,
+				b.Red, b.White, b.Outcome, b.Winner, b.RedScore, b.WhiteScore, b.Score, b.Marks,
+			}})
+		}
+	} else {
+		allBoutRows = []xlsxRow{
+			{Header: true, Cells: []string{"#", "Code", "Division", "Stage", "Bout", "Red", "White", "Outcome", "Winner", "Red Score", "White Score", "Score", "Marks", "Paper", "Recorded By", "Edits", "Flags"}},
+		}
+		for _, b := range bouts {
+			allBoutRows = append(allBoutRows, xlsxRow{Cells: []string{
+				fmt.Sprint(b.Number), b.Code, b.Group, b.Stage, b.Label,
+				b.Red, b.White, b.Outcome, b.Winner, b.RedScore, b.WhiteScore, b.Score,
+				b.Marks, b.PaperVerified, b.Operator, fmt.Sprint(b.Corrections), b.Flags,
+			}})
+		}
 	}
 	sheets = append(sheets, xlsxSheet{
 		Name: uniqueSheetName("All Bouts", usedNames),
 		Rows: allBoutRows,
 	})
 
-	// 4. Roster sheet.
-	rosterRows := []xlsxRow{
-		{Header: true, Cells: []string{"Name", "Display Name", "Division", "Dojo", "Status"}},
-	}
-	for _, p := range v.Roster {
-		disp := p.DisplayName
-		if disp == "" {
-			disp = p.Name
+	// 4. Roster sheet (organizer archive only).
+	if !public {
+		rosterRows := []xlsxRow{
+			{Header: true, Cells: []string{"Name", "Display Name", "Division", "Dojo", "Status"}},
 		}
-		rosterRows = append(rosterRows, xlsxRow{Cells: []string{p.Name, disp, p.Group, p.Dojo, p.Status}})
+		for _, p := range v.Roster {
+			disp := p.DisplayName
+			if disp == "" {
+				disp = p.Name
+			}
+			rosterRows = append(rosterRows, xlsxRow{Cells: []string{p.Name, disp, p.Group, p.Dojo, p.Status}})
+		}
+		sheets = append(sheets, xlsxSheet{
+			Name: uniqueSheetName("Roster", usedNames),
+			Rows: rosterRows,
+		})
 	}
-	sheets = append(sheets, xlsxSheet{
-		Name: uniqueSheetName("Roster", usedNames),
-		Rows: rosterRows,
-	})
 
 	// Package sheets into a valid OOXML ZIP archive.
 	var zipBuf bytes.Buffer
@@ -767,7 +893,7 @@ var printTmpl = template.Must(template.New("print").Parse(`<!doctype html>
 <section>
   <h2>Pool Standings</h2>
   <table>
-    <thead><tr><th>Division</th><th>Pool</th><th class="num">Rank</th><th>Competitor</th><th class="num">P</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">Ippon +</th><th class="num">Ippon −</th><th>Status</th></tr></thead>
+    <thead><tr><th>Division</th><th>Pool</th><th class="num">Rank</th><th>Competitor</th><th class="num">P</th><th class="num">W</th><th class="num">D</th><th class="num">L</th><th class="num">Pts</th><th class="num">Ippon +</th><th class="num">Ippon −</th><th>Status</th></tr></thead>
     <tbody>
     {{range .PoolStandings}}
       <tr>
@@ -779,6 +905,7 @@ var printTmpl = template.Must(template.New("print").Parse(`<!doctype html>
         <td class="num">{{.Wins}}</td>
         <td class="num">{{.Draws}}</td>
         <td class="num">{{.Losses}}</td>
+        <td class="num">{{.Points}}</td>
         <td class="num">{{.IpponFor}}</td>
         <td class="num">{{.IpponAgainst}}</td>
         <td>{{if .Status}}{{.Status}}{{else}}Final{{end}}</td>
@@ -793,19 +920,19 @@ var printTmpl = template.Must(template.New("print").Parse(`<!doctype html>
   <h2>Completed Bouts</h2>
   {{if .Bouts}}
   <table>
-    <thead><tr><th class="num">#</th><th>Division</th><th>Bout</th><th>Red</th><th>White</th><th>Result</th><th class="num">Score</th><th>Marks</th><th>Recorded By</th></tr></thead>
+    <thead><tr><th class="num">Code</th><th>Division</th><th>Bout</th><th>Red</th><th>White</th><th>Result</th><th class="num">Score</th><th>Marks</th>{{if not .Public}}<th>Paper</th><th>Recorded By</th>{{end}}</tr></thead>
     <tbody>
     {{range .Bouts}}
       <tr>
-        <td class="num">{{.Number}}</td>
+        <td class="num"><strong>{{if .Code}}{{.Code}}{{else}}#{{.Number}}{{end}}</strong></td>
         <td>{{.Group}}</td>
         <td>{{.Label}}</td>
         <td>{{.Red}}</td>
         <td>{{.White}}</td>
-        <td><strong>{{.Winner}}</strong>{{if .Outcome}} <small>({{.Outcome}})</small>{{end}}{{if .Flags}}<div class="flag">{{.Flags}}</div>{{end}}</td>
+        <td><strong>{{.Winner}}</strong>{{if .Outcome}} <small>({{.Outcome}})</small>{{end}}{{if and (not $.Public) .Flags}}<div class="flag">{{.Flags}}</div>{{end}}</td>
         <td class="num">{{.Score}}</td>
         <td>{{.Marks}}</td>
-        <td>{{.Operator}}</td>
+        {{if not $.Public}}<td>{{.PaperVerified}}</td><td>{{.Operator}}</td>{{end}}
       </tr>
     {{end}}
     </tbody>
@@ -815,6 +942,7 @@ var printTmpl = template.Must(template.New("print").Parse(`<!doctype html>
   {{end}}
 </section>
 
+{{if not .Public}}
 <section>
   <h2>Roster</h2>
   {{if .Roster}}
@@ -835,18 +963,26 @@ var printTmpl = template.Must(template.New("print").Parse(`<!doctype html>
   <p class="empty">No registered competitors.</p>
   {{end}}
 </section>
+{{end}}
 <script src="/print.js"></script>
 </body>
 </html>`))
 
-// PrintHTML renders a print-ready HTML day-results sheet suitable for browser Print / Save as PDF.
+// PrintHTML renders an organizer-archive print-ready HTML day-results sheet.
 func PrintHTML(v session.View) ([]byte, error) {
+	return PrintHTMLWithAudience(v, AudienceArchive)
+}
+
+// PrintHTMLWithAudience renders a print-ready HTML results sheet for either public posting or organizer archive.
+func PrintHTMLWithAudience(v session.View, audience Audience) ([]byte, error) {
 	data := struct {
 		session.View
-		Bouts []boutExportRow
+		Public bool
+		Bouts  []boutExportRow
 	}{
-		View:  v,
-		Bouts: buildBoutRows(v),
+		View:   v,
+		Public: audience == AudiencePublic,
+		Bouts:  buildBoutRows(v, audience),
 	}
 	var buf bytes.Buffer
 	if err := printTmpl.Execute(&buf, data); err != nil {

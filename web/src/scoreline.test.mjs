@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { markSymbol, projectScoreline } from './scoreline.mjs'
 
-test('projectScoreline circles first point per side by default', () => {
+test('projectScoreline circles match first ippon (AJKF senko) by default', () => {
   const s = projectScoreline([
     { side: 'red', type: 'men', origin: '1' },
     { side: 'white', type: 'kote', origin: '2' },
@@ -17,20 +17,20 @@ test('projectScoreline circles first point per side by default', () => {
   )
   assert.deepEqual(
     s.white.points.map((p) => [p.type, p.first]),
-    [['kote', true]],
+    [['kote', false]],
   )
 })
 
-test('projectScoreline supports bout-wide first point circling', () => {
+test('projectScoreline supports per-side first point circling', () => {
   const s = projectScoreline(
     [
       { side: 'white', type: 'kote', origin: '1' },
       { side: 'red', type: 'men', origin: '2' },
     ],
-    'bout',
+    'per-side',
   )
   assert.equal(s.white.points[0].first, true)
-  assert.equal(s.red.points[0].first, false)
+  assert.equal(s.red.points[0].first, true)
 })
 
 test('torikeshi shifts the circled first point to the next valid ippon', () => {

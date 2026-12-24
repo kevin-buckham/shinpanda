@@ -1,12 +1,49 @@
 import React, { useEffect, useState } from 'react'
 
-export default function LaptopStatusModal({ open, onClose }) {
+function formatBytes(n) {
+  if (!Number.isFinite(n) || n <= 0) return ''
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
+  return (n / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
+function formatBackupTime(iso) {
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) return iso || ''
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(ts)
+}
+
+export default function LaptopStatusModal({
+  open,
+  onClose,
+  activeSessionID = '',
+  activeSessionName = '',
+  onRestored,
+}) {
   const [status, setStatus] = useState(null)
+  const [backups, setBackups] = useState([])
+  const [showAllBackups, setShowAllBackups] = useState(false)
+  const [backupNotice, setBackupNotice] = useState('')
+  const [confirmRestore, setConfirmRestore] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
+  async function loadBackups() {
+    try {
+      const res = await fetch('/api/backups')
+      if (!res.ok) return
+      const data = await res.json()
+      setBackups(data.backups || [])
+    } catch {}
+  }
+
   useEffect(() => {
     if (!open) return
+    setBackupNotice('')
+    setConfirmRestore('')
     let active = true
     let timer
     async function load() {
@@ -23,6 +60,7 @@ export default function LaptopStatusModal({ open, onClose }) {
       }
     }
     load()
+    loadBackups()
     return () => {
       active = false
       clearTimeout(timer)
@@ -32,11 +70,14 @@ export default function LaptopStatusModal({ open, onClose }) {
   useEffect(() => {
     if (!open) return
     function onKey(e) {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        if (confirmRestore) setConfirmRestore('')
+        else onClose()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, onClose, confirmRestore])
 
   if (!open) return null
 
@@ -59,6 +100,52 @@ export default function LaptopStatusModal({ open, onClose }) {
     }
   }
 
+  async function backupNow() {
+    if (!activeSessionID) return
+    setSaving(true)
+    setError('')
+    setBackupNotice('')
+    try {
+      const res = await fetch(
+        '/api/sessions/' + encodeURIComponent(activeSessionID) + '/backup',
+        { method: 'POST' },
+      )
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not save backup copy.')
+      setBackupNotice(`Saved backup copy: ${data.filename}`)
+      await loadBackups()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function restoreFile(filename) {
+    setSaving(true)
+    setError('')
+    setBackupNotice('')
+    try {
+      const res = await fetch('/api/backups/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Could not restore backup.')
+      setConfirmRestore('')
+      setBackupNotice(
+        `Restored "${data.name}" (${data.completed}/${data.total} bouts).`,
+      )
+      await loadBackups()
+      if (onRestored) onRestored(data.id)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
       <aside
@@ -69,7 +156,7 @@ export default function LaptopStatusModal({ open, onClose }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="row spread">
-          <h2>Laptop status</h2>
+          <h2>Laptop status &amp; backups</h2>
           <button type="button" onClick={onClose}>
             Close
           </button>
@@ -93,6 +180,106 @@ export default function LaptopStatusModal({ open, onClose }) {
                 </ul>
               </div>
             )}
+
+            <section className="status-card">
+              <div className="row spread">
+                <h3>Backups &amp; recovery</h3>
+                {activeSessionID && (
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={saving}
+                    onClick={backupNow}
+                  >
+                    Back up now
+                  </button>
+                )}
+              </div>
+              <p className="muted">
+                {activeSessionID
+                  ? `Shinpanda also saves an automatic recovery copy of "${activeSessionName || 'this session'}" after every confirmed result. Copy this file to a USB stick — if this laptop is lost, copies on it are lost too.`
+                  : 'Open a session to save a manual backup copy, or restore an existing backup below.'}
+              </p>
+              {backupNotice && <p role="status">{backupNotice}</p>}
+              {backups.length === 0 ? (
+                <p className="muted">
+                  <small>No backup copies saved yet.</small>
+                </p>
+              ) : (
+                <>
+                  <ul className="backup-list">
+                    {(showAllBackups ? backups : backups.slice(0, 8)).map(
+                      (b) => (
+                        <li key={b.filename} className="row spread">
+                          <div>
+                            <strong>{b.sessionName || b.filename}</strong>{' '}
+                            <small className="muted">
+                              {b.preRestore
+                                ? 'Before last restore'
+                                : b.auto
+                                  ? 'Automatic copy'
+                                  : 'Manual backup'}{' '}
+                              · {formatBackupTime(b.createdAt)} ·{' '}
+                              {formatBytes(b.sizeBytes)}
+                            </small>
+                            <br />
+                            <small className="muted">
+                              <code>{b.filename}</code>
+                            </small>
+                          </div>
+                          {confirmRestore === b.filename ? (
+                            <div className="swap-confirm-card">
+                              <small>
+                                Replace “{b.sessionName || 'this session'}” with
+                                the copy from {formatBackupTime(b.createdAt)}?
+                                Results saved after that time will be removed
+                                from this session (a safety copy is saved first).
+                              </small>
+                              <div className="buttons">
+                                <button
+                                  type="button"
+                                  className="danger"
+                                  disabled={saving}
+                                  onClick={() => restoreFile(b.filename)}
+                                >
+                                  Replace with this copy
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRestore('')}
+                                >
+                                  Keep current
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => setConfirmRestore(b.filename)}
+                            >
+                              Restore
+                            </button>
+                          )}
+                        </li>
+                      ),
+                    )}
+                  </ul>
+                  {backups.length > 8 && (
+                    <button
+                      type="button"
+                      className="ghost-btn"
+                      onClick={() => setShowAllBackups((s) => !s)}
+                    >
+                      {showAllBackups
+                        ? 'Show fewer'
+                        : `Show all (${backups.length})`}
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+
             <section className="status-card">
               <h3>Startup check</h3>
               {status.pending ? (
@@ -143,14 +330,9 @@ export default function LaptopStatusModal({ open, onClose }) {
               ) : (
                 <p>The startup check was skipped for this launch.</p>
               )}
-            </section>
-            <section className="status-card">
-              <h3>Startup check</h3>
               {status.configError && (
                 <div role="alert" className="warn-box">
-                  <p>
-                    Could not read settings file: {status.configError}
-                  </p>
+                  <p>Could not read settings file: {status.configError}</p>
                   <button
                     type="button"
                     disabled={saving}
@@ -160,13 +342,9 @@ export default function LaptopStatusModal({ open, onClose }) {
                   </button>
                 </div>
               )}
-              <p className="muted">
-                Runs a quick memory, disk, and test-write check on launch.
-              </p>
               <div className="buttons">
                 <button
                   type="button"
-                  className="primary"
                   disabled={saving}
                   onClick={() => update({ enabled: !status.enabled })}
                 >

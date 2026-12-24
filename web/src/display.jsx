@@ -260,6 +260,10 @@ function PrivacyScreen({ court, sessionName }) {
 
 function DisplayApp() {
   const initialQuery = useMemo(() => new URLSearchParams(location.search), [])
+  const requestedCourt = useMemo(
+    () => initialQuery.get('court') || '',
+    [initialQuery],
+  )
   const [sessions, setSessions] = useState([])
   const [sessionID, setSessionID] = useState(
     () => initialQuery.get('session') || '',
@@ -267,6 +271,13 @@ function DisplayApp() {
   const [view, setView] = useState(null)
   const [fetchError, setFetchError] = useState('')
   const [lastOkAt, setLastOkAt] = useState(0)
+  const [lastOkMono, setLastOkMono] = useState(0)
+  const startedMonoRef = useRef(
+    typeof performance !== 'undefined' ? performance.now() : 0,
+  )
+  const [monoNow, setMonoNow] = useState(() =>
+    typeof performance !== 'undefined' ? performance.now() : 0,
+  )
   const [prefs, setPrefs] = useState(() => {
     const saved = loadPrefs()
     const qLayout = initialQuery.get('layout')
@@ -283,12 +294,35 @@ function DisplayApp() {
   const [showClock, setShowClock] = useState(
     () => initialQuery.get('clock') === '1',
   )
-  const [screenMode, setScreenMode] = useState('live') // 'live' | 'calibration' | 'privacy'
+  // Persist privacy mode in sessionStorage so reloading the TV never flashes live scores.
+  const [screenMode, setScreenModeState] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('shinpanda.tv.screenMode')
+      if (saved === 'privacy' || saved === 'calibration') return saved
+    } catch {}
+    return 'live'
+  })
+  const setScreenMode = useCallback((modeOrUpdater) => {
+    setScreenModeState((prev) => {
+      const next =
+        typeof modeOrUpdater === 'function' ? modeOrUpdater(prev) : modeOrUpdater
+      try {
+        if (next === 'privacy' || next === 'calibration') {
+          sessionStorage.setItem('shinpanda.tv.screenMode', next)
+        } else {
+          sessionStorage.removeItem('shinpanda.tv.screenMode')
+        }
+      } catch {}
+      return next
+    })
+  }, [])
   const [circleRule, setCircleRule] = useState(() => {
     try {
-      return localStorage.getItem(CIRCLE_KEY) === 'bout' ? 'bout' : 'side'
+      const saved = localStorage.getItem(CIRCLE_KEY)
+      if (saved === 'side' || saved === 'per-side') return 'per-side'
+      return 'match-first'
     } catch {
-      return 'side'
+      return 'match-first'
     }
   })
   const [controlsHidden, setControlsHidden] = useState(false)
@@ -302,7 +336,8 @@ function DisplayApp() {
   const sessionIDRef = useRef(sessionID)
   sessionIDRef.current = sessionID
   const reqSeqRef = useRef(0)
-  const abortRef = useRef(null)
+  const inFlightRef = useRef(false)
+  const pendingFetchRef = useRef(false)
 
   // Persist visual preferences (excluding showClock).
   useEffect(() => {
@@ -384,11 +419,12 @@ function DisplayApp() {
     }
   }, [])
 
-  // 1-second heartbeat ticker for freshness detection and wall clock.
+  // 1-second heartbeat ticker for monotonic freshness detection and wall clock.
   useEffect(() => {
     const id = setInterval(() => {
       const t = Date.now()
       setNow(t)
+      if (typeof performance !== 'undefined') setMonoNow(performance.now())
       setWallTime(wallFmt.format(new Date(t)))
     }, 1000)
     return () => clearInterval(id)
@@ -410,33 +446,57 @@ function DisplayApp() {
     return list
   }, [])
 
-  const fetchDisplay = useCallback(async (id) => {
-    if (!id) return
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    const seq = ++reqSeqRef.current
-    try {
-      const res = await fetch('/api/display/' + encodeURIComponent(id), {
-        signal: controller.signal,
-      })
-      if (!res.ok) throw new Error('Display feed unavailable.')
-      const detail = await res.json()
-      if (seq !== reqSeqRef.current || id !== sessionIDRef.current) return
-      setView(detail)
-      setLastOkAt(Date.now())
-      setFetchError('')
-      // Enforce D38: formal tournaments never allow a public countdown clock.
-      if (detail.formal) setShowClock(false)
-    } catch (e) {
-      if (e.name === 'AbortError') return
-      if (seq === reqSeqRef.current) setFetchError(e.message)
-    }
-  }, [])
+  // Non-starving display refresh: keep at most one request in flight and coalesce
+  // additional triggers instead of aborting slow responses every 1.5s.
+  const fetchDisplay = useCallback(
+    async (id) => {
+      if (!id) return
+      if (inFlightRef.current) {
+        pendingFetchRef.current = true
+        return
+      }
+      inFlightRef.current = true
+      pendingFetchRef.current = false
+      const seq = ++reqSeqRef.current
+      const courtQS = requestedCourt
+        ? '?court=' + encodeURIComponent(requestedCourt)
+        : ''
+      try {
+        const res = await fetch(
+          '/api/display/' + encodeURIComponent(id) + courtQS,
+        )
+        if (!res.ok) throw new Error('Display feed unavailable.')
+        const detail = await res.json()
+        if (seq !== reqSeqRef.current || id !== sessionIDRef.current) return
+        setView(detail)
+        setLastOkAt(Date.now())
+        if (typeof performance !== 'undefined') {
+          const m = performance.now()
+          setLastOkMono(m)
+          setMonoNow(m)
+        }
+        setFetchError('')
+        if (detail.circleRule) setCircleRule(detail.circleRule)
+        // Enforce D38: formal tournaments never allow a public countdown clock.
+        if (detail.formal) setShowClock(false)
+      } catch (e) {
+        if (seq === reqSeqRef.current) setFetchError(e.message)
+      } finally {
+        inFlightRef.current = false
+        if (pendingFetchRef.current && sessionIDRef.current) {
+          pendingFetchRef.current = false
+          fetchDisplay(sessionIDRef.current)
+        }
+      }
+    },
+    [requestedCourt],
+  )
 
   useEffect(() => {
-    fetchList().catch((e) => setFetchError(e.message))
-  }, [fetchList])
+    if (!initialQuery.get('session')) {
+      fetchList().catch((e) => setFetchError(e.message))
+    }
+  }, [fetchList, initialQuery])
 
   useEffect(() => {
     if (!sessionID) return
@@ -451,7 +511,6 @@ function DisplayApp() {
     return () => {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVis)
-      abortRef.current?.abort()
     }
   }, [sessionID, fetchDisplay])
 
@@ -483,11 +542,12 @@ function DisplayApp() {
           (!msg.sessionID || msg.sessionID === sessionIDRef.current)
         ) {
           if (msg.command === 'layout') {
-            setScreenMode('live')
             setPrefs((p) => ({
               ...p,
               layout: msg.value === 'call' ? 'call' : 'score',
             }))
+            // Only leave calibration on layout switch; Privacy stays active until explicitly resumed.
+            setScreenMode((cur) => (cur === 'privacy' ? 'privacy' : 'live'))
           } else if (msg.command === 'mode') {
             setScreenMode(
               msg.value === 'calibration' || msg.value === 'privacy'
@@ -495,7 +555,6 @@ function DisplayApp() {
                 : 'live',
             )
           } else if (msg.command === 'clear-result') {
-            setScreenMode('live')
             if (msg.boutID) updateCleared(msg.boutID)
           } else if (msg.command === 'show-result') {
             setScreenMode('live')
@@ -568,7 +627,7 @@ function DisplayApp() {
         setControlsHidden((h) => !h)
       } else if (e.key === 'f' || e.key === 'F') {
         toggleFullscreen()
-      } else if (e.key === 'Escape' && screenMode !== 'live') {
+      } else if (e.key === 'Escape' && screenMode === 'calibration') {
         setScreenMode('live')
       }
     }
@@ -588,16 +647,20 @@ function DisplayApp() {
   const visibleOrder = reportingOrder.slice(0, prefs.layout === 'call' ? 6 : 3)
   const reportNowRow = reportingOrder.find((r) => r.state === 'report_now') || null
 
-  // Freshness status: separate from time since last scored point.
-  const staleSec = lastOkAt ? Math.floor((now - lastOkAt) / 1000) : 0
-  const feedOutage = Boolean(lastOkAt && staleSec >= 20)
-  const feedDelayed = Boolean(lastOkAt && staleSec >= 6 && staleSec < 20)
+  // Monotonic freshness status: detects outages even if system clock jumps or first load never succeeded.
+  const refMono = lastOkMono || startedMonoRef.current
+  const staleSec = Math.max(0, Math.floor((monoNow - refMono) / 1000))
+  const feedOutage = Boolean(
+    (lastOkMono && staleSec >= 20) || (!lastOkMono && fetchError && staleSec >= 6),
+  )
+  const feedDelayed = Boolean(lastOkMono && staleSec >= 6 && staleSec < 20)
 
-  const remaining = clockState
-    ? clockState.end
-      ? Math.max(0, Math.ceil((clockState.end - now) / 1000))
-      : clockState.remaining
-    : null
+  const remaining =
+    !feedOutage && clockState
+      ? clockState.end
+        ? Math.max(0, Math.ceil((clockState.end - now) / 1000))
+        : clockState.remaining
+      : null
   const clockRunning = Boolean(clockState?.end && remaining > 0)
   const clockExpired = remaining === 0
   const period = Math.max(clockState?.period || 0, active?.encho || 0)
@@ -611,8 +674,17 @@ function DisplayApp() {
     !feedOutage && (prefs.layout === 'call' || visibleOrder.length > 0)
 
   const metaHeading =
-    displayBout && (displayBout.group || displayBout.stage || displayBout.label)
-      ? [displayBout.group, displayBout.stage, displayBout.label]
+    displayBout &&
+    (displayBout.matchCode ||
+      displayBout.group ||
+      displayBout.stage ||
+      displayBout.label)
+      ? [
+          displayBout.matchCode,
+          displayBout.group,
+          displayBout.stage,
+          displayBout.label,
+        ]
           .filter(Boolean)
           .join(' · ')
       : view?.sessionName || 'Shinpanda'
@@ -805,10 +877,13 @@ function DisplayApp() {
                   >
                     <td className="col-match">
                       <strong>{badge}</strong>
-                      {(q.label || q.group) && (
+                      {(q.matchCode || q.label || q.group) && (
                         <small>
                           {' '}
-                          · {[q.label, q.group].filter(Boolean).join(' ')}
+                          ·{' '}
+                          {[q.matchCode, q.label, q.group]
+                            .filter(Boolean)
+                            .join(' ')}
                         </small>
                       )}
                     </td>
@@ -860,6 +935,7 @@ function DisplayApp() {
                   setSessionID(id)
                   setView(null)
                   setLastOkAt(0)
+                  setLastOkMono(0)
                   const u = new URL(location.href)
                   u.searchParams.set('session', id)
                   history.replaceState(null, '', u)
@@ -878,12 +954,12 @@ function DisplayApp() {
             <select
               value={prefs.layout}
               onChange={(e) => {
-                setScreenMode('live')
+                if (screenMode !== 'privacy') setScreenMode('live')
                 setPrefs((p) => ({ ...p, layout: e.target.value }))
               }}
             >
-              <option value="score">Score-first</option>
-              <option value="call">Call-first</option>
+              <option value="score">Big score</option>
+              <option value="call">Big call list</option>
             </select>
           </label>
           <label>
@@ -894,8 +970,8 @@ function DisplayApp() {
                 setPrefs((p) => ({ ...p, style: e.target.value }))
               }
             >
-              <option value="modern">Modern Aizome</option>
-              <option value="ajkf">AJKF Classic</option>
+              <option value="modern">Modern</option>
+              <option value="ajkf">Scoresheet</option>
             </select>
           </label>
           <label>
@@ -910,18 +986,8 @@ function DisplayApp() {
               <option value="white">White</option>
             </select>
           </label>
-          <label>
-            Circle
-            <select
-              value={circleRule}
-              onChange={(e) => setCircleRule(e.target.value)}
-            >
-              <option value="side">1st / side</option>
-              <option value="bout">1st / bout</option>
-            </select>
-          </label>
           {!view?.formal && (
-            <label title="Hidden by default (D38). Temporary per-tab setting only.">
+            <label title="Off by default. Turns off again when this window closes.">
               Clock
               <select
                 value={showClock ? 'show' : 'hide'}
@@ -956,7 +1022,7 @@ function DisplayApp() {
               )
             }
           >
-            Test card
+            Test screen
           </button>
           <button
             type="button"
@@ -965,7 +1031,7 @@ function DisplayApp() {
               setScreenMode((m) => (m === 'privacy' ? 'live' : 'privacy'))
             }
           >
-            Privacy
+            Hide scores
           </button>
           {!active && lastCompleted && (
             <button
@@ -1017,6 +1083,12 @@ function DisplayApp() {
               <button type="button" onClick={toggleFullscreen}>
                 Enter fullscreen
               </button>
+            </div>
+          )}
+          {view?.courtNotFound && (
+            <div className="tv-error" role="alert">
+              <strong>COURT NOT FOUND</strong> — Check the TV link or reopen TV
+              display from the desk.
             </div>
           )}
           {feedOutage ? (

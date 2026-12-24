@@ -18,7 +18,7 @@ function ClosePlace({ place, act }) {
   }
   return <details>
     <summary>{place.destination} · Review empty place</summary>
-    <p className="muted">{place.loser} is ineligible from {place.source}. Closing the {place.decision.side} place grants a bye.</p>
+    <p className="muted">{place.loser} can’t enter consolation from {place.source}. Give the opponent a bye?</p>
     <form onSubmit={submit}>
       {(required || operatorName) && (
         <label>
@@ -27,11 +27,11 @@ function ClosePlace({ place, act }) {
             name="initials"
             required={required}
             defaultValue={operatorName || ''}
-            placeholder="e.g. Kevin Buckham"
+            placeholder="e.g. Alex Sato"
           />
         </label>
       )}
-      <button>Close as bye</button>
+      <button>Give bye</button>
       {error && <p role="alert">{error}</p>}
     </form>
   </details>

@@ -29,13 +29,14 @@ type ScheduleSlot struct {
 
 // ScheduledMatchDefinition identifies a pairing and the sources for its red and white sides.
 type ScheduledMatchDefinition struct {
-	Position int          `json:"position,omitempty"` // One-based printed position within the round, when supplied.
-	ID       EntityID     `json:"id"`
-	StageID  EntityID     `json:"stage_id"`
-	CourtID  EntityID     `json:"court_id,omitempty"`
-	Round    int          `json:"round"`
-	Red      ScheduleSlot `json:"red"`
-	White    ScheduleSlot `json:"white"`
+	Position  int          `json:"position,omitempty"` // One-based printed position within the round, when supplied.
+	ID        EntityID     `json:"id"`
+	StageID   EntityID     `json:"stage_id"`
+	CourtID   EntityID     `json:"court_id,omitempty"`
+	Round     int          `json:"round"`
+	MatchCode string       `json:"match_code,omitempty"`
+	Red       ScheduleSlot `json:"red"`
+	White     ScheduleSlot `json:"white"`
 }
 
 // ScheduleSlotChange explicitly places a registered entrant into an unfought bye.
@@ -171,7 +172,7 @@ func (s *TournamentState) scheduledBout(id EntityID, e Event) (Match, error) {
 	if pair.RedID == pair.WhiteID || s.Competitors[pair.RedID].ID == "" || s.Competitors[pair.WhiteID].ID == "" {
 		return Match{}, fmt.Errorf("scheduled match requires two identified competitors")
 	}
-	return Match{ID: id, StageID: p.StageID, CourtID: p.CourtID, Round: p.Round, RedID: pair.RedID, WhiteID: pair.WhiteID, Called: p.Called}, nil
+	return Match{ID: id, StageID: p.StageID, CourtID: p.CourtID, Round: p.Round, MatchCode: p.MatchCode, RedID: pair.RedID, WhiteID: pair.WhiteID, Called: p.Called}, nil
 }
 
 // Feed definitions reject cycles before refreshing dependent pairings.

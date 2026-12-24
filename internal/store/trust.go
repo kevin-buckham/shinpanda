@@ -99,6 +99,34 @@ func (s *Store) ActivateWriter(device core.DeviceID, key ed25519.PublicKey) erro
 	return commit(tx)
 }
 
+// ResumeTrustedWriter restores local signing on a recovered backup ONLY when
+// the supplied device and public key exactly match an already-enrolled trusted
+// identity in this log. Unknown or mismatched keys are rejected.
+func (s *Store) ResumeTrustedWriter(device core.DeviceID, key ed25519.PublicKey) error {
+	if device == "" || !utf8.ValidString(string(device)) || len(key) != ed25519.PublicKeySize {
+		return errors.New("invalid device or public key")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin resume writer: %w", err)
+	}
+	defer rollback(tx)
+	var saved []byte
+	if err := tx.QueryRow("SELECT public_key FROM trust WHERE device=?", device).Scan(&saved); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New("this backup belongs to a different laptop key and cannot be resumed for scoring")
+		}
+		return fmt.Errorf("read trusted writer key: %w", err)
+	}
+	if !bytes.Equal(saved, key) {
+		return errors.New("this backup belongs to a different laptop key and cannot be resumed for scoring")
+	}
+	if _, err := tx.Exec("UPDATE log_config SET active_writer=?,initial_writer=NULL", device); err != nil {
+		return fmt.Errorf("resume trusted writer: %w", err)
+	}
+	return commit(tx)
+}
+
 func commit(tx *sql.Tx) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit store transaction: %w", err)

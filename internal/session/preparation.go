@@ -3,6 +3,7 @@ package session
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -39,6 +40,10 @@ type PreparationCommand struct {
 	Date              string               `json:"date"`
 	Court             string               `json:"court"`
 	Minutes           int                  `json:"minutes"`
+	TiePreset         string               `json:"tiePreset,omitempty"`
+	OrderMode         string               `json:"orderMode,omitempty"`
+	Seed              uint64               `json:"seed,omitempty"`
+	ActiveDivision    string               `json:"activeDivision,omitempty"`
 	Given             *string              `json:"given,omitempty"`
 	Family            *string              `json:"family,omitempty"`
 	IDs               []core.EntityID      `json:"ids"`
@@ -55,6 +60,27 @@ type PreparationCommand struct {
 	Timing            core.TimingBudget    `json:"timing"`
 	Option            PlacementOption      `json:"option"`
 	OpponentID        core.EntityID        `json:"opponentID"`
+}
+
+// DrawPreviewPair summarizes one opening pairing or pool in a draw preview.
+type DrawPreviewPair struct {
+	Label    string `json:"label"`
+	Red      string `json:"red"`
+	White    string `json:"white"`
+	SameDojo bool   `json:"sameDojo,omitempty"`
+}
+
+// DrawPreview shows the exact pairings and dojo-separation count before generating matches.
+type DrawPreview struct {
+	Group         string            `json:"group"`
+	Format        string            `json:"format"`
+	OrderMode     string            `json:"orderMode"`
+	Seed          uint64            `json:"seed"`
+	EntrantCount  int               `json:"entrantCount"`
+	MatchCount    int               `json:"matchCount"`
+	SameDojoPairs int               `json:"sameDojoPairs"`
+	Entrants      []core.EntityID   `json:"entrants"`
+	Pairs         []DrawPreviewPair `json:"pairs"`
 }
 
 func findDivisionByName(st core.TournamentState, group string) (core.Division, bool) {
@@ -105,6 +131,10 @@ func (s *Service) Prepare(id, action, req, name string, c PreparationCommand) (V
 			return l.editCompetitor(st, req, name, c)
 		case "prepare":
 			return l.prepareDraw(st, courtID, req, c)
+		case "discard-draw":
+			return l.discardDraw(st, req, c)
+		case "active-division":
+			return l.setActiveDivision(st, req, c)
 		case "absence":
 			return l.applyWithdrawal(st, req, c)
 		case "settings":
@@ -253,31 +283,49 @@ func (l *local) editCompetitor(st core.TournamentState, req, name string, c Prep
 	notReady := c.Status == "waiting"
 	withdrawn := c.Status == "withdrawn"
 	patch := core.CompetitorPatch{
-		CompetitorID:  c.EntrantID,
-		Full:          &full,
-		DivisionGroup: &group,
-		DojoID:        &dojoID,
-		NotReady:      &notReady,
-		Withdrawn:     &withdrawn,
+		CompetitorID: c.EntrantID,
 	}
-	includeNafuda := existing.Name.Nafuda == "" || existing.Name.Nafuda == existing.Name.Full
 	if retry {
 		var orig core.CompetitorPatch
 		if err := json.Unmarshal(applied.Payload, &orig); err == nil {
-			includeNafuda = orig.Nafuda != nil
+			patch = orig
 		}
-	}
-	if includeNafuda {
-		nafuda := full
-		patch.Nafuda = &nafuda
-	}
-	if c.Given != nil {
-		g := strings.TrimSpace(*c.Given)
-		patch.Given = &g
-	}
-	if c.Family != nil {
-		f := strings.TrimSpace(*c.Family)
-		patch.Family = &f
+	} else {
+		if full != existing.Name.Full {
+			patch.Full = &full
+			if existing.Name.Nafuda == "" || existing.Name.Nafuda == existing.Name.Full {
+				nafuda := full
+				patch.Nafuda = &nafuda
+			}
+		}
+		if group != existing.DivisionGroup {
+			patch.DivisionGroup = &group
+		}
+		if dojoID != existing.DojoID {
+			patch.DojoID = &dojoID
+		}
+		if notReady != existing.NotReady {
+			patch.NotReady = &notReady
+		}
+		if withdrawn != existing.Withdrawn {
+			patch.Withdrawn = &withdrawn
+		}
+		if c.Given != nil {
+			g := strings.TrimSpace(*c.Given)
+			if g != existing.Name.Given {
+				patch.Given = &g
+			}
+		}
+		if c.Family != nil {
+			f := strings.TrimSpace(*c.Family)
+			if f != existing.Name.Family {
+				patch.Family = &f
+			}
+		}
+		// If nothing actually changed, send Full so the patch remains a valid no-op event.
+		if patch.Full == nil && patch.Nafuda == nil && patch.DivisionGroup == nil && patch.DojoID == nil && patch.NotReady == nil && patch.Withdrawn == nil && patch.Given == nil && patch.Family == nil {
+			patch.Full = &full
+		}
 	}
 	writes = append(writes, store.WriteRequest{
 		ID:    "preparation/" + req,
@@ -377,6 +425,17 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 				slices.SortFunc(entrants, func(a, b core.EntityID) int {
 					return cmp.Or(cmp.Compare(st.Competitors[a].RegistrationOrder, st.Competitors[b].RegistrationOrder), cmp.Compare(a, b))
 				})
+				if c.OrderMode == "shuffle" && len(entrants) >= 2 {
+					poolsArg := 0
+					if c.Format == "opening-split" {
+						poolsArg = -1
+					}
+					ordered, err := st.PreviewDrawOrder(entrants, c.Seed, nil, poolsArg)
+					if err != nil {
+						return err
+					}
+					entrants = ordered
+				}
 			}
 		}
 		if len(entrants) < 2 {
@@ -403,9 +462,6 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 	tieHikiwake := &core.TiePolicy{AllowHikiwake: true, AfterEncho: core.OutcomeHikiwake}
 	if !retry {
 		if !divExists {
-			if c.Format == "round-robin" || c.Format == "team" {
-				div.Rules.Tie = tieHikiwake
-			}
 			writes = append(writes, store.WriteRequest{
 				ID:    "preparation/" + req + "/division",
 				Draft: store.EventDraft{Type: core.DivisionDefined, Payload: div},
@@ -416,12 +472,6 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 			if div.PlannedFormat != c.Format {
 				f := c.Format
 				change.PlannedFormat = &f
-				needRuleChange = true
-			}
-			if (c.Format == "round-robin" || c.Format == "team") && div.Rules.Tie == nil {
-				rules := div.Rules
-				rules.Tie = tieHikiwake
-				change.Rules = &rules
 				needRuleChange = true
 			}
 			if needRuleChange {
@@ -441,7 +491,11 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 	mainStageID := core.DrawEntityID(div.ID, "main", 0, 0)
 	switch c.Format {
 	case "round-robin":
-		stages = append(stages, core.Stage{ID: mainStageID, DivisionID: div.ID, Name: group, Kind: core.RoundRobin, CompetitorIDs: slices.Clone(entrants)})
+		stage := core.Stage{ID: mainStageID, DivisionID: div.ID, Name: group, Kind: core.RoundRobin, CompetitorIDs: slices.Clone(entrants)}
+		if div.Rules.Tie == nil {
+			stage.Rules.Tie = tieHikiwake
+		}
+		stages = append(stages, stage)
 		pool := core.Pool{ID: core.DrawEntityID(mainStageID, "pool", 0, 0), StageID: mainStageID, CourtID: courtID, CompetitorIDs: slices.Clone(entrants)}
 		pools = append(pools, pool)
 		matches = append(matches, core.PoolDrawMatchDefs(pool)...)
@@ -455,7 +509,11 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 				unique = append(unique, eid)
 			}
 		}
-		stages = append(stages, core.Stage{ID: mainStageID, DivisionID: div.ID, Name: group, Kind: core.TeamActivity, CompetitorIDs: unique})
+		stage := core.Stage{ID: mainStageID, DivisionID: div.ID, Name: group, Kind: core.TeamActivity, CompetitorIDs: unique}
+		if div.Rules.Tie == nil {
+			stage.Rules.Tie = tieHikiwake
+		}
+		stages = append(stages, stage)
 		for i := range 5 {
 			mid := core.DrawEntityID(mainStageID, "match", 1, i+1)
 			schedule = append(schedule, core.ScheduledMatchDefinition{
@@ -469,6 +527,23 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 		pools = plan.Pools
 		matches = plan.Matches
 		schedule = plan.Schedule
+	}
+
+	codePrefix := divisionCodePrefix(st, div.ID, group)
+	nextNum := 1
+	assignCode := func() string {
+		code := fmt.Sprintf("%s-%d", codePrefix, nextNum)
+		nextNum++
+		return code
+	}
+	for i := range matches {
+		matches[i].MatchCode = assignCode()
+	}
+	for i := range schedule {
+		if schedule[i].Red.Bye || schedule[i].White.Bye {
+			continue
+		}
+		schedule[i].MatchCode = assignCode()
 	}
 
 	for i, stg := range stages {
@@ -523,7 +598,7 @@ func (l *local) updateSettings(st core.TournamentState, courtID core.EntityID, r
 	if _, err := time.Parse(time.DateOnly, c.Date); err != nil {
 		return validationError("enter a session name, date and court")
 	}
-	disp := core.DisplayPreferences{NameOrder: c.NameOrder, MarkNotation: c.MarkNotation}
+	disp := core.DisplayPreferences{NameOrder: c.NameOrder, MarkNotation: c.MarkNotation, CircleRule: c.CircleRule}
 	if err := disp.Validate(); err != nil {
 		return validationError(err.Error())
 	}
@@ -556,6 +631,9 @@ func (l *local) updateSettings(st core.TournamentState, courtID core.EntityID, r
 		if c.ExpectedSettings.MarkNotation != "" || c.MarkNotation != "" {
 			current.MarkNotation = eff.MarkNotation
 		}
+		if c.ExpectedSettings.CircleRule != "" || c.CircleRule != "" {
+			current.CircleRule = eff.CircleRule
+		}
 		if c.ExpectedSettings.AttributionPolicy != "" || c.AttributionPolicy != "" {
 			current.AttributionPolicy = string(st.Attribution())
 		}
@@ -569,7 +647,7 @@ func (l *local) updateSettings(st core.TournamentState, courtID core.EntityID, r
 		Date:   &c.Date,
 		Timing: &t,
 	}
-	if disp.NameOrder != "" || disp.MarkNotation != "" {
+	if disp.NameOrder != "" || disp.MarkNotation != "" || disp.CircleRule != "" {
 		settings.Display = &disp
 	}
 	if attrPolicy != "" {
@@ -651,6 +729,11 @@ func (l *local) upsertDivision(st core.TournamentState, courtID core.EntityID, r
 			sec := c.Minutes * 60
 			d.Rules.DurationSeconds = &sec
 		}
+		if tie, err := tiePolicyFromPreset(c.TiePreset); err != nil {
+			return err
+		} else if tie != nil {
+			d.Rules.Tie = tie
+		}
 		return l.write("preparation/"+req, store.EventDraft{Type: core.DivisionDefined, Payload: d})
 	}
 	rules := div.Rules
@@ -666,13 +749,316 @@ func (l *local) upsertDivision(st core.TournamentState, courtID core.EntityID, r
 	} else {
 		rules.DurationSeconds = nil
 	}
+	if tie, err := tiePolicyFromPreset(c.TiePreset); err != nil {
+		return err
+	} else if tie != nil {
+		rules.Tie = tie
+	}
 	return l.write("preparation/"+req, store.EventDraft{
 		Type:    core.DivisionRulesChanged,
 		Payload: core.DivisionRuleChange{DivisionID: div.ID, Rules: &rules},
 	})
 }
 
+func tiePolicyFromPreset(preset string) (*core.TiePolicy, error) {
+	switch strings.TrimSpace(preset) {
+	case "":
+		return nil, nil
+	case "draw":
+		return &core.TiePolicy{AllowHikiwake: true, EnchoLimit: 0, AfterEncho: core.OutcomeHikiwake}, nil
+	case "encho-hantei":
+		return &core.TiePolicy{AllowHikiwake: false, EnchoLimit: 1, EnchoSeconds: 120, AfterEncho: core.OutcomeHantei}, nil
+	case "encho-unlimited":
+		return &core.TiePolicy{AllowHikiwake: false, EnchoLimit: -1, EnchoSeconds: 180}, nil
+	default:
+		return nil, validationError("choose a valid tie rule preset")
+	}
+}
+
+func parseCodeParts(code string) (string, int) {
+	if i := strings.LastIndexByte(code, '-'); i > 0 && i+1 < len(code) {
+		var n int
+		if _, err := fmt.Sscanf(code[i+1:], "%d", &n); err == nil && n > 0 {
+			return code[:i], n
+		}
+	}
+	return "", 0
+}
+
+func divisionCodePrefix(st core.TournamentState, divID core.EntityID, name string) string {
+	// Keep an existing prefix if this division already has coded bouts.
+	for _, m := range st.Matches {
+		if st.Stages[m.StageID].DivisionID == divID && m.MatchCode != "" {
+			if p, _ := parseCodeParts(m.MatchCode); p != "" {
+				return p
+			}
+		}
+	}
+	for _, sm := range st.Schedule {
+		if st.Stages[sm.StageID].DivisionID == divID && sm.MatchCode != "" {
+			if p, _ := parseCodeParts(sm.MatchCode); p != "" {
+				return p
+			}
+		}
+	}
+	used := map[string]bool{}
+	for _, m := range st.Matches {
+		if st.Stages[m.StageID].DivisionID != divID && m.MatchCode != "" {
+			if p, _ := parseCodeParts(m.MatchCode); p != "" {
+				used[p] = true
+			}
+		}
+	}
+	for _, sm := range st.Schedule {
+		if st.Stages[sm.StageID].DivisionID != divID && sm.MatchCode != "" {
+			if p, _ := parseCodeParts(sm.MatchCode); p != "" {
+				used[p] = true
+			}
+		}
+	}
+	clean := func(s string) string {
+		var b strings.Builder
+		for _, r := range strings.ToUpper(strings.TrimSpace(s)) {
+			if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+				b.WriteRune(r)
+			}
+		}
+		return b.String()
+	}
+	words := strings.Fields(name)
+	var initials strings.Builder
+	for _, w := range words {
+		if cw := clean(w); cw != "" {
+			initials.WriteByte(cw[0])
+		}
+	}
+	raw := clean(name)
+	var candidates []string
+	if raw != "" {
+		candidates = append(candidates, raw[:1])
+	}
+	if ini := initials.String(); len(ini) >= 2 {
+		candidates = append(candidates, ini[:min(3, len(ini))])
+	}
+	if len(raw) >= 2 {
+		candidates = append(candidates, raw[:2])
+	}
+	if len(raw) >= 3 {
+		candidates = append(candidates, raw[:3])
+	}
+	for _, cand := range candidates {
+		if !used[cand] {
+			return cand
+		}
+	}
+	base := "D"
+	if raw != "" {
+		base = raw[:1]
+	}
+	for i := 1; ; i++ {
+		cand := fmt.Sprintf("%s%d", base, i)
+		if !used[cand] {
+			return cand
+		}
+	}
+}
+
+func nextDivisionMatchCodeNumber(st core.TournamentState, divID core.EntityID) int {
+	maxNum := 0
+	for _, m := range st.Matches {
+		if st.Stages[m.StageID].DivisionID == divID && st.Stages[m.StageID].Kind != core.FreeMatches {
+			if _, n := parseCodeParts(m.MatchCode); n > maxNum {
+				maxNum = n
+			}
+		}
+	}
+	for _, sm := range st.Schedule {
+		if st.Stages[sm.StageID].DivisionID == divID {
+			if _, n := parseCodeParts(sm.MatchCode); n > maxNum {
+				maxNum = n
+			}
+		}
+	}
+	return maxNum + 1
+}
+
+func (l *local) discardDraw(st core.TournamentState, req string, c PreparationCommand) error {
+	group := strings.TrimSpace(c.Group)
+	div, ok := findDivisionByName(st, group)
+	if !ok {
+		return notFoundError("division not found", nil)
+	}
+	return l.write("preparation/"+req, store.EventDraft{
+		Type:    core.DrawDiscarded,
+		Payload: core.DrawDiscard{DivisionID: div.ID},
+	})
+}
+
+func (l *local) setActiveDivision(st core.TournamentState, req string, c PreparationCommand) error {
+	val := core.EntityID(strings.TrimSpace(c.ActiveDivision))
+	if val != "" && st.Divisions[val].ID == "" {
+		if d, ok := findDivisionByName(st, string(val)); ok {
+			val = d.ID
+		} else {
+			return notFoundError("division not found", nil)
+		}
+	}
+	return l.write("preparation/"+req, store.EventDraft{
+		Type:    core.TournamentSettingsChanged,
+		Payload: core.TournamentSettings{ActiveDivision: &val},
+	})
+}
+
+// PreviewDraw computes a read-only preview of matchups and same-dojo pairs before generating a draw.
+func (s *Service) PreviewDraw(id, group, format, orderMode string, seed uint64) (DrawPreview, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return DrawPreview{}, errors.New("session service is closed")
+	}
+	rtx, err := s.beginCatalogRead()
+	if err != nil {
+		return DrawPreview{}, err
+	}
+	l, err := s.openLocked(rtx, id, false, CreateOptions{})
+	_ = rtx.Rollback()
+	if err != nil {
+		return DrawPreview{}, err
+	}
+	st, err := l.state()
+	if err != nil {
+		return DrawPreview{}, err
+	}
+	group = strings.TrimSpace(group)
+	if format == "" {
+		if d, ok := findDivisionByName(st, group); ok && d.PlannedFormat != "" {
+			format = d.PlannedFormat
+		} else {
+			format = "single"
+		}
+	}
+	if orderMode == "" {
+		orderMode = "shuffle"
+	}
+	var entrants []core.EntityID
+	for _, p := range st.Competitors {
+		if p.DivisionGroup == group && !p.Withdrawn {
+			entrants = append(entrants, p.ID)
+		}
+	}
+	slices.SortFunc(entrants, func(a, b core.EntityID) int {
+		return cmp.Or(cmp.Compare(st.Competitors[a].RegistrationOrder, st.Competitors[b].RegistrationOrder), cmp.Compare(a, b))
+	})
+	if len(entrants) < 2 {
+		return DrawPreview{}, validationError("add at least two competitors before generating matches")
+	}
+	if orderMode == "shuffle" {
+		poolsArg := 0
+		if format == "opening-split" {
+			poolsArg = -1
+		}
+		ordered, err := st.PreviewDrawOrder(entrants, seed, nil, poolsArg)
+		if err != nil {
+			return DrawPreview{}, err
+		}
+		entrants = ordered
+	}
+	_, labels := rosterFor(st, activeInjuryHolds(st))
+	labelWithDojo := func(eid core.EntityID) string {
+		if eid == "" {
+			return "Bye"
+		}
+		name := labels[eid]
+		if dojo := st.Dojos[st.Competitors[eid].DojoID].Name; dojo != "" && !strings.Contains(name, dojo) {
+			name += " (" + dojo + ")"
+		}
+		return name
+	}
+	sameDojo := func(a, b core.EntityID) bool {
+		if a == "" || b == "" {
+			return false
+		}
+		da, db := st.Competitors[a].DojoID, st.Competitors[b].DojoID
+		return da != "" && da == db
+	}
+	out := DrawPreview{
+		Group:         group,
+		Format:        format,
+		OrderMode:     orderMode,
+		Seed:          seed,
+		EntrantCount:  len(entrants),
+		SameDojoPairs: st.SameDojoOpeningPairs(entrants, format),
+		Entrants:      entrants,
+	}
+	dummyStage := core.EntityID("00000000-0000-4000-8000-000000000001")
+	dummyCourt := l.courtID(st)
+	switch format {
+	case "round-robin":
+		pool := core.Pool{ID: dummyStage, StageID: dummyStage, CourtID: dummyCourt, CompetitorIDs: entrants}
+		bouts := core.PoolDrawMatchDefs(pool)
+		out.MatchCount = len(bouts)
+		for i, b := range bouts {
+			if i >= 10 {
+				break
+			}
+			out.Pairs = append(out.Pairs, DrawPreviewPair{
+				Label:    fmt.Sprintf("Match %d", i+1),
+				Red:      labelWithDojo(b.RedID),
+				White:    labelWithDojo(b.WhiteID),
+				SameDojo: sameDojo(b.RedID, b.WhiteID),
+			})
+		}
+	case "single":
+		sched := core.EliminationDrawMatches(dummyStage, dummyCourt, entrants)
+		for _, sm := range sched {
+			if !sm.Red.Bye && !sm.White.Bye {
+				out.MatchCount++
+			}
+			if sm.Round == 1 {
+				out.Pairs = append(out.Pairs, DrawPreviewPair{
+					Label:    fmt.Sprintf("Round 1 · #%d", sm.Position),
+					Red:      labelWithDojo(sm.Red.CompetitorID),
+					White:    labelWithDojo(sm.White.CompetitorID),
+					SameDojo: sameDojo(sm.Red.CompetitorID, sm.White.CompetitorID),
+				})
+			}
+		}
+	case "opening-split":
+		plan := core.OpeningSplitPlan(dummyStage, dummyCourt, group, "Consolation", "Opening pool", entrants)
+		out.MatchCount = len(plan.Matches)
+		for _, sm := range plan.Schedule {
+			if !sm.Red.Bye && !sm.White.Bye {
+				out.MatchCount++
+			}
+		}
+		for _, sm := range plan.Schedule {
+			if sm.Round == 1 && sm.Red.CompetitorID != "" && sm.White.CompetitorID != "" {
+				out.Pairs = append(out.Pairs, DrawPreviewPair{
+					Label:    fmt.Sprintf("Opening pair %d", sm.Position),
+					Red:      labelWithDojo(sm.Red.CompetitorID),
+					White:    labelWithDojo(sm.White.CompetitorID),
+					SameDojo: sameDojo(sm.Red.CompetitorID, sm.White.CompetitorID),
+				})
+			}
+		}
+		for i, b := range plan.Matches {
+			out.Pairs = append(out.Pairs, DrawPreviewPair{
+				Label:    fmt.Sprintf("Opening pool · %d", i+1),
+				Red:      labelWithDojo(b.RedID),
+				White:    labelWithDojo(b.WhiteID),
+				SameDojo: sameDojo(b.RedID, b.WhiteID),
+			})
+		}
+	}
+	return out, nil
+}
+
 func (l *local) placeLate(st core.TournamentState, req string, c PreparationCommand) error {
+	if applied, retry, err := l.db.AppliedRequest("preparation/" + req); err != nil {
+		return err
+	} else if retry && applied.Type == core.LateArrivalPlaced {
+		return nil
+	}
 	o := c.Option.LateOption
 	if o.CompetitorID != c.EntrantID {
 		return validationError("placement belongs to another entrant")
@@ -681,7 +1067,7 @@ func (l *local) placeLate(st core.TournamentState, req string, c PreparationComm
 	n := 0
 	switch o.Kind {
 	case core.LatePool:
-		n = len(st.Pools[o.PoolID].CompetitorIDs)
+		n = len(st.ActivePoolMembers(o.PoolID))
 		for _, prior := range st.LatePlacements {
 			if prior.LateOption == o {
 				n = len(prior.NewMatchIDs)
@@ -708,8 +1094,12 @@ func (l *local) placeLate(st core.TournamentState, req string, c PreparationComm
 	default:
 		return validationError("choose a placement")
 	}
+	divID := st.Stages[o.StageID].DivisionID
+	prefix := divisionCodePrefix(st, divID, st.Divisions[divID].Name)
+	nextNum := nextDivisionMatchCodeNumber(st, divID)
 	for i := range n {
 		p.NewMatchIDs = append(p.NewMatchIDs, stable(l.id, req, "late", fmt.Sprint(i)))
+		p.NewMatchCodes = append(p.NewMatchCodes, fmt.Sprintf("%s-%d", prefix, nextNum+i))
 	}
 	return l.write("preparation/"+req, store.EventDraft{Type: core.LateArrivalPlaced, Payload: p})
 }

@@ -291,11 +291,16 @@ func TestUVicClubFlowWalkthroughAndExports(t *testing.T) {
 		t.Fatalf("invalid xlsx zip: err=%v files=%d", err, len(zr.File))
 	}
 
-	// 2. CSV
+	// 2. CSV (default is public and strips volunteer names; ?audience=archive includes full attribution)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://"+host+sessPath+"/export.csv", nil))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "Kevin Buckham") {
+		t.Fatalf("public export.csv failed or leaked volunteer name: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "http://"+host+sessPath+"/export.csv?audience=archive", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Kevin Buckham") || !strings.Contains(rec.Body.String(), "Shunin Yamada") || !strings.Contains(rec.Body.String(), "Alex Rivera") {
-		t.Fatalf("export.csv missing attribution or failed: %d", rec.Code)
+		t.Fatalf("archive export.csv missing attribution or failed: %d", rec.Code)
 	}
 
 	// 3. Print HTML

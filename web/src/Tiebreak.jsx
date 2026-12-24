@@ -44,7 +44,7 @@ function PlayoffForm({ playoff, session, act }) {
             name="initials"
             required={required}
             defaultValue={operatorName || ''}
-            placeholder="e.g. Kevin Buckham"
+            placeholder="e.g. Alex Sato"
           />
         </label>
       )}

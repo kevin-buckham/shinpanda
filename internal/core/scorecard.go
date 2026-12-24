@@ -135,9 +135,11 @@ func (p ScorecardEdit) editedMarks(m Match, event EventID) ([]ScoreMark, error) 
 	return nil, fmt.Errorf("live card has no mark from %s", a.Target)
 }
 
-// ScoreRevision records the marks, totals and decision at one point in the audit.
+// ScoreRevision records the marks, totals, pairing and decision at one point in the audit.
 type ScoreRevision struct {
-	ScoreUnreported bool `json:",omitempty"`
+	ScoreUnreported bool     `json:",omitempty"`
+	RedID           EntityID `json:",omitempty"`
+	WhiteID         EntityID `json:",omitempty"`
 	Marks           []ScoreMark
 	Score           BoutScore
 	Outcome         *RecordedOutcome
@@ -159,7 +161,7 @@ func (m Match) revision() ScoreRevision {
 	if m.Result != nil {
 		marks = m.OfficialScorecard
 	}
-	return ScoreRevision{Marks: slices.Clone(marks), Score: m.Score, Outcome: m.Outcome, ScoreUnreported: m.Result != nil && m.Result.ScoreUnreported}
+	return ScoreRevision{RedID: m.RedID, WhiteID: m.WhiteID, Marks: slices.Clone(marks), Score: m.Score, Outcome: m.Outcome, ScoreUnreported: m.Result != nil && m.Result.ScoreUnreported}
 }
 
 func tallyCard(m Match, marks []ScoreMark, newOrigin EventID) (BoutScore, error) {

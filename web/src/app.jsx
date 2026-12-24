@@ -15,9 +15,14 @@ import {
 } from './Court'
 import Glossary from './Glossary'
 import LaptopStatusModal from './LaptopStatusModal'
-import { formatInitials } from './operator.mjs'
+import { useBoutTimer } from './Timer'
+import { formatClock, formatInitials } from './operator.mjs'
 
 const endpoint = '/api/sessions'
+const TAB_ID =
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : String(Math.random())
 const fields = (form) => Object.fromEntries(new FormData(form))
 
 function dateLabel(date) {
@@ -263,14 +268,6 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
           </div>
         </div>
       </article>
-
-      <details>
-        <summary>Multi-court &amp; USB · Phase 3 preview</summary>
-        <p className="muted">
-          Future release: join a multi-court tournament over LAN or open/resume
-          an event from a USB file.
-        </p>
-      </details>
     </>
   )
 }
@@ -388,7 +385,10 @@ function Order({
     const finished = q.done ? boutByID.get(q.id) : null
     return (
       <article key={q.id} className={q.ready || q.done ? '' : 'waiting'}>
-        <small>{[q.group, q.stage, q.label].filter(Boolean).join(' · ')}</small>
+        <small>
+          {q.matchCode && <span className="code-badge">{q.matchCode}</span>}{' '}
+          {[q.group, q.stage, q.label].filter(Boolean).join(' · ')}
+        </small>
         <h3>
           <PairNames
             red={q.red || q.redFeed}
@@ -419,7 +419,9 @@ function Order({
                 Score live
               </button>
             )}
-            <button onClick={() => call(q, true, false)}>Paper entry</button>
+            <button onClick={() => call(q, true, false)}>
+              Record from paper
+            </button>
             {!session.activeBout && !draw && isLaterInRound && (
               <button
                 type="button"
@@ -434,8 +436,17 @@ function Order({
         ) : (
           <div>
             <p>{q.started ? 'On court' : 'Waiting'}</p>
-            {!q.started && !q.conflict && q.redID && q.whiteID && (
-              <button onClick={() => call(q, true, false)}>Paper entry</button>
+            {!q.started && q.redID && q.whiteID && (
+              <div className="buttons">
+                {!session.activeBout && !q.conflict && (
+                  <button onClick={() => call(q, false, false)}>
+                    Score live
+                  </button>
+                )}
+                <button onClick={() => call(q, true, false)}>
+                  Record from paper
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -449,20 +460,32 @@ function Order({
     <section>
       <div className="row spread">
         <h2>{draw ? 'Draw' : 'Reporting order'}</h2>
-        {draw && divisions.length > 0 && (
-          <label>
-            Division
-            <select
-              value={groupFilter}
-              onChange={(e) => onFilter(e.target.value)}
+        <div className="buttons">
+          {queue.length > 0 && (
+            <a
+              className="btn-link"
+              href={`/api/sessions/${encodeURIComponent(session.id)}/sheets`}
+              target="_blank"
+              rel="noreferrer"
             >
-              <option value="">All divisions</option>
-              {divisions.map((g) => (
-                <option key={g}>{g}</option>
-              ))}
-            </select>
-          </label>
-        )}
+              Print blank court sheets
+            </a>
+          )}
+          {draw && divisions.length > 0 && (
+            <label>
+              Division
+              <select
+                value={groupFilter}
+                onChange={(e) => onFilter(e.target.value)}
+              >
+                <option value="">All divisions</option>
+                {divisions.map((g) => (
+                  <option key={g}>{g}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       </div>
       {!visible.length && (
         <div>
@@ -512,10 +535,12 @@ function Order({
 }
 
 function DaySummary({ session }) {
+  const [audience, setAudience] = useState('public')
   const pools = session.poolStandings || []
   const placements = session.placements || []
   const activities = session.activities || []
   const base = `/api/sessions/${encodeURIComponent(session.id)}`
+  const qs = `?audience=${audience}`
 
   return (
     <section className="day-summary">
@@ -528,23 +553,59 @@ function DaySummary({ session }) {
             {activities.length === 1 ? 'activity' : 'activities'}
           </p>
         </div>
-        <div className="buttons export-bar">
-          <a className="btn-link primary" href={`${base}/export.xlsx`}>
-            Excel (.xlsx)
-          </a>
-          <a className="btn-link" href={`${base}/export.csv`}>
-            CSV
-          </a>
+        <div className="buttons" role="group" aria-label="Who is this export for?">
+          <small className="confirm-label">Who is this for?</small>
+          <button
+            type="button"
+            className={audience === 'public' ? 'primary' : undefined}
+            onClick={() => setAudience('public')}
+            title="Safe to post or share: hides volunteer names, injury causes, and private roster details"
+          >
+            Anyone (safe to share)
+          </button>
+          <button
+            type="button"
+            className={audience === 'archive' ? 'primary' : undefined}
+            onClick={() => setAudience('archive')}
+            title="Private organizer record including volunteer names, paper checks, flags, and roster"
+          >
+            Organizers only (private)
+          </button>
+        </div>
+      </div>
+      <div className="buttons export-bar">
+        <a className="btn-link primary" href={`${base}/export.xlsx${qs}`}>
+          Excel (.xlsx)
+        </a>
+        <a className="btn-link" href={`${base}/export.csv${qs}`}>
+          CSV
+        </a>
+        <a
+          className="btn-link"
+          href={`${base}/print${qs}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Print / PDF
+        </a>
+        {(session.queue || []).length > 0 && (
           <a
             className="btn-link"
-            href={`${base}/print`}
+            href={`${base}/sheets`}
             target="_blank"
             rel="noreferrer"
           >
-            Print / PDF
+            Print blank court sheets
           </a>
-        </div>
+        )}
       </div>
+      <p className="muted">
+        <small>
+          {audience === 'public'
+            ? 'Safe to post or email: volunteer names, injury causes, and private roster details are left out.'
+            : 'Private organizer record: includes volunteer names, paper check status, flags, and full roster.'}
+        </small>
+      </p>
 
       {placements.length > 0 && (
         <div className="summary-block">
@@ -590,6 +651,7 @@ function DaySummary({ session }) {
                 <th>W</th>
                 <th>D</th>
                 <th>L</th>
+                <th>Pts</th>
                 <th>Ippon +</th>
                 <th>Ippon −</th>
                 <th>Status</th>
@@ -608,6 +670,7 @@ function DaySummary({ session }) {
                   <td>{r.wins}</td>
                   <td>{r.draws}</td>
                   <td>{r.losses}</td>
+                  <td>{r.points}</td>
                   <td>{r.ipponFor}</td>
                   <td>{r.ipponAgainst}</td>
                   <td>{r.status || 'Final'}</td>
@@ -666,7 +729,7 @@ function OperatorSwitcher({ open, name, onSave, onClose }) {
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="e.g. Kevin Buckham"
+              placeholder="e.g. Alex Sato"
               autoFocus
             />
           </label>
@@ -721,7 +784,7 @@ function QuitDialog({ open, activeBout, onCancel }) {
           </p>
         )}
         <div className="buttons">
-          <form method="post" action="/quit">
+          <form method="post" action="/quit?force=1">
             <button className="danger">Quit</button>
           </form>
           <button type="button" onClick={onCancel}>
@@ -749,6 +812,7 @@ function App() {
   const [quitOpen, setQuitOpen] = useState(false)
   const [operatorOpen, setOperatorOpen] = useState(false)
   const [tvRemoteOpen, setTvRemoteOpen] = useState(false)
+  const [tvStatusNote, setTvStatusNote] = useState('')
   const [operatorName, setOperatorName] = useState(() => {
     try {
       return localStorage.getItem('shinpanda.operator') || ''
@@ -793,6 +857,44 @@ function App() {
 
   const lock = useRef(false)
   const retry = useRef(null)
+  const sessionIDRef = useRef('')
+  const revisionRef = useRef(0)
+  sessionIDRef.current = session?.id || ''
+  revisionRef.current = session?.revision || 0
+
+  // Keep multiple desk tabs synchronized automatically when another tab saves,
+  // ignoring our own tab's broadcasts and any stale revisions.
+  useEffect(() => {
+    let ch
+    try {
+      ch = new BroadcastChannel('shinpanda.live')
+      ch.onmessage = (e) => {
+        const msg = e.data || {}
+        if (
+          msg.type === 'session' &&
+          msg.sender !== TAB_ID &&
+          msg.sessionID &&
+          msg.sessionID === sessionIDRef.current &&
+          (!msg.revision || msg.revision > revisionRef.current) &&
+          !lock.current
+        ) {
+          request(endpoint + '/' + encodeURIComponent(msg.sessionID))
+            .then((detail) => {
+              if (
+                detail.id === sessionIDRef.current &&
+                (detail.revision || 0) >= revisionRef.current
+              ) {
+                setSession(detail)
+              }
+            })
+            .catch(() => {})
+        }
+      }
+    } catch {}
+    return () => {
+      if (ch) ch.close()
+    }
+  }, [])
 
   function updateOperator(name) {
     setOperatorName(name)
@@ -868,12 +970,29 @@ function App() {
       setSession(detail)
       try {
         const ch = new BroadcastChannel('shinpanda.live')
-        ch.postMessage({ type: 'session', sessionID: detail.id })
+        ch.postMessage({
+          type: 'session',
+          sender: TAB_ID,
+          sessionID: detail.id,
+          revision: detail.revision || 0,
+        })
         ch.close()
       } catch {}
       return detail
     } catch (e) {
-      setError(e.message)
+      const msg =
+        e.message && e.message.toLowerCase().includes('fetch')
+          ? 'Not saved — Shinpanda stopped responding. Write the result on paper, then refresh or reopen Shinpanda.'
+          : e.message
+      setError(msg)
+      // Refresh session quietly on any failed save so stale tabs immediately see current state.
+      if (sessionIDRef.current && url.includes(sessionIDRef.current)) {
+        request(endpoint + '/' + encodeURIComponent(sessionIDRef.current))
+          .then((detail) => {
+            if (detail.id === sessionIDRef.current) setSession(detail)
+          })
+          .catch(() => {})
+      }
       throw e
     } finally {
       lock.current = false
@@ -907,9 +1026,36 @@ function App() {
         setQuickBout(true)
       }
 
-  const upcoming = (session?.queue || [])
-    .filter((q) => q.ready && !q.done && q.id !== active?.id)
-    .slice(0, 3)
+  const activeBoutTimer = useBoutTimer(active || null, {
+    keyboardEnabled: view === 'Court' && !paper,
+    onStartEncho: active
+      ? () =>
+          send({
+            action: 'encho',
+            boutID: active.id,
+            previous: active.revision || '',
+            initials: operatorName || '',
+          })
+      : undefined,
+  })
+
+  const activeDivName =
+    (session?.activities || []).length >= 2
+      ? session?.activeDivisionName || ''
+      : ''
+  const readyQueue = (session?.queue || []).filter(
+    (q) => q.ready && !q.done && q.id !== active?.id,
+  )
+  const focusedQueue = activeDivName
+    ? readyQueue.filter((q) => q.group === activeDivName)
+    : readyQueue
+  const divisionFallback = Boolean(
+    activeDivName && focusedQueue.length === 0 && readyQueue.length > 0,
+  )
+  const upcoming = (focusedQueue.length > 0 ? focusedQueue : readyQueue).slice(
+    0,
+    3,
+  )
 
   async function call(q, fromPaper, rotate = false) {
     if (fromPaper) {
@@ -941,7 +1087,7 @@ function App() {
     } catch {}
   }
 
-  function sendTVControl(command, extra = {}) {
+  function sendTVControl(command, extra = {}, feedback = '') {
     try {
       const ch = new BroadcastChannel('shinpanda.live')
       ch.postMessage({
@@ -951,6 +1097,7 @@ function App() {
         ...extra,
       })
       ch.close()
+      if (feedback) setTvStatusNote(feedback)
     } catch {}
   }
 
@@ -1059,6 +1206,57 @@ function App() {
 
       <main>
         {error && <p role="alert">{error}</p>}
+        {session && active && (view !== 'Court' || Boolean(paper)) && (
+          <div
+            className="active-bout-minibar row spread"
+            role="region"
+            aria-label="Active bout in progress"
+          >
+            <div>
+              <strong>On court:</strong>{' '}
+              {active.matchCode && (
+                <span className="code-badge">{active.matchCode}</span>
+              )}{' '}
+              {active.red} ({active.redPoints}) vs {active.white} (
+              {active.whitePoints})
+              {!activeBoutTimer.hidden && (
+                <span className="minibar-clock">
+                  {' '}
+                  · {formatClock(activeBoutTimer.remaining)}{' '}
+                  {activeBoutTimer.remaining === 0
+                    ? 'TIME!'
+                    : activeBoutTimer.running
+                      ? 'Running'
+                      : 'Stopped'}
+                </span>
+              )}
+            </div>
+            <div className="buttons">
+              {!activeBoutTimer.hidden && (
+                <button
+                  type="button"
+                  className={activeBoutTimer.running ? 'danger' : 'primary'}
+                  disabled={
+                    activeBoutTimer.remaining === 0 || activeBoutTimer.decided
+                  }
+                  onClick={activeBoutTimer.toggle}
+                >
+                  {activeBoutTimer.running ? 'Stop clock' : 'Start clock'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setPaper(null)
+                  navigate('Court')
+                }}
+              >
+                Return to court
+              </button>
+            </div>
+          </div>
+        )}
         <fieldset disabled={busy} aria-busy={busy}>
           {!session ? (
             sessions === null ? (
@@ -1154,51 +1352,81 @@ function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl('layout', { value: 'score' })
+                          sendTVControl(
+                            'layout',
+                            { value: 'score' },
+                            'TV: showing big score',
+                          )
                         }
                       >
-                        Show score
+                        Big score
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl('layout', { value: 'call' })
+                          sendTVControl(
+                            'layout',
+                            { value: 'call' },
+                            'TV: showing call list',
+                          )
                         }
                       >
-                        Show calls
+                        Big call list
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl('mode', { value: 'calibration' })
+                          sendTVControl(
+                            'mode',
+                            { value: 'calibration' },
+                            'TV: showing test screen',
+                          )
                         }
                       >
-                        Test card
+                        Test screen
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl('mode', { value: 'privacy' })
+                          sendTVControl(
+                            'mode',
+                            { value: 'privacy' },
+                            'TV: scores hidden',
+                          )
                         }
                       >
-                        Privacy
+                        Hide scores
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl(
+                            'mode',
+                            { value: 'live' },
+                            'TV: live display resumed',
+                          )
+                        }
+                      >
+                        Resume live
                       </button>
                       {!active && lastCompleted && (
                         <button
                           type="button"
                           onClick={() =>
-                            sendTVControl('clear-result', {
-                              boutID: lastCompleted.id,
-                            })
+                            sendTVControl(
+                              'clear-result',
+                              { boutID: lastCompleted.id },
+                              'TV: last result cleared',
+                            )
                           }
                         >
                           Clear result
                         </button>
                       )}
                     </div>
-                    <small className="muted">
-                      Extend display: Win+P (Win) · Displays (Mac) · Super+P
-                      (Linux)
+                    <small className="muted" role="status">
+                      {tvStatusNote ||
+                        'Extend display: Win+P (Win) · Displays (Mac) · Super+P (Linux)'}
                     </small>
                   </div>
                 )}
@@ -1249,10 +1477,38 @@ function App() {
                   <>
                     {paper ? (
                       <article>
-                        <h2>Paper entry</h2>
+                        <h2>
+                          Paper result
+                          {paper.matchCode ? ` for ${paper.matchCode}` : ''}
+                        </h2>
                         <h3>
                           {paper.red} / {paper.white}
                         </h3>
+                        {(() => {
+                          const roster = session.roster || []
+                          const warnings = []
+                          for (const sideID of [paper.redID, paper.whiteID]) {
+                            const p = roster.find((x) => x.id === sideID)
+                            if (p?.injuryHold) {
+                              warnings.push(
+                                `${p.name} is on injury hold — record this paper result anyway if it was fought.`,
+                              )
+                            } else if (p?.status === 'waiting') {
+                              warnings.push(
+                                `${p.name} is marked temporarily away — record this paper result anyway if they fought.`,
+                              )
+                            } else if (p?.status === 'withdrawn') {
+                              warnings.push(
+                                `${p.name} is marked withdrawn — record this paper result anyway if it was fought.`,
+                              )
+                            }
+                          }
+                          return warnings.map((w) => (
+                            <p key={w} role="status" className="flag-notice">
+                              {w}
+                            </p>
+                          ))
+                        })()}
                         <ResultForm
                           bout={paper}
                           send={confirmPaper}
@@ -1267,6 +1523,9 @@ function App() {
                         assignment={session.queue?.find(
                           (q) => q.id === active.id,
                         )}
+                        roster={session.roster || []}
+                        circleRule={session.circleRule || 'match-first'}
+                        timer={activeBoutTimer}
                         send={send}
                       />
                     ) : quickBout || !upcoming.length ? (
@@ -1276,12 +1535,72 @@ function App() {
                         lastBout={lastCompleted}
                       />
                     ) : null}
+                    {(session.activities || []).length >= 2 && (
+                      <div
+                        className="running-now-bar row"
+                        role="region"
+                        aria-label="Division currently running on this court"
+                      >
+                        <small className="confirm-label">Running now:</small>
+                        <div className="buttons">
+                          <button
+                            type="button"
+                            className={
+                              !session.activeDivision ? 'primary' : undefined
+                            }
+                            onClick={() =>
+                              send({
+                                action: 'active-division',
+                                activeDivision: '',
+                              })
+                            }
+                          >
+                            All divisions
+                          </button>
+                          {(session.activities || []).map((a) => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              className={
+                                session.activeDivision === a.id
+                                  ? 'primary'
+                                  : undefined
+                              }
+                              onClick={() =>
+                                send({
+                                  action: 'active-division',
+                                  activeDivision: a.id,
+                                })
+                              }
+                            >
+                              {a.group}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {upcoming.length > 0 && (
                       <section>
-                        <h2>Up next</h2>
+                        <h2>
+                          Up next
+                          {activeDivName && !divisionFallback
+                            ? ` · ${activeDivName}`
+                            : ''}
+                        </h2>
+                        {divisionFallback && (
+                          <p className="muted">
+                            No {activeDivName} bouts ready. Showing all
+                            divisions.
+                          </p>
+                        )}
                         {upcoming.map((q) => (
                           <article key={q.id}>
                             <small>
+                              {q.matchCode && (
+                                <span className="code-badge">
+                                  {q.matchCode}
+                                </span>
+                              )}{' '}
                               {q.group} · {q.label}
                             </small>
                             <h3>
@@ -1301,7 +1620,7 @@ function App() {
                                   </button>
                                 )}
                                 <button onClick={() => call(q, true, false)}>
-                                  Paper entry
+                                  Record from paper
                                 </button>
                               </div>
                             )}
@@ -1353,6 +1672,7 @@ function App() {
                     <DaySummary session={session} />
                     <Previous
                       opened={review}
+                      showPaperFilter={!review}
                       bouts={bouts
                         .filter(
                           (b) => b.winner && (!review || b.id === review),
@@ -1378,6 +1698,12 @@ function App() {
       <LaptopStatusModal
         open={statusOpen}
         onClose={() => setStatusOpen(false)}
+        activeSessionID={session?.id || ''}
+        activeSessionName={session?.name || ''}
+        onRestored={(restoredID) => {
+          list().catch(() => {})
+          if (restoredID) open(restoredID)
+        }}
       />
       <OperatorSwitcher
         open={operatorOpen}

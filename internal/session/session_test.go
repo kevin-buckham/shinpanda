@@ -258,8 +258,10 @@ func TestUnavailabilityNeedsAnExplicitForfeitDecision(t *testing.T) {
 		t.Fatalf("unexpected absence state %+v", v.Queue[0])
 	}
 	p := core.ResultPayload{Source: "paper", ScoreUnreported: true}
-	if _, err := s.ScheduledPaper(v.ID, "decision", string(row.ID), string(row.RedID), string(row.WhiteID), "red", "AB", p); err == nil {
-		t.Fatal("normal paper action bypassed readiness")
+	// Live start still blocks an away competitor, while paper entry records reality
+	// (including both forfeit and actual played outcomes if the competitor returned).
+	if _, err := s.StartScheduled(v.ID, "live-absent", string(row.ID), string(row.RedID), string(row.WhiteID)); err == nil {
+		t.Fatal("live start bypassed absence readiness")
 	}
 	v, err = s.ScheduledPaper(v.ID, "decision", string(row.ID), string(row.RedID), string(row.WhiteID), "red-fusen", "AB", p)
 	if err != nil {

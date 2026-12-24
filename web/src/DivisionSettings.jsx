@@ -107,29 +107,56 @@ function TeamForm({ roster, activities, submit }) {
 
 function DivisionDuration({ row, timing, submit }) {
   const [minutes, setMinutes] = useState(row.override || "");
+  const [tiePreset, setTiePreset] = useState(
+    row.tiePreset || (row.format === "round-robin" ? "draw" : "encho-unlimited"),
+  );
   return (
     <form
       className="division-duration"
       onSubmit={(e) => {
         e.preventDefault();
         submit(
-          { action: "division", group: row.group, minutes: Number(minutes) },
-          "Bout length saved.",
+          {
+            action: "division",
+            group: row.group,
+            minutes: minutes === "" ? 0 : Number(minutes),
+            tiePreset,
+          },
+          "Division rules saved.",
         );
       }}
     >
-      <label>
-        Bout length (min)
-        <input
-          type="number"
-          min="1"
-          max="1440"
-          value={minutes}
-          placeholder={`Session default (${timing.minutes})`}
-          onChange={(e) => setMinutes(e.target.value)}
-        />
-      </label>
-      <button>Save</button>
+      <div className="prep-fields">
+        <label>
+          Bout length (min)
+          <input
+            type="number"
+            min="1"
+            max="1440"
+            value={minutes}
+            placeholder={`Session default (${timing.minutes})`}
+            onChange={(e) => setMinutes(e.target.value)}
+          />
+        </label>
+        <label>
+          If the score is tied when time runs out
+          <select
+            value={tiePreset}
+            onChange={(e) => setTiePreset(e.target.value)}
+          >
+            <option value="draw">Draw (hikiwake)</option>
+            <option value="encho-hantei">
+              One overtime (encho), then referees decide (hantei)
+            </option>
+            <option value="encho-unlimited">
+              Overtime (encho) until someone scores
+            </option>
+          </select>
+        </label>
+      </div>
+      <div className="buttons">
+        <button>Save rules</button>
+      </div>
     </form>
   );
 }
@@ -145,10 +172,43 @@ export function Divisions({
 }) {
   const command = useCommand(act);
   const [name, setName] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [previewErr, setPreviewErr] = useState("");
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [orderMode, setOrderMode] = useState("shuffle");
+  const [seed, setSeed] = useState(() => Math.floor(Date.now() % 1000000));
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const plan = divisionPlan(session);
   const row = plan.rows.find((r) => r.group === group) || plan.rows[0];
+  const divInfo = (session.divisions || []).find((d) => d.group === row?.group);
+  const activity = (session.activities || []).find((a) => a.group === row?.group);
+  const rowWithMeta = row ? { ...row, tiePreset: divInfo?.tiePreset || "" } : null;
   const { timing } = plan;
   const groupName = name.trim();
+
+  async function loadPreview(targetGroup, targetFormat, mode, nextSeed) {
+    setPreviewBusy(true);
+    setPreviewErr("");
+    try {
+      const qs = new URLSearchParams({
+        group: targetGroup,
+        format: targetFormat,
+        orderMode: mode,
+        seed: String(nextSeed),
+      });
+      const res = await fetch(
+        `/api/sessions/${encodeURIComponent(session.id)}/preview-draw?${qs}`,
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Couldn't build the preview. Try again.");
+      setPreview(data);
+    } catch (e) {
+      setPreview(null);
+      setPreviewErr(e.message || "Couldn't build the preview. Try again.");
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
   let nameError = "";
   if (/^team [12]$/i.test(groupName)) {
     nameError = "Team 1 and Team 2 are reserved for five-a-side training.";
@@ -237,13 +297,15 @@ export function Divisions({
                   Format
                   <select
                     value={row.format}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setPreview(null);
+                      setPreviewErr("");
                       command.submit({
                         action: "division-format",
                         group: row.group,
                         format: e.target.value,
-                      })
-                    }
+                      });
+                    }}
                   >
                     {Object.entries(formats)
                       .filter(([key]) => key !== "team")
@@ -266,7 +328,7 @@ export function Divisions({
               </p>
               {!row.saved && row.entrants.length < 2 && (
                 <p className="muted">
-                  Add at least 2 competitors to create a draw.
+                  Add at least 2 competitors to generate matches.
                 </p>
               )}
               <div className="buttons">
@@ -282,34 +344,173 @@ export function Divisions({
                   Add competitors
                 </button>
                 {row.saved ? (
-                  <button
-                    className="primary"
-                    type="button"
-                    onClick={() => onViewDraw(row.group)}
-                  >
-                    View draw
-                  </button>
+                  <>
+                    <button
+                      className="primary"
+                      type="button"
+                      onClick={() => onViewDraw(row.group)}
+                    >
+                      View matches
+                    </button>
+                    {activity?.canDiscard && !confirmDiscard && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDiscard(true)}
+                      >
+                        Redo matches
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <button
                     type="button"
                     className={row.entrants.length >= 2 ? "primary" : undefined}
-                    disabled={row.entrants.length < 2}
-                    onClick={() =>
-                      command.submit({
-                        action: "prepare",
-                        group: row.group,
-                        format: row.format,
-                        entrants: row.entrants.map((p) => p.id),
-                      })
-                    }
+                    disabled={row.entrants.length < 2 || previewBusy}
+                    onClick={() => {
+                      const nextSeed = Math.floor(Date.now() % 1000000);
+                      setSeed(nextSeed);
+                      loadPreview(row.group, row.format, orderMode, nextSeed);
+                    }}
                   >
-                    Create {row.group} draw
+                    Generate {row.group} matches…
                   </button>
                 )}
               </div>
+
+              {confirmDiscard && row.saved && activity?.canDiscard && (
+                <div className="swap-confirm-card" role="region" aria-label="Confirm redo matches">
+                  <strong>Start over with {row.group} matches?</strong>
+                  <p className="muted">
+                    The competitor list stays. Throw away any court sheets you already printed.
+                  </p>
+                  <div className="buttons">
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={async () => {
+                        setConfirmDiscard(false);
+                        setPreview(null);
+                        await command.submit(
+                          { action: "discard-draw", group: row.group },
+                          `${row.group} matchups cleared.`,
+                        );
+                      }}
+                    >
+                      Start over
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDiscard(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {previewErr && <p role="alert">{previewErr}</p>}
+
+              {!row.saved &&
+                preview &&
+                preview.group === row.group &&
+                preview.format === row.format && (
+                <div className="swap-confirm-card" role="region" aria-label="Preview generated matches">
+                  <div className="row spread">
+                    <strong>
+                      Match preview · {preview.matchCount} bouts
+                    </strong>
+                    <button type="button" onClick={() => setPreview(null)}>
+                      Close
+                    </button>
+                  </div>
+                  <div className="buttons">
+                    <button
+                      type="button"
+                      className={orderMode === "shuffle" ? "primary" : undefined}
+                      onClick={() => {
+                        setOrderMode("shuffle");
+                        loadPreview(row.group, row.format, "shuffle", seed);
+                      }}
+                    >
+                      Shuffle &amp; separate dojos
+                    </button>
+                    <button
+                      type="button"
+                      className={orderMode === "roster" ? "primary" : undefined}
+                      onClick={() => {
+                        setOrderMode("roster");
+                        loadPreview(row.group, row.format, "roster", seed);
+                      }}
+                    >
+                      Keep roster order
+                    </button>
+                    {orderMode === "shuffle" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextSeed = seed + 1;
+                          setSeed(nextSeed);
+                          loadPreview(row.group, row.format, "shuffle", nextSeed);
+                        }}
+                      >
+                        Re-shuffle
+                      </button>
+                    )}
+                  </div>
+                  <p className="muted">
+                    {preview.format === "round-robin"
+                      ? "Everyone fights everyone, so dojos can’t be separated."
+                      : preview.sameDojoPairs === 0
+                        ? "No first-round bouts between people from the same dojo."
+                        : `${preview.sameDojoPairs} first-round ${preview.sameDojoPairs === 1 ? "bout is" : "bouts are"} between people from the same dojo. Try Re-shuffle.`}
+                  </p>
+                  <ol className="entry-preview">
+                    {(preview.pairs || []).map((p, i) => (
+                      <li key={i}>
+                        <strong>{p.label}:</strong> {p.red} vs {p.white}
+                        {p.sameDojo && <small className="muted"> · same dojo</small>}
+                      </li>
+                    ))}
+                  </ol>
+                  {preview.matchCount > (preview.pairs || []).length && (
+                    <p className="muted">
+                      <small>
+                        and {preview.matchCount - (preview.pairs || []).length}{" "}
+                        more bouts
+                      </small>
+                    </p>
+                  )}
+                  <div className="buttons">
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={async () => {
+                        const ok = await command.submit(
+                          {
+                            action: "prepare",
+                            group: preview.group,
+                            format: preview.format,
+                            orderMode: preview.orderMode,
+                            seed: preview.seed,
+                            entrants: preview.entrants,
+                          },
+                          `${preview.group} matches generated.`,
+                        );
+                        if (ok) setPreview(null);
+                      }}
+                    >
+                      Use these matches
+                    </button>
+                    <button type="button" onClick={() => setPreview(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <DivisionDuration
-                key={row.override}
-                row={row}
+                key={`${row.group}:${row.override}:${rowWithMeta?.tiePreset}`}
+                row={rowWithMeta}
                 timing={timing}
                 submit={command.submit}
               />
@@ -365,6 +566,7 @@ export function SessionSettings({ session, act }) {
     timing: { ...defaultTiming, ...session.timing },
     nameOrder: session.nameOrder || "as-written",
     markNotation: session.markNotation || "latin",
+    circleRule: session.circleRule || "match-first",
     attributionPolicy: session.attributionPolicy || "none",
   }));
   async function save(e) {
@@ -379,6 +581,7 @@ export function SessionSettings({ session, act }) {
       court: fields.get("court").trim(),
       nameOrder: fields.get("nameOrder"),
       markNotation: fields.get("markNotation"),
+      circleRule: fields.get("circleRule"),
       attributionPolicy: fields.get("attributionPolicy"),
       timing: updatedTiming,
     };
@@ -446,6 +649,15 @@ export function SessionSettings({ session, act }) {
             <select name="markNotation" defaultValue={expected.markNotation}>
               <option value="latin">Latin (M K D T)</option>
               <option value="kana">Kana (メ コ ド ツ)</option>
+            </select>
+          </label>
+          <label>
+            Which points get a circle (◯)?
+            <select name="circleRule" defaultValue={expected.circleRule}>
+              <option value="match-first">
+                Only the first point of the bout (AJKF standard)
+              </option>
+              <option value="per-side">Each competitor’s first point</option>
             </select>
           </label>
         </div>

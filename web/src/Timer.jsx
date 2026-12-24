@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { formatClock, parseDurationInput } from './operator.mjs'
 
 function playExpiryBeep() {
@@ -19,15 +19,74 @@ function playExpiryBeep() {
   } catch {}
 }
 
-// Store only the optional timekeeper clock. The signed scorecard lives on the server.
-export default function Timer({
+function clockKeyFor(bout) {
+  if (!bout) return ''
+  return (
+    'shinpanda.clock.' +
+    bout.id +
+    (bout.startEvent ? '.' + bout.startEvent : '')
+  )
+}
+
+function loadSavedClock(bout) {
+  if (!bout) return null
+  const storageKey = clockKeyFor(bout)
+  const dur = bout.durationSeconds || 180
+  const fallback = {
+    boutID: bout.id,
+    startEvent: bout.startEvent || '',
+    duration: dur,
+    remainingMs: dur * 1000,
+    remaining: dur,
+    end: 0,
+    period: bout.encho || 0,
+    uncertain: false,
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey))
+    if (saved && Number.isFinite(saved.end)) {
+      const remMs = Number.isFinite(saved.remainingMs)
+        ? saved.remainingMs
+        : Number.isFinite(saved.remaining)
+          ? saved.remaining * 1000
+          : dur * 1000
+      return {
+        boutID: bout.id,
+        startEvent: bout.startEvent || '',
+        duration: Number.isFinite(saved.duration) ? saved.duration : dur,
+        remainingMs: Math.max(0, remMs),
+        remaining: Math.max(0, Math.ceil(remMs / 1000)),
+        end: saved.end,
+        period: Math.max(saved.period || 0, bout.encho || 0),
+        uncertain: false,
+      }
+    }
+  } catch {}
+  // If this bout already has encho recorded on the server but no local clock
+  // was found (e.g., after a restart on a new port), flag remaining time as uncertain.
+  if ((bout.encho || 0) > 0) {
+    const enchoDur = bout.enchoSeconds || 180
+    return {
+      boutID: bout.id,
+      startEvent: bout.startEvent || '',
+      duration: enchoDur,
+      remainingMs: enchoDur * 1000,
+      remaining: enchoDur,
+      end: 0,
+      period: bout.encho,
+      uncertain: true,
+    }
+  }
+  return fallback
+}
+
+// Persistent bout timer hook owned at the App level so navigating to Competitors,
+// Divisions, or Results never unmounts the clock, stops expiry alerts, or loses
+// millisecond accuracy on repeated yame/hajime stops.
+export function useBoutTimer(
   bout,
-  onDecision,
-  onExpired,
-  onStartEncho,
-  notation = 'latin',
-}) {
-  const storageKey = 'shinpanda.clock.' + bout.id
+  { onStartEncho, keyboardEnabled = true } = {},
+) {
   const hiddenKey = 'shinpanda.timer.hidden'
   const soundKey = 'shinpanda.timer.sound'
 
@@ -45,46 +104,65 @@ export default function Timer({
       return false
     }
   })
-  const [setupOpen, setSetupOpen] = useState(false)
-  const [confirmReset, setConfirmReset] = useState(false)
-  const [durationDraft, setDurationDraft] = useState('')
-  const [durationErr, setDurationErr] = useState('')
-
-  const initial = {
-    duration: bout.durationSeconds || 180,
-    remaining: bout.durationSeconds || 180,
-    end: 0,
-    period: bout.encho || 0,
-  }
-  const [clock, setClock] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey))
-      if (
-        saved &&
-        Number.isFinite(saved.remaining) &&
-        Number.isFinite(saved.end)
-      )
-        return { ...saved, period: Math.max(saved.period || 0, bout.encho || 0) }
-    } catch {}
-    return initial
-  })
+  const [clock, setClock] = useState(() => loadSavedClock(bout))
   const [now, setNow] = useState(Date.now)
   const beepedRef = useRef(false)
+  const prevBoutKeyRef = useRef(clockKeyFor(bout))
+  const prevEnchoRef = useRef(bout?.encho || 0)
 
-  const remaining = clock.end
-    ? Math.max(0, Math.ceil((clock.end - now) / 1000))
-    : clock.remaining
-
+  // Reload clock whenever the active bout or its startEvent changes (e.g., after cancel + restart).
   useEffect(() => {
+    const nextKey = clockKeyFor(bout)
+    if (nextKey !== prevBoutKeyRef.current) {
+      prevBoutKeyRef.current = nextKey
+      prevEnchoRef.current = bout?.encho || 0
+      setClock(loadSavedClock(bout))
+      setNow(Date.now())
+    }
+  }, [bout])
+
+  // Sync encho increment if recorded from another control or tab.
+  useEffect(() => {
+    if (!bout) return
+    const nextEncho = bout.encho || 0
+    if (nextEncho > prevEnchoRef.current) {
+      const duration = bout.enchoSeconds || 180
+      setClock((c) =>
+        c && c.period >= nextEncho
+          ? c
+          : {
+              boutID: bout.id,
+              end: 0,
+              period: nextEncho,
+              duration,
+              remainingMs: duration * 1000,
+              remaining: duration,
+              uncertain: false,
+            },
+      )
+    }
+    prevEnchoRef.current = nextEncho
+  }, [bout])
+
+  // Persist clock to localStorage and broadcast to the external /display TV.
+  useEffect(() => {
+    if (!bout || !clock || clock.boutID !== bout.id) return
+    const storageKey = clockKeyFor(bout)
+    const legacyKey = 'shinpanda.clock.' + bout.id
+    const payload = {
+      ...clock,
+      remaining: Math.max(0, Math.ceil((clock.remainingMs ?? clock.remaining * 1000) / 1000)),
+    }
     try {
-      localStorage.setItem(storageKey, JSON.stringify(clock))
+      localStorage.setItem(storageKey, JSON.stringify(payload))
+      localStorage.setItem(legacyKey, JSON.stringify(payload))
     } catch {}
     try {
       const ch = new BroadcastChannel('shinpanda.live')
-      ch.postMessage({ type: 'clock', boutID: bout.id, clock })
+      ch.postMessage({ type: 'clock', boutID: bout.id, clock: payload })
       ch.close()
     } catch {}
-  }, [clock, storageKey, bout.id])
+  }, [clock, bout])
 
   useEffect(() => {
     try {
@@ -98,14 +176,17 @@ export default function Timer({
     } catch {}
   }, [soundOn])
 
+  const endTime = clock?.end || 0
   useEffect(() => {
-    if (!clock.end) return
+    if (!endTime) return
     beepedRef.current = false
     function tick() {
       const t = Date.now()
       setNow(t)
-      if (t >= clock.end) {
-        setClock((c) => ({ ...c, end: 0, remaining: 0 }))
+      if (t >= endTime) {
+        setClock((c) =>
+          c ? { ...c, end: 0, remainingMs: 0, remaining: 0, uncertain: false } : c,
+        )
         if (soundOn && !beepedRef.current) {
           beepedRef.current = true
           playExpiryBeep()
@@ -113,79 +194,126 @@ export default function Timer({
       }
     }
     tick()
-    const id = setInterval(tick, 150)
+    const id = setInterval(tick, 100)
     return () => clearInterval(id)
-  }, [clock.end, soundOn])
+  }, [endTime, soundOn])
 
-  const prevEnchoRef = useRef(bout.encho || 0)
-  useEffect(() => {
-    const nextEncho = bout.encho || 0
-    if (nextEncho > prevEnchoRef.current) {
-      const duration = bout.enchoSeconds || 180
-      setConfirmReset(false)
-      setClock((c) =>
-        c.period >= nextEncho
-          ? c
-          : {
-              end: 0,
-              period: nextEncho,
-              duration,
-              remaining: duration,
-            },
-      )
-    }
-    prevEnchoRef.current = nextEncho
-  }, [bout.encho, bout.enchoSeconds])
-
-  useEffect(() => {
-    if (!confirmReset && !setupOpen) return
-    function onKey(e) {
-      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
-      setConfirmReset(false)
-      setSetupOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [confirmReset, setupOpen])
-
-  const period = Math.max(clock.period, bout.encho || 0)
-  const decided =
-    period > 0
+  const remainingMs = !clock
+    ? 0
+    : clock.end
+      ? Math.max(0, clock.end - now)
+      : Math.max(0, clock.remainingMs ?? (clock.remaining || 0) * 1000)
+  const remaining = Math.max(0, Math.ceil(remainingMs / 1000))
+  const period = bout ? Math.max(clock?.period || 0, bout.encho || 0) : 0
+  const decided = bout
+    ? period > 0
       ? bout.redPoints !== bout.whitePoints
       : Math.max(bout.redPoints, bout.whitePoints) >= (bout.ipponToWin || 2)
+    : false
+  const running = Boolean(clock?.end && remainingMs > 0)
+  const expired = Boolean(bout && clock && remainingMs === 0)
 
+  // Automatically stop the clock when a deciding point is recorded.
   useEffect(() => {
-    onDecision(decided)
-    if (decided && clock.end) {
-      setClock((c) => ({
-        ...c,
-        end: 0,
-        remaining: Math.max(0, Math.ceil((c.end - Date.now()) / 1000)),
-      }))
+    if (decided && clock?.end) {
+      const leftMs = Math.max(0, clock.end - Date.now())
+      setClock((c) =>
+        c
+          ? {
+              ...c,
+              end: 0,
+              remainingMs: leftMs,
+              remaining: Math.ceil(leftMs / 1000),
+              uncertain: false,
+            }
+          : c,
+      )
     }
-  }, [decided, clock.end, onDecision])
+  }, [decided, clock?.end])
 
-  useEffect(() => {
-    if (onExpired) onExpired(remaining === 0)
-  }, [remaining, onExpired])
-
-  const toggleRef = useRef(null)
-  function toggle() {
-    if (remaining === 0 || decided) return
+  const toggle = useCallback(() => {
+    if (!bout || !clock || remainingMs === 0 || decided) return
     const t = Date.now()
     setNow(t)
-    setConfirmReset(false)
-    setClock((c) => ({
-      ...c,
-      end: c.end ? 0 : t + remaining * 1000,
-      remaining: c.end ? Math.max(0, Math.ceil((c.end - t) / 1000)) : remaining,
-    }))
-  }
-  toggleRef.current = toggle
+    setClock((c) => {
+      if (!c) return c
+      if (c.end) {
+        const leftMs = Math.max(0, c.end - t)
+        return {
+          ...c,
+          end: 0,
+          remainingMs: leftMs,
+          remaining: Math.ceil(leftMs / 1000),
+          uncertain: false,
+        }
+      }
+      const curMs = Math.max(0, c.remainingMs ?? (c.remaining || 0) * 1000)
+      return {
+        ...c,
+        end: t + curMs,
+        remainingMs: curMs,
+        remaining: Math.ceil(curMs / 1000),
+        uncertain: false,
+      }
+    })
+  }, [bout, clock, remainingMs, decided])
 
-  // Spacebar shortcut for fast yame/hajime control when not typing in a form field or dialog.
+  const reset = useCallback(() => {
+    setClock((c) =>
+      c
+        ? {
+            ...c,
+            end: 0,
+            remainingMs: c.duration * 1000,
+            remaining: c.duration,
+            uncertain: false,
+          }
+        : c,
+    )
+  }, [])
+
+  const applyDuration = useCallback((seconds) => {
+    const t = Date.now()
+    setClock((c) => {
+      if (!c) return c
+      const curMs = c.end
+        ? Math.max(0, c.end - t)
+        : Math.max(0, c.remainingMs ?? (c.remaining || 0) * 1000)
+      const leftMs = Math.max(0, curMs + (seconds - c.duration) * 1000)
+      return {
+        ...c,
+        duration: seconds,
+        remainingMs: leftMs,
+        remaining: Math.ceil(leftMs / 1000),
+        end: c.end && leftMs > 0 ? t + leftMs : 0,
+        uncertain: false,
+      }
+    })
+  }, [])
+
+  const startEncho = useCallback(async () => {
+    if (!bout) return
+    const duration = bout.enchoSeconds || 180
+    if (onStartEncho) {
+      const ok = await onStartEncho()
+      if (ok === false) return
+    }
+    setClock((c) => ({
+      boutID: bout.id,
+      end: 0,
+      period: Math.max(c?.period || 0, bout.encho || 0) + 1,
+      duration,
+      remainingMs: duration * 1000,
+      remaining: duration,
+      uncertain: false,
+    }))
+  }, [bout, onStartEncho])
+
+  // Spacebar shortcut applies only on the Court view so scrolling Results never toggles the clock.
+  const toggleRef = useRef(toggle)
+  toggleRef.current = toggle
   useEffect(() => {
-    if (hidden) return
+    if (!bout || hidden || !keyboardEnabled) return
     function onKeyDown(e) {
       if (e.code !== 'Space' || e.repeat || e.metaKey || e.ctrlKey || e.altKey)
         return
@@ -208,35 +336,84 @@ export default function Timer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [hidden])
+  }, [bout, hidden])
 
-  function applyDuration(seconds) {
-    const t = Date.now()
-    const left = Math.max(0, remaining + seconds - clock.duration)
-    setClock((c) => ({
-      ...c,
-      duration: seconds,
-      remaining: left,
-      end: c.end && left ? t + left * 1000 : 0,
-    }))
-    setDurationDraft(formatClock(seconds))
-    setDurationErr('')
+  return {
+    clock,
+    remaining,
+    remainingMs,
+    period,
+    decided,
+    running,
+    expired,
+    hidden,
+    setHidden,
+    soundOn,
+    setSoundOn,
+    uncertain: Boolean(clock?.uncertain),
+    toggle,
+    reset,
+    applyDuration,
+    startEncho,
   }
+}
 
-  async function startEnchoPeriod() {
-    const duration = bout.enchoSeconds || 180
-    setConfirmReset(false)
-    if (onStartEncho) {
-      const ok = await onStartEncho()
-      if (ok === false) return
+// Store only the optional timekeeper clock. The signed scorecard lives on the server.
+export default function Timer({
+  bout,
+  timer: externalTimer,
+  onDecision,
+  onExpired,
+  onStartEncho,
+  notation = 'latin',
+}) {
+  const internalTimer = useBoutTimer(externalTimer ? null : bout, {
+    onStartEncho,
+  })
+  const t = externalTimer || internalTimer
+
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [durationDraft, setDurationDraft] = useState('')
+  const [durationErr, setDurationErr] = useState('')
+
+  useEffect(() => {
+    if (onDecision) onDecision(t.decided)
+  }, [t.decided, onDecision])
+
+  useEffect(() => {
+    if (onExpired) onExpired(t.expired)
+  }, [t.expired, onExpired])
+
+  useEffect(() => {
+    if (!confirmReset && !setupOpen) return
+    function onKey(e) {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
+      setConfirmReset(false)
+      setSetupOpen(false)
     }
-    setClock((c) => ({
-      end: 0,
-      period: Math.max(c.period, bout.encho || 0) + 1,
-      duration,
-      remaining: duration,
-    }))
-  }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmReset, setupOpen])
+
+  if (!t.clock) return null
+
+  const {
+    clock,
+    remaining,
+    period,
+    decided,
+    running,
+    hidden,
+    setHidden,
+    soundOn,
+    setSoundOn,
+    uncertain,
+    toggle,
+    reset,
+    applyDuration,
+    startEncho,
+  } = t
 
   const canExtend =
     period < (bout.enchoLimit ?? -1) || (bout.enchoLimit ?? -1) < 0
@@ -249,7 +426,7 @@ export default function Timer({
         </small>
         <div className="buttons">
           {canExtend && (
-            <button type="button" onClick={startEnchoPeriod}>
+            <button type="button" onClick={startEncho}>
               Encho
             </button>
           )}
@@ -266,7 +443,7 @@ export default function Timer({
       <div
         className={
           'clock-panel inline-clock ' +
-          (!clock.end ? 'stopped' : 'running') +
+          (!running ? 'stopped' : 'running') +
           (remaining === 0 ? ' expired' : '')
         }
       >
@@ -280,7 +457,7 @@ export default function Timer({
               ? notation === 'kana'
                 ? '時間です'
                 : 'TIME!'
-              : clock.end
+              : running
                 ? 'Running'
                 : 'Stopped'}
           </strong>
@@ -299,7 +476,7 @@ export default function Timer({
                 type="button"
                 className="danger"
                 onClick={() => {
-                  setClock((c) => ({ ...c, end: 0, remaining: c.duration }))
+                  reset()
                   setConfirmReset(false)
                 }}
               >
@@ -313,26 +490,29 @@ export default function Timer({
             <>
               <button
                 type="button"
-                className={clock.end ? 'clock-btn stop' : 'clock-btn primary'}
+                className={running ? 'clock-btn stop' : 'clock-btn primary'}
                 disabled={remaining === 0 || decided}
                 onClick={toggle}
               >
-                {clock.end ? 'Stop (Space)' : 'Start (Space)'}
+                {running ? 'Stop (Space)' : 'Start (Space)'}
               </button>
-              {canExtend && (
-                <button
-                  type="button"
-                  disabled={Boolean(clock.end)}
-                  title={
-                    clock.end
-                      ? 'Stop the clock first to prepare Encho'
-                      : 'Prepare an Encho (overtime) period'
-                  }
-                  onClick={startEnchoPeriod}
-                >
-                  Encho
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={running}
+                title={
+                  running
+                    ? 'Stop the clock first to prepare Encho'
+                    : canExtend
+                      ? 'Prepare an Encho (overtime) period'
+                      : 'Record an extra referee-ordered Encho period'
+                }
+                onClick={() => {
+                  setConfirmReset(false)
+                  startEncho()
+                }}
+              >
+                {canExtend ? 'Encho' : 'Extra Encho'}
+              </button>
               <button type="button" onClick={() => setConfirmReset(true)}>
                 Reset
               </button>
@@ -355,7 +535,7 @@ export default function Timer({
                 type="button"
                 className="ghost-btn"
                 onClick={() => setHidden(true)}
-                title="Hide clock when using a separate physical stopwatch"
+                title="Hide the clock if using an external stopwatch"
               >
                 Hide
               </button>
@@ -364,27 +544,34 @@ export default function Timer({
         </div>
       </div>
 
+      {uncertain && (
+        <p role="status" className="desk-notice">
+          Clock reset after restart — confirm remaining time with the timekeeper
+          before starting.
+        </p>
+      )}
+
       {setupOpen && (
-        <div className="timer-setup">
+        <div className="timer-setup-popover" role="region" aria-label="Timer setup">
           <div className="row spread">
-            <strong>Timer setup</strong>
+            <strong>Period length</strong>
             <button type="button" onClick={() => setSetupOpen(false)}>
               Done
             </button>
           </div>
           <div className="buttons">
-            {[
-              ['2:00', 120],
-              ['3:00', 180],
-              ['4:00', 240],
-            ].map(([label, secs]) => (
+            {[120, 180, 240, 300].map((sec) => (
               <button
-                key={label}
+                key={sec}
                 type="button"
-                aria-pressed={clock.duration === secs}
-                onClick={() => applyDuration(secs)}
+                className={clock.duration === sec ? 'primary' : undefined}
+                onClick={() => {
+                  applyDuration(sec)
+                  setDurationDraft(formatClock(sec))
+                  setDurationErr('')
+                }}
               >
-                {label}
+                {formatClock(sec)}
               </button>
             ))}
           </div>
@@ -393,15 +580,17 @@ export default function Timer({
             onSubmit={(e) => {
               e.preventDefault()
               const parsed = parseDurationInput(durationDraft)
-              if (parsed === null) {
-                setDurationErr('Enter mm:ss (e.g. 3:00) or seconds (1–7200).')
+              if (!parsed) {
+                setDurationErr('Enter m:ss or seconds (e.g. 3:00 or 90).')
                 return
               }
               applyDuration(parsed)
+              setDurationDraft(formatClock(parsed))
+              setDurationErr('')
             }}
           >
             <label>
-              Custom length (mm:ss)
+              Custom (m:ss)
               <input
                 value={durationDraft}
                 onChange={(e) => setDurationDraft(e.target.value)}
@@ -417,8 +606,7 @@ export default function Timer({
               checked={soundOn}
               onChange={(e) => setSoundOn(e.target.checked)}
             />
-            Play quiet beep when time expires (off by default for multi-court
-            halls)
+            Quiet tone when time expires
           </label>
         </div>
       )}

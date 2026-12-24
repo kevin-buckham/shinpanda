@@ -1,5 +1,7 @@
 import Absences from "./Absences";
-import React, { useRef, useState } from "react";
+import React, { useContext, useRef, useState } from "react";
+import { OperatorContext } from "./Court";
+import { shouldRequireOperator } from "./operator.mjs";
 import {
   defaultTiming,
   displayName,
@@ -235,6 +237,9 @@ function EditPerson({
           </button>
         </div>
       </form>
+      {person.injuryHold && (
+        <ClearInjuryBox person={person} submit={submit} onCleared={close} />
+      )}
       {options.length > 0 && (
         <form
           onSubmit={async (e) => {
@@ -295,6 +300,42 @@ function EditPerson({
           <button disabled={choice === ""}>Place now</button>
         </form>
       )}
+    </div>
+  );
+}
+
+function ClearInjuryBox({ person, submit, onCleared }) {
+  const { operatorName, attributionPolicy, openOperatorSignIn } =
+    useContext(OperatorContext);
+  return (
+    <div className="swap-confirm-card" role="region" aria-label="Injury hold">
+      <strong>Injury hold (Kiken)</strong>
+      <p className="muted">
+        {person.name} is injured and can’t fight until a medic clears them.
+      </p>
+      <button
+        type="button"
+        className="primary"
+        onClick={async () => {
+          if (
+            shouldRequireOperator(attributionPolicy, true) &&
+            !(operatorName || "").trim()
+          ) {
+            openOperatorSignIn();
+            return;
+          }
+          const ok = await submit({
+            action: "clear-injury",
+            entrantID: person.id,
+            injuryMatchID: person.injuryMatchID,
+            injuryEvent: person.injuryEvent,
+            initials: operatorName || "",
+          });
+          if (ok && onCleared) onCleared();
+        }}
+      >
+        Medic has cleared {person.name}
+      </button>
     </div>
   );
 }
@@ -542,6 +583,8 @@ export default function Preparation({
   onPlanDivision,
   onStartBout,
 }) {
+  const { operatorName, attributionPolicy, openOperatorSignIn } =
+    useContext(OperatorContext);
   const roster = session.roster || [];
   const groups = session.divisions?.map((d) => d.group) || [
     "Juniors",
@@ -672,27 +715,63 @@ export default function Preparation({
                     timing={{ ...defaultTiming, ...session.timing }}
                   />
                 ) : (
-                  <button
-                    key={p.id}
-                    className="prep-row"
-                    type="button"
-                    onClick={() => setEditing(p.id)}
-                  >
-                    <span>
-                      {entrantLabel(p, roster)}
-                      {p.dojo &&
-                        !roster.some(
-                          (q) =>
-                            q.id !== p.id && displayName(q) === displayName(p),
-                        ) && <small> · {p.dojo}</small>}
-                    </span>
-                    <small>
-                      {shortStatuses[p.status] || "Ready"} ·{" "}
-                      {session.options?.[p.id]?.length
-                        ? "Place late arrival"
-                        : "Edit"}
-                    </small>
-                  </button>
+                  <div key={p.id} className="prep-row-wrap">
+                    <button
+                      className="prep-row"
+                      type="button"
+                      onClick={() => setEditing(p.id)}
+                    >
+                      <span>
+                        {entrantLabel(p, roster)}
+                        {p.dojo &&
+                          !roster.some(
+                            (q) =>
+                              q.id !== p.id &&
+                              displayName(q) === displayName(p),
+                          ) && <small> · {p.dojo}</small>}
+                      </span>
+                      <small>
+                        {p.injuryHold ? (
+                          <span className="injury-pill">Injury hold</span>
+                        ) : (
+                          shortStatuses[p.status] || "Ready"
+                        )}{" "}
+                        ·{" "}
+                        {session.options?.[p.id]?.length
+                          ? "Place late arrival"
+                          : "Edit"}
+                      </small>
+                    </button>
+                    {p.injuryHold && (
+                      <div className="row spread">
+                        <small className="muted">
+                          {p.name} is injured and can’t fight until a medic
+                          clears them.
+                        </small>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              shouldRequireOperator(attributionPolicy, true) &&
+                              !(operatorName || "").trim()
+                            ) {
+                              openOperatorSignIn();
+                              return;
+                            }
+                            submit({
+                              action: "clear-injury",
+                              entrantID: p.id,
+                              injuryMatchID: p.injuryMatchID,
+                              injuryEvent: p.injuryEvent,
+                              initials: operatorName || "",
+                            });
+                          }}
+                        >
+                          Medic has cleared {p.name}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ),
               )}
               <Absences session={session} submit={submit} people={people} />

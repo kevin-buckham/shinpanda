@@ -101,6 +101,7 @@ type Tournament struct {
 	ClubID            EntityID           `json:"club_id,omitempty"`
 	Mode              string             `json:"mode,omitempty"`
 	Practice          bool               `json:"practice,omitempty"`
+	ActiveDivision    EntityID           `json:"active_division,omitempty"`
 	AttributionPolicy AttributionPolicy  `json:"attribution_policy,omitempty"`
 	Display           DisplayPreferences `json:"display,omitzero"`
 	Timing            *TimingBudget      `json:"timing,omitempty"`
@@ -200,22 +201,29 @@ type Team struct {
 
 // MatchDefinition pairs two registered competitors in a stage.
 type MatchDefinition struct {
-	PoolID  EntityID `json:"pool_id,omitempty"`
-	ID      EntityID `json:"id"`
-	StageID EntityID `json:"stage_id"`
-	CourtID EntityID `json:"court_id,omitempty"`
-	RedID   EntityID `json:"red_id"`
-	WhiteID EntityID `json:"white_id"`
-	Round   int      `json:"round"`
+	PoolID    EntityID `json:"pool_id,omitempty"`
+	ID        EntityID `json:"id"`
+	StageID   EntityID `json:"stage_id"`
+	CourtID   EntityID `json:"court_id,omitempty"`
+	RedID     EntityID `json:"red_id"`
+	WhiteID   EntityID `json:"white_id"`
+	Round     int      `json:"round"`
+	MatchCode string   `json:"match_code,omitempty"`
 }
 
 // Match combines the scheduled pairing, live tally and confirmed decision.
 type Match struct {
-	StartEvent        EventID
-	StartHLC          HLC
-	ResultHLC         HLC
-	ConfirmedOperator string
-	LatestOperator    string
+	StartEvent          EventID
+	StartHLC            HLC
+	FirstResultEvent    EventID
+	FirstResultHLC      HLC
+	ResultHLC           HLC
+	ConfirmedOperator   string
+	LatestOperator      string
+	MatchCode           string
+	PaperVerifiedResult EventID
+	PaperVerifiedBy     string
+	PaperVerifiedNote   string
 
 	ResultSource                                 string      // Reported source of the current official score.
 	RulesRecorded                                bool        // The court signed its effective rules for this bout.
@@ -242,6 +250,7 @@ type TournamentState struct {
 	PoolExclusions   map[EntityID][]EntityID
 
 	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.
+	deletedMatches  bool                  // True when the latest admitted event removed a match.
 	Clearances      map[EntityID]EventID
 	Encounters      map[EntityID]TeamEncounterDefinition
 	Representatives map[EntityID][]BoutParticipants
@@ -338,10 +347,30 @@ type ScoreAction struct {
 // ParticipantCorrection updates the red and white competitors on an unconfirmed bout
 // (for example, when competitors lined up in the wrong tasuki).
 type ParticipantCorrection struct {
+	MatchID           EntityID `json:"match_id"`
+	RedID             EntityID `json:"red_id"`
+	WhiteID           EntityID `json:"white_id"`
+	KeepMarksWithSide bool     `json:"keep_marks_with_side,omitempty"`
+	Note              string   `json:"note,omitempty"`
+}
+
+// BoutStartCancellation returns a mistakenly started unconfirmed bout to the queue.
+type BoutStartCancellation struct {
 	MatchID EntityID `json:"match_id"`
-	RedID   EntityID `json:"red_id"`
-	WhiteID EntityID `json:"white_id"`
 	Note    string   `json:"note,omitempty"`
+}
+
+// DrawDiscard removes a division's draw when no bouts in that division have started.
+type DrawDiscard struct {
+	DivisionID EntityID `json:"division_id"`
+	Note       string   `json:"note,omitempty"`
+}
+
+// PaperVerification records that a confirmed result revision was checked against the paper sheet.
+type PaperVerification struct {
+	MatchID     EntityID `json:"match_id"`
+	ResultEvent EventID  `json:"result_event"`
+	Note        string   `json:"note,omitempty"`
 }
 
 func decode[T any](event Event) (T, error) {

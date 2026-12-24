@@ -37,6 +37,7 @@ type LatePlacement struct {
 	LateOption
 	AdditionalCompetitors []EntityID `json:"additional_competitors,omitempty"`
 	NewMatchIDs           []EntityID `json:"new_match_ids,omitempty"`
+	NewMatchCodes         []string   `json:"new_match_codes,omitempty"`
 	// For a consolation entry, choose the undrawn destination ladder. For a
 	// friendly, choose a free-match stage (a fresh ID creates one in this division).
 	DestinationID      EntityID `json:"destination_id,omitempty"`
@@ -46,12 +47,15 @@ type LatePlacement struct {
 // An automatic bye may already have delivered someone to a later court.
 // Follow both winning and losing feeds, including across stages.
 func (s TournamentState) lateBranchOpen(id EntityID) bool {
+	if s.OmittedMatches[id] {
+		return false
+	}
 	pending := []EntityID{id}
 	seen := map[EntityID]bool{id: true}
 	for len(pending) > 0 {
 		id = pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		if s.Schedule[id].Called || s.Matches[id].ID != "" {
+		if s.OmittedMatches[id] || s.Schedule[id].Called || s.Matches[id].ID != "" {
 			return false
 		}
 		for child, m := range s.Schedule {
@@ -62,6 +66,22 @@ func (s TournamentState) lateBranchOpen(id EntityID) bool {
 		}
 	}
 	return true
+}
+
+// ActivePoolMembers returns the pool's entrants excluding competitors removed by withdrawal revision.
+func (s TournamentState) ActivePoolMembers(poolID EntityID) []EntityID {
+	pool := s.Pools[poolID]
+	exclusions := s.PoolExclusions[poolID]
+	if len(exclusions) == 0 {
+		return slices.Clone(pool.CompetitorIDs)
+	}
+	out := make([]EntityID, 0, len(pool.CompetitorIDs))
+	for _, id := range pool.CompetitorIDs {
+		if !slices.Contains(exclusions, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // A singleton pool can already have advanced its sole member to a bracket.
@@ -109,7 +129,7 @@ func (s TournamentState) LateOptions(stageID, id EntityID) []LateOption {
 			}
 		}
 		slices.SortFunc(options, func(a, b LateOption) int {
-			return cmp.Or(cmp.Compare(len(s.Pools[a.PoolID].CompetitorIDs), len(s.Pools[b.PoolID].CompetitorIDs)), cmp.Compare(a.PoolID, b.PoolID))
+			return cmp.Or(cmp.Compare(len(s.ActivePoolMembers(a.PoolID)), len(s.ActivePoolMembers(b.PoolID))), cmp.Compare(a.PoolID, b.PoolID))
 		})
 	} else {
 		for _, actual := range s.Matches {
@@ -126,7 +146,7 @@ func (s TournamentState) LateOptions(stageID, id EntityID) []LateOption {
 			if m.Red.CompetitorID == id || m.White.CompetitorID == id || m.RedID == id || m.WhiteID == id {
 				return nil
 			}
-			if !s.lateBranchOpen(mid) {
+			if s.OmittedMatches[mid] || !s.lateBranchOpen(mid) {
 				continue
 			}
 			for _, side := range []string{"red", "white"} {
@@ -212,10 +232,11 @@ func (s *TournamentState) placeLate(e Event) error {
 	stage := s.Stages[p.StageID]
 	pool := s.Pools[p.PoolID]
 	court := s.Divisions[stage.DivisionID].CourtID
+	activeMembers := s.ActivePoolMembers(p.PoolID)
 	count := 0
 	switch p.Kind {
 	case LatePool:
-		count = len(pool.CompetitorIDs)
+		count = len(activeMembers)
 		if pool.CourtID != "" {
 			court = pool.CourtID
 		}
@@ -225,6 +246,9 @@ func (s *TournamentState) placeLate(e Event) error {
 	}
 	if len(p.NewMatchIDs) != count {
 		return fmt.Errorf("placement needs %d new match IDs", count)
+	}
+	if len(p.NewMatchCodes) > 0 && len(p.NewMatchCodes) != count {
+		return fmt.Errorf("placement needs %d match codes when supplied", count)
 	}
 	seen := map[EntityID]bool{}
 	for _, id := range p.NewMatchIDs {
@@ -236,14 +260,20 @@ func (s *TournamentState) placeLate(e Event) error {
 	if p.Kind != LateFriendly && p.FriendlyOpponentID != "" || p.Kind != LateFriendly && p.Kind != LateConsolation && p.DestinationID != "" {
 		return fmt.Errorf("unexpected late placement destination or opponent")
 	}
+	codeAt := func(i int) string {
+		if i < len(p.NewMatchCodes) {
+			return p.NewMatchCodes[i]
+		}
+		return ""
+	}
 	switch p.Kind {
 	case LatePool:
 		if s.Courts[court].ID == "" {
 			return fmt.Errorf("pool needs an owning court")
 		}
-		for i, other := range pool.CompetitorIDs {
+		for i, other := range activeMembers {
 			id := p.NewMatchIDs[i]
-			s.setMatch(Match{ID: id, StageID: stage.ID, PoolID: pool.ID, CourtID: court, RedID: p.CompetitorID, WhiteID: other})
+			s.setMatch(Match{ID: id, StageID: stage.ID, PoolID: pool.ID, CourtID: court, MatchCode: codeAt(i), RedID: p.CompetitorID, WhiteID: other})
 		}
 		pool.CompetitorIDs = append(pool.CompetitorIDs, p.CompetitorID)
 		s.Pools[pool.ID] = pool
@@ -253,7 +283,7 @@ func (s *TournamentState) placeLate(e Event) error {
 		slot := ScheduleSlot{CompetitorID: p.CompetitorID}
 		if p.Kind == LatePlayIn {
 			id := p.NewMatchIDs[0]
-			s.Schedule[id] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: id, StageID: stage.ID, CourtID: m.CourtID, Round: 0, Red: ScheduleSlot{CompetitorID: p.OpponentID}, White: slot}}
+			s.Schedule[id] = ScheduledMatch{ScheduledMatchDefinition: ScheduledMatchDefinition{ID: id, StageID: stage.ID, CourtID: m.CourtID, Round: 0, MatchCode: codeAt(0), Red: ScheduleSlot{CompetitorID: p.OpponentID}, White: slot}}
 			slot = ScheduleSlot{WinnerOf: id}
 		}
 		if p.Side == "red" {

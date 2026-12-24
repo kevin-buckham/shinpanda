@@ -9,6 +9,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
@@ -18,32 +19,38 @@ import (
 )
 
 type sessionSummary struct {
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	Date              string `json:"date"`
-	Court             string `json:"court"`
-	Mode              string `json:"mode,omitempty"`
-	Practice          bool   `json:"practice,omitempty"`
-	AttributionPolicy string `json:"attributionPolicy,omitempty"`
-	Completed         int    `json:"completed"`
-	Total             int    `json:"total"`
-	ActiveBout        string `json:"activeBout"`
-	Unavailable       string `json:"unavailable,omitempty"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Date               string `json:"date"`
+	Court              string `json:"court"`
+	Mode               string `json:"mode,omitempty"`
+	Practice           bool   `json:"practice,omitempty"`
+	AttributionPolicy  string `json:"attributionPolicy,omitempty"`
+	ActiveDivision     string `json:"activeDivision,omitempty"`
+	ActiveDivisionName string `json:"activeDivisionName,omitempty"`
+	Revision           int64  `json:"revision"`
+	Completed          int    `json:"completed"`
+	Total              int    `json:"total"`
+	ActiveBout         string `json:"activeBout"`
+	Unavailable        string `json:"unavailable,omitempty"`
 }
 
 func summary(v session.Summary) sessionSummary {
 	return sessionSummary{
-		ID:                v.ID,
-		Name:              v.Name,
-		Date:              v.Date,
-		Court:             v.Court,
-		Mode:              v.Mode,
-		Practice:          v.Practice,
-		AttributionPolicy: v.AttributionPolicy,
-		Completed:         v.Completed,
-		Total:             v.Total,
-		ActiveBout:        v.ActiveBout,
-		Unavailable:       v.Unavailable,
+		ID:                 v.ID,
+		Name:               v.Name,
+		Date:               v.Date,
+		Court:              v.Court,
+		Mode:               v.Mode,
+		Practice:           v.Practice,
+		AttributionPolicy:  v.AttributionPolicy,
+		ActiveDivision:     string(v.ActiveDivision),
+		ActiveDivisionName: v.ActiveDivisionName,
+		Revision:           v.Revision,
+		Completed:          v.Completed,
+		Total:              v.Total,
+		ActiveBout:         v.ActiveBout,
+		Unavailable:        v.Unavailable,
 	}
 }
 
@@ -152,7 +159,22 @@ func statusForErrorCode(code session.ErrorCode) int {
 
 func appHandler(s *scan, host, path string, prefs settings, configErr error, quit func(), service *session.Service) http.Handler {
 	mux := http.NewServeMux()
-	mountStatus(mux, s, path, prefs, configErr, quit)
+	hasActiveBout := func() bool {
+		if service == nil {
+			return false
+		}
+		rows, err := service.List()
+		if err != nil {
+			return false
+		}
+		for _, r := range rows {
+			if r.ActiveBout != "" && !r.Practice {
+				return true
+			}
+		}
+		return false
+	}
+	mountStatus(mux, s, path, prefs, configErr, quit, hasActiveBout)
 	mux.HandleFunc("GET /api/laptop-check", func(w http.ResponseWriter, _ *http.Request) {
 		pending := false
 		select {
@@ -216,20 +238,34 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		v, err := service.OpenPractice(c.RequestID, c.Reset)
 		finish(w, v, err)
 	})
+	exportAudience := func(r *http.Request) export.Audience {
+		if r.URL.Query().Get("audience") == "archive" {
+			return export.AudienceArchive
+		}
+		return export.AudiencePublic
+	}
 	mux.HandleFunc("GET /api/sessions/{id}/export.xlsx", func(w http.ResponseWriter, r *http.Request) {
 		v, err := service.Get(r.PathValue("id"))
 		if err != nil {
 			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("export xlsx get session: %v", err)
+			}
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		data, err := export.XLSX(v)
+		aud := exportAudience(r)
+		data, err := export.XLSXWithAudience(v, aud)
 		if err != nil {
 			log.Printf("export xlsx: %v", err)
 			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate Excel workbook.")
 			return
 		}
-		filename := export.SafeFilename(v.Name, v.Date) + "-results.xlsx"
+		suffix := "-results.xlsx"
+		if aud == export.AudiencePublic {
+			suffix = "-public-results.xlsx"
+		}
+		filename := export.SafeFilename(v.Name, v.Date) + suffix
 		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 		w.WriteHeader(http.StatusOK)
@@ -239,16 +275,24 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		v, err := service.Get(r.PathValue("id"))
 		if err != nil {
 			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("export csv get session: %v", err)
+			}
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		data, err := export.CSV(v)
+		aud := exportAudience(r)
+		data, err := export.CSVWithAudience(v, aud)
 		if err != nil {
 			log.Printf("export csv: %v", err)
 			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate CSV file.")
 			return
 		}
-		filename := export.SafeFilename(v.Name, v.Date) + "-results.csv"
+		suffix := "-results.csv"
+		if aud == export.AudiencePublic {
+			suffix = "-public-results.csv"
+		}
+		filename := export.SafeFilename(v.Name, v.Date) + suffix
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 		w.WriteHeader(http.StatusOK)
@@ -258,10 +302,13 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		v, err := service.Get(r.PathValue("id"))
 		if err != nil {
 			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("export print get session: %v", err)
+			}
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		data, err := export.PrintHTML(v)
+		data, err := export.PrintHTMLWithAudience(v, exportAudience(r))
 		if err != nil {
 			log.Printf("export print html: %v", err)
 			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate printable results page.")
@@ -271,10 +318,86 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(data)
 	})
+	mux.HandleFunc("GET /api/sessions/{id}/sheets", func(w http.ResponseWriter, r *http.Request) {
+		v, err := service.Get(r.PathValue("id"))
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("export sheets get session: %v", err)
+			}
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		data, err := export.BlankSheetsHTML(v)
+		if err != nil {
+			log.Printf("export blank sheets: %v", err)
+			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate blank court sheets.")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+	})
+	mux.HandleFunc("GET /api/sessions/{id}/preview-draw", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		seed, _ := strconv.ParseUint(q.Get("seed"), 10, 64)
+		preview, err := service.PreviewDraw(r.PathValue("id"), q.Get("group"), q.Get("format"), q.Get("orderMode"), seed)
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		sendJSON(w, http.StatusOK, preview)
+	})
+	mux.HandleFunc("POST /api/sessions/{id}/backup", func(w http.ResponseWriter, r *http.Request) {
+		info, err := service.BackupSession(r.PathValue("id"))
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("backup session: %v", err)
+			}
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		sendJSON(w, http.StatusOK, info)
+	})
+	mux.HandleFunc("GET /api/backups", func(w http.ResponseWriter, _ *http.Request) {
+		list, err := service.ListBackups()
+		if err != nil {
+			log.Printf("list backups: %v", err)
+			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not read local backups.")
+			return
+		}
+		sendJSON(w, http.StatusOK, map[string]any{"backups": list})
+	})
+	mux.HandleFunc("POST /api/backups/restore", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Filename string `json:"filename"`
+		}
+		body, ok := decodeJSONCommand[struct {
+			Filename string `json:"filename"`
+		}](w, r)
+		if !ok {
+			return
+		}
+		sum, err := service.RestoreBackup(body.Filename)
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("restore backup: %v", err)
+			}
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		sendJSON(w, http.StatusOK, summary(sum))
+	})
 	mux.HandleFunc("GET /api/display/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, err := service.Get(r.PathValue("id"))
 		if err != nil {
 			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("display get session: %v", err)
+			}
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
@@ -296,7 +419,14 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			v, err = service.CloseEmptyPlace(r.PathValue("id"), c.RequestID, c.Initials, c.ClosePlace)
 		case "tiebreak":
 			v, err = service.RankPool(r.PathValue("id"), c.RequestID, c.Initials, c.Tiebreak)
-		case "register", "edit", "prepare", "timing", "late", "absence", "settings", "division", "add-division", "division-format":
+		case "clear-injury":
+			injEvt, parseErr := core.ParseEventID(c.InjuryEvent)
+			if parseErr != nil {
+				err = &session.Error{Code: session.CodeValidation, Message: "select the active injury hold to clear"}
+			} else {
+				v, err = service.ClearInjury(r.PathValue("id"), c.RequestID, c.InjuryMatchID, string(c.EntrantID), c.Initials, injEvt)
+			}
+		case "register", "edit", "prepare", "discard-draw", "active-division", "timing", "late", "absence", "settings", "division", "add-division", "division-format":
 			v, err = service.Prepare(r.PathValue("id"), c.Action, c.RequestID, c.Name, c.PreparationCommand)
 		default:
 			v, err = applyCourt(service, r.PathValue("id"), c.courtCommand)

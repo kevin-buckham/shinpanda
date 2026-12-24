@@ -192,3 +192,31 @@ func TestSafeFilenameAndUniqueSheetName(t *testing.T) {
 		t.Fatalf("reserved Excel sheet name History was not renamed: %q", hist)
 	}
 }
+
+func TestPublicExportsStripPrivateDataAndBlankSheetsIncludeCodes(t *testing.T) {
+	v := buildSampleSession(t)
+	csvPub, err := CSVWithAudience(v, AudiencePublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(csvPub), "Kevin Buckham") || strings.Contains(string(csvPub), "ROSTER") {
+		t.Fatalf("public CSV leaked private data: %s", string(csvPub))
+	}
+	if !strings.Contains(string(csvPub), "J-1") {
+		t.Fatalf("public CSV missing permanent match code J-1: %s", string(csvPub))
+	}
+	printPub, err := PrintHTMLWithAudience(v, AudiencePublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(printPub), "Kevin Buckham") || strings.Contains(string(printPub), "Recorded By") {
+		t.Fatalf("public PrintHTML leaked private volunteer info")
+	}
+	sheets, err := BlankSheetsHTML(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sheets), "J-1") || !strings.Contains(string(sheets), "/print.js") || strings.Contains(string(sheets), "<b>UVIC</b>") {
+		t.Fatalf("blank court sheets missing expected codes or escaping")
+	}
+}
