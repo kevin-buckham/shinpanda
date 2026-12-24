@@ -19,14 +19,36 @@ type emptyPlaceView struct {
 	Decision    EmptyPlaceDecision `json:"decision"`
 	Destination string             `json:"destination"`
 	Source      string             `json:"source"`
+	SourceCode  string             `json:"sourceCode,omitempty"`
 	Loser       string             `json:"loser"`
+	Opponent    string             `json:"opponent,omitempty"`
+	Reason      string             `json:"reason,omitempty"`
+}
+
+func emptyPlaceReason(source core.Match) string {
+	if source.Outcome == nil {
+		return "not eligible for consolation"
+	}
+	switch source.Outcome.Kind {
+	case core.OutcomeFusen:
+		return "was absent (fusen)"
+	case core.OutcomeKiken:
+		if source.Outcome.Cause == core.KikenOpponentFoul {
+			return "was disqualified for an injury foul"
+		}
+		return "withdrew due to injury (kiken)"
+	default:
+		return "not eligible for consolation"
+	}
 }
 
 func emptyPlaceViews(st core.TournamentState, rows []QueueRow, names map[core.EntityID]string) []emptyPlaceView {
 	var out []emptyPlaceView
 	labels := make(map[core.EntityID]string, len(rows))
+	codes := make(map[core.EntityID]string, len(rows))
 	for _, r := range rows {
 		labels[r.ID] = r.Label
+		codes[r.ID] = r.MatchCode
 	}
 	for _, r := range rows {
 		if r.Started || r.Done || r.Conflict {
@@ -34,9 +56,9 @@ func emptyPlaceViews(st core.TournamentState, rows []QueueRow, names map[core.En
 		}
 		m := st.Schedule[r.ID]
 		for _, side := range []string{"red", "white"} {
-			slot, entrant := m.Red, m.RedID
+			slot, entrant, otherID := m.Red, m.RedID, m.WhiteID
 			if side == "white" {
-				slot, entrant = m.White, m.WhiteID
+				slot, entrant, otherID = m.White, m.WhiteID, m.RedID
 			}
 			source := st.Matches[slot.FirstLossOf]
 			if slot.FirstLossOf == "" || entrant != "" || source.Result == nil || source.Result.Winner == "" || !source.ResultEvent.Valid() {
@@ -46,7 +68,22 @@ func emptyPlaceViews(st core.TournamentState, rows []QueueRow, names map[core.En
 			if loser == source.Result.Winner {
 				loser = source.WhiteID
 			}
-			out = append(out, emptyPlaceView{Decision: EmptyPlaceDecision{MatchID: r.ID, Side: side, SourceID: source.ID, Revision: source.ResultEvent.String()}, Destination: r.Group + " · " + r.Stage + " · " + r.Label, Source: labels[source.ID], Loser: names[loser]})
+			dest := r.Group
+			if r.Stage != "" && r.Stage != r.Group {
+				dest += " · " + r.Stage
+			}
+			if r.Label != "" {
+				dest += " · " + r.Label
+			}
+			out = append(out, emptyPlaceView{
+				Decision:    EmptyPlaceDecision{MatchID: r.ID, Side: side, SourceID: source.ID, Revision: source.ResultEvent.String()},
+				Destination: dest,
+				Source:      labels[source.ID],
+				SourceCode:  codes[source.ID],
+				Loser:       names[loser],
+				Opponent:    names[otherID],
+				Reason:      emptyPlaceReason(source),
+			})
 		}
 	}
 	return out

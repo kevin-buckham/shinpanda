@@ -307,35 +307,57 @@ function EditPerson({
 function ClearInjuryBox({ person, submit, onCleared }) {
   const { operatorName, attributionPolicy, openOperatorSignIn } =
     useContext(OperatorContext);
+  const [confirming, setConfirming] = useState(false);
   return (
     <div className="swap-confirm-card" role="region" aria-label="Injury hold">
       <strong>Injury hold (Kiken)</strong>
       <p className="muted">
         {person.name} is injured and can’t fight until a medic clears them.
       </p>
-      <button
-        type="button"
-        className="primary"
-        onClick={async () => {
-          if (
-            shouldRequireOperator(attributionPolicy, true) &&
-            !(operatorName || "").trim()
-          ) {
-            openOperatorSignIn();
-            return;
-          }
-          const ok = await submit({
-            action: "clear-injury",
-            entrantID: person.id,
-            injuryMatchID: person.injuryMatchID,
-            injuryEvent: person.injuryEvent,
-            initials: operatorName || "",
-          });
-          if (ok && onCleared) onCleared();
-        }}
-      >
-        Medic has cleared {person.name}
-      </button>
+      {confirming ? (
+        <div className="buttons">
+          <small>
+            Confirm medical clearance for <strong>{person.name}</strong>?
+          </small>
+          <button
+            type="button"
+            className="primary"
+            onClick={async () => {
+              if (
+                shouldRequireOperator(attributionPolicy, true) &&
+                !(operatorName || "").trim()
+              ) {
+                openOperatorSignIn();
+                return;
+              }
+              const ok = await submit({
+                action: "clear-injury",
+                entrantID: person.id,
+                injuryMatchID: person.injuryMatchID,
+                injuryEvent: person.injuryEvent,
+                initials: operatorName || "",
+              });
+              if (ok) {
+                setConfirming(false);
+                if (onCleared) onCleared();
+              }
+            }}
+          >
+            Confirm clearance
+          </button>
+          <button type="button" onClick={() => setConfirming(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="primary"
+          onClick={() => setConfirming(true)}
+        >
+          Medic has cleared {person.name}
+        </button>
+      )}
     </div>
   );
 }
@@ -563,7 +585,11 @@ function Register({ group, submit, onRegistered }) {
                 <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
               </label>
               <button className="primary" disabled={!count}>
-                {one ? "Add competitor" : `Add ${count} to ${group}`}
+                {one
+                  ? "Add competitor"
+                  : count > 0
+                    ? `Add ${count} to ${group}`
+                    : `Add competitors to ${group}`}
               </button>
             </form>
           )}
@@ -592,6 +618,7 @@ export default function Preparation({
   ];
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState("");
+  const [confirmClearID, setConfirmClearID] = useState("");
   const [filter, setFilter] = useState("");
   const [pendingLateIDs, setPendingLateIDs] = useState([]);
   const query = filter.trim().toLowerCase();
@@ -635,11 +662,6 @@ export default function Preparation({
           )}
         </div>
         <GroupSelect groups={groups} value={group} onChange={onGroupChange} />
-        <Register
-          group={group}
-          submit={submit}
-          onRegistered={handleRegistered}
-        />
         {activeLateCards.map(({ person, options }) => (
           <LatePlacementCard
             key={person.id}
@@ -652,6 +674,11 @@ export default function Preparation({
             }
           />
         ))}
+        <Register
+          group={group}
+          submit={submit}
+          onRegistered={handleRegistered}
+        />
       </section>
       <section>
         <h2>Registered competitors</h2>
@@ -745,30 +772,53 @@ export default function Preparation({
                     {p.injuryHold && (
                       <div className="row spread">
                         <small className="muted">
-                          {p.name} is injured and can’t fight until a medic
-                          clears them.
+                          {confirmClearID === p.id
+                            ? `Confirm medical clearance for ${p.name}? They will be allowed to fight again.`
+                            : `${p.name} is injured and can’t fight until a medic clears them.`}
                         </small>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (
-                              shouldRequireOperator(attributionPolicy, true) &&
-                              !(operatorName || "").trim()
-                            ) {
-                              openOperatorSignIn();
-                              return;
-                            }
-                            submit({
-                              action: "clear-injury",
-                              entrantID: p.id,
-                              injuryMatchID: p.injuryMatchID,
-                              injuryEvent: p.injuryEvent,
-                              initials: operatorName || "",
-                            });
-                          }}
-                        >
-                          Medic has cleared {p.name}
-                        </button>
+                        {confirmClearID === p.id ? (
+                          <div className="buttons">
+                            <button
+                              type="button"
+                              className="primary"
+                              onClick={async () => {
+                                if (
+                                  shouldRequireOperator(
+                                    attributionPolicy,
+                                    true,
+                                  ) &&
+                                  !(operatorName || "").trim()
+                                ) {
+                                  openOperatorSignIn();
+                                  return;
+                                }
+                                const ok = await submit({
+                                  action: "clear-injury",
+                                  entrantID: p.id,
+                                  injuryMatchID: p.injuryMatchID,
+                                  injuryEvent: p.injuryEvent,
+                                  initials: operatorName || "",
+                                });
+                                if (ok) setConfirmClearID("");
+                              }}
+                            >
+                              Confirm clearance
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearID("")}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearID(p.id)}
+                          >
+                            Medic has cleared {p.name}
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -777,7 +827,7 @@ export default function Preparation({
               <Absences session={session} submit={submit} people={people} />
               {saved ? (
                 <button type="button" onClick={() => onViewDraw(division)}>
-                  View draw
+                  View matches
                 </button>
               ) : (
                 <button type="button" onClick={() => onPlanDivision(division)}>

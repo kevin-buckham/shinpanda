@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { compactCompetitorName, formatBoutContext } from './bout-label.mjs'
 import { formatClock } from './operator.mjs'
 import { markSymbol, projectScoreline } from './scoreline.mjs'
 import './display.css'
@@ -48,11 +49,12 @@ function readLiveDeskClock(boutID) {
 function outcomeSummary(b) {
   if (!b || !b.winner) return ''
   if (b.winner === 'draw') return 'Draw (Hikiwake)'
-  const name = b[b.winner] || b.winner
+  const rawName = b[b.winner] || b.winner
+  const name = compactCompetitorName(rawName, b.group).name
   const score = b.scoreKnown ? ` · ${b.redPoints}–${b.whitePoints}` : ''
   if (b.outcomeKind === 'hantei') return `${name} wins (Hantei)${score}`
-  if (b.outcomeKind === 'fusen') return `${name} wins (Fusen)`
-  if (b.outcomeKind === 'kiken') return `${name} wins (Kiken)`
+  if (b.outcomeKind === 'fusen') return `${name} wins (Fusen)${score}`
+  if (b.outcomeKind === 'kiken') return `${name} wins (Kiken)${score}`
   return `${name} wins${score}`
 }
 
@@ -137,6 +139,7 @@ function AJKFLedger({ bout, scoreline, notation, leftSide }) {
 function ModernSideCard({
   side,
   name,
+  detail,
   points,
   scoreKnown,
   sideLine,
@@ -192,7 +195,10 @@ function ModernSideCard({
         )}
       </div>
       <div className="tv-modern-body">
-        <h2 className="tv-competitor">{name}</h2>
+        <div className="tv-competitor-wrap">
+          <h2 className="tv-competitor">{name}</h2>
+          {detail && <span className="tv-competitor-detail">{detail}</span>}
+        </div>
         {scoreKnown && <strong className="tv-big-score">{points}</strong>}
       </div>
     </section>
@@ -517,20 +523,52 @@ function DisplayApp() {
   const active = view?.active || null
   const activeID = active?.id || ''
   const lastCompleted = view?.lastCompleted || null
+  const lastCompletedIDRef = useRef('')
+  lastCompletedIDRef.current = lastCompleted?.id || ''
 
   // Sync desk clock only from actual localStorage clock state (never synthesized).
   useEffect(() => {
     setClockState(readLiveDeskClock(activeID))
   }, [activeID, active?.encho])
 
-  // Real-time BroadcastChannel & storage sync with the Court desk tab.
+  // Real-time BroadcastChannel & storage sync with the Court desk tab,
+  // including live state acknowledgements so the desk knows the TV actually received commands.
+  const screenModeRef = useRef(screenMode)
+  screenModeRef.current = screenMode
+  const layoutRef = useRef(prefs.layout)
+  layoutRef.current = prefs.layout
+  const controlsHiddenRef = useRef(controlsHidden)
+  controlsHiddenRef.current = controlsHidden
+  const courtNameRef = useRef(view?.court || 'Court A')
+  courtNameRef.current = view?.court || 'Court A'
+
+  const sendAck = useCallback((ch, overrides = {}) => {
+    if (!ch) return
+    try {
+      ch.postMessage({
+        type: 'tv-ack',
+        sessionID: sessionIDRef.current,
+        court: courtNameRef.current,
+        screenMode: overrides.screenMode ?? screenModeRef.current,
+        layout: overrides.layout ?? layoutRef.current,
+        controlsHidden: overrides.controlsHidden ?? controlsHiddenRef.current,
+        ts: Date.now(),
+      })
+    } catch {}
+  }, [])
+
   useEffect(() => {
     let ch
     try {
       ch = new BroadcastChannel('shinpanda.live')
+      sendAck(ch)
       ch.onmessage = (e) => {
         const msg = e.data || {}
-        if (msg.type === 'session') {
+        if (msg.type === 'tv-ping') {
+          if (!msg.sessionID || msg.sessionID === sessionIDRef.current) {
+            sendAck(ch)
+          }
+        } else if (msg.type === 'session') {
           if (!sessionIDRef.current || msg.sessionID === sessionIDRef.current) {
             fetchDisplay(msg.sessionID || sessionIDRef.current)
           }
@@ -542,30 +580,45 @@ function DisplayApp() {
           (!msg.sessionID || msg.sessionID === sessionIDRef.current)
         ) {
           if (msg.command === 'layout') {
-            setPrefs((p) => ({
-              ...p,
-              layout: msg.value === 'call' ? 'call' : 'score',
-            }))
-            // Only leave calibration on layout switch; Privacy stays active until explicitly resumed.
-            setScreenMode((cur) => (cur === 'privacy' ? 'privacy' : 'live'))
+            const nextLayout = msg.value === 'call' ? 'call' : 'score'
+            const nextMode =
+              screenModeRef.current === 'privacy' ? 'privacy' : 'live'
+            setPrefs((p) => ({ ...p, layout: nextLayout }))
+            setScreenMode(nextMode)
+            sendAck(ch, { layout: nextLayout, screenMode: nextMode })
           } else if (msg.command === 'mode') {
-            setScreenMode(
+            const nextMode =
               msg.value === 'calibration' || msg.value === 'privacy'
                 ? msg.value
-                : 'live',
-            )
+                : 'live'
+            setScreenMode(nextMode)
+            sendAck(ch, { screenMode: nextMode })
+          } else if (msg.command === 'hide-bar') {
+            const nextHidden =
+              typeof msg.value === 'boolean'
+                ? msg.value
+                : !controlsHiddenRef.current
+            setControlsHidden(nextHidden)
+            sendAck(ch, { controlsHidden: nextHidden })
           } else if (msg.command === 'clear-result') {
-            if (msg.boutID) updateCleared(msg.boutID)
+            const targetID = lastCompletedIDRef.current || msg.boutID || ''
+            if (targetID) updateCleared(targetID)
+            sendAck(ch)
           } else if (msg.command === 'show-result') {
             setScreenMode('live')
             updateCleared('')
+            sendAck(ch, { screenMode: 'live' })
           }
         }
       }
     } catch {}
     function onStorage(e) {
       if (e.key === CIRCLE_KEY) {
-        setCircleRule(e.newValue === 'bout' ? 'bout' : 'side')
+        setCircleRule(
+          e.newValue === 'side' || e.newValue === 'per-side'
+            ? 'per-side'
+            : 'match-first',
+        )
       } else if (
         activeID &&
         e.key === 'shinpanda.clock.' + activeID &&
@@ -577,12 +630,32 @@ function DisplayApp() {
         } catch {}
       }
     }
+    function onUnload() {
+      try {
+        ch?.postMessage({
+          type: 'tv-bye',
+          sessionID: sessionIDRef.current,
+        })
+      } catch {}
+    }
     window.addEventListener('storage', onStorage)
+    window.addEventListener('beforeunload', onUnload)
     return () => {
       if (ch) ch.close()
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener('beforeunload', onUnload)
     }
-  }, [activeID, fetchDisplay, updateCleared])
+  }, [activeID, fetchDisplay, updateCleared, sendAck, setScreenMode])
+
+  // Broadcast updated TV state whenever mode, layout, bar visibility, or session changes locally.
+  useEffect(() => {
+    let ch
+    try {
+      ch = new BroadcastChannel('shinpanda.live')
+      sendAck(ch)
+    } catch {}
+    return () => ch?.close()
+  }, [screenMode, prefs.layout, controlsHidden, sessionID, view?.court, sendAck])
 
   // Smooth countdown tick only when desk clock is actively running and shown.
   const canShowClock = Boolean(showClock && !view?.formal && clockState)
@@ -613,9 +686,12 @@ function DisplayApp() {
     function onFsChange() {
       const isNowFs = Boolean(document.fullscreenElement)
       if (wasFsRef.current && !isNowFs) {
+        setControlsHidden(false)
         setFsNotice('Fullscreen ended — click Fullscreen or press F.')
       } else if (isNowFs) {
         setFsNotice('')
+        // Auto-hide the setup toolbar when presenting fullscreen so spectators never see it.
+        setControlsHidden(true)
       }
       wasFsRef.current = isNowFs
     }
@@ -644,8 +720,18 @@ function DisplayApp() {
   const displayBout = active || (!isCleared ? lastCompleted : null)
   const showingFinal = Boolean(!active && displayBout)
   const reportingOrder = view?.reportingOrder || []
-  const visibleOrder = reportingOrder.slice(0, prefs.layout === 'call' ? 6 : 3)
   const reportNowRow = reportingOrder.find((r) => r.state === 'report_now') || null
+  // In Big Score mode: keep the deck sleek so live names and scores are never obscured.
+  // While a bout is live/completed, show only ready pairings (max 2 compact rows).
+  // When idle (no active bout), the hero panel already highlights REPORT NOW, so list the next rows below it.
+  const visibleOrder =
+    prefs.layout === 'call'
+      ? reportingOrder.slice(0, 6)
+      : displayBout
+        ? reportingOrder.filter((r) => r.state !== 'awaiting').slice(0, 2)
+        : reportingOrder
+            .filter((r) => !reportNowRow || r.id !== reportNowRow.id)
+            .slice(0, 3)
 
   // Monotonic freshness status: detects outages even if system clock jumps or first load never succeeded.
   const refMono = lastOkMono || startedMonoRef.current
@@ -673,34 +759,31 @@ function DisplayApp() {
   const showDeck =
     !feedOutage && (prefs.layout === 'call' || visibleOrder.length > 0)
 
-  const metaHeading =
-    displayBout &&
-    (displayBout.matchCode ||
-      displayBout.group ||
-      displayBout.stage ||
-      displayBout.label)
-      ? [
-          displayBout.matchCode,
-          displayBout.group,
-          displayBout.stage,
-          displayBout.label,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : view?.sessionName || 'Shinpanda'
+  const metaHeading = displayBout
+    ? formatBoutContext(displayBout) || view?.sessionName || 'Shinpanda'
+    : view?.sessionName || 'Shinpanda'
 
   function renderActiveBlock() {
     if (!displayBout) {
-      const leftName = reportNowRow
+      const leftRaw = reportNowRow
         ? leftSide === 'red'
           ? reportNowRow.red
           : reportNowRow.white
         : ''
-      const rightName = reportNowRow
+      const rightRaw = reportNowRow
         ? rightSide === 'red'
           ? reportNowRow.red
           : reportNowRow.white
         : ''
+      const leftInfo = compactCompetitorName(leftRaw, reportNowRow?.group)
+      const rightInfo = compactCompetitorName(rightRaw, reportNowRow?.group)
+      const callContext = reportNowRow ? formatBoutContext(reportNowRow) : ''
+      const formatCallName = (info) =>
+        info.name
+          ? info.detail
+            ? `${info.name} (${info.detail})`
+            : info.name
+          : 'TBD'
       return (
         <section className="tv-idle" aria-label="Between bouts">
           <div className="tv-idle-inner">
@@ -708,7 +791,7 @@ function DisplayApp() {
               {feedOutage
                 ? 'CHECK WITH COURT DESK'
                 : reportNowRow
-                  ? 'Report now · ' + (view?.court || 'Court A')
+                  ? `REPORT NOW · ${view?.court || 'Court A'}${callContext ? ' · ' + callContext : ''}`
                   : 'Standby'}
             </span>
             {!feedOutage && reportNowRow ? (
@@ -721,7 +804,7 @@ function DisplayApp() {
                   <span className={'tv-tasuki-pill ' + leftSide}>
                     {leftSide === 'red' ? 'RED' : 'WHITE'}
                   </span>
-                  <strong>{leftName || 'TBD'}</strong>
+                  <strong>{formatCallName(leftInfo)}</strong>
                 </span>
                 <span className="tv-idle-vs">vs</span>
                 <span
@@ -732,7 +815,7 @@ function DisplayApp() {
                   <span className={'tv-tasuki-pill ' + rightSide}>
                     {rightSide === 'red' ? 'RED' : 'WHITE'}
                   </span>
-                  <strong>{rightName || 'TBD'}</strong>
+                  <strong>{formatCallName(rightInfo)}</strong>
                 </span>
               </div>
             ) : (
@@ -748,6 +831,8 @@ function DisplayApp() {
     }
 
     if (prefs.style === 'ajkf') {
+      const leftInfo = compactCompetitorName(displayBout[leftSide], displayBout.group)
+      const rightInfo = compactCompetitorName(displayBout[rightSide], displayBout.group)
       return (
         <section
           className={'tv-ajkf-board' + (showingFinal ? ' is-final' : '')}
@@ -770,7 +855,10 @@ function DisplayApp() {
                 <span className="tv-winner-badge">WINNER</span>
               )}
             </div>
-            <h2 className="tv-ajkf-name">{displayBout[leftSide]}</h2>
+            <h2 className="tv-ajkf-name">{leftInfo.name}</h2>
+            {leftInfo.detail && (
+              <span className="tv-competitor-detail">{leftInfo.detail}</span>
+            )}
           </div>
           <AJKFLedger
             bout={displayBout}
@@ -795,7 +883,10 @@ function DisplayApp() {
                 {rightSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'}
               </span>
             </div>
-            <h2 className="tv-ajkf-name">{displayBout[rightSide]}</h2>
+            <h2 className="tv-ajkf-name">{rightInfo.name}</h2>
+            {rightInfo.detail && (
+              <span className="tv-competitor-detail">{rightInfo.detail}</span>
+            )}
           </div>
         </section>
       )
@@ -806,19 +897,23 @@ function DisplayApp() {
         className={'tv-modern-board' + (showingFinal ? ' is-final' : '')}
         aria-label={showingFinal ? 'Completed bout' : 'Live scoreboard'}
       >
-        {[leftSide, rightSide].map((side) => (
-          <ModernSideCard
-            key={side}
-            side={side}
-            name={displayBout[side]}
-            points={displayBout[side + 'Points'] || 0}
-            scoreKnown={displayBout.scoreKnown !== false}
-            sideLine={scoreline[side]}
-            notation={notation}
-            isWinner={displayBout.winner === side}
-            showingFinal={showingFinal}
-          />
-        ))}
+        {[leftSide, rightSide].map((side) => {
+          const info = compactCompetitorName(displayBout[side], displayBout.group)
+          return (
+            <ModernSideCard
+              key={side}
+              side={side}
+              name={info.name}
+              detail={info.detail}
+              points={displayBout[side + 'Points'] || 0}
+              scoreKnown={displayBout.scoreKnown !== false}
+              sideLine={scoreline[side]}
+              notation={notation}
+              isWinner={displayBout.winner === side}
+              showingFinal={showingFinal}
+            />
+          )
+        })}
       </section>
     )
   }
@@ -828,8 +923,12 @@ function DisplayApp() {
     const rightLabel = rightSide === 'red' ? 'RED · AKA' : 'WHITE · SHIRO'
     const leftChip = leftSide === 'red' ? 'aka' : 'shiro'
     const rightChip = rightSide === 'red' ? 'aka' : 'shiro'
+    const compactDeck = prefs.layout === 'score' && Boolean(displayBout)
     return (
-      <section className="tv-deck" aria-label="On deck reporting order">
+      <section
+        className={'tv-deck' + (compactDeck ? ' compact-deck' : '')}
+        aria-label="On deck reporting order"
+      >
         <div className="tv-deck-head">
           <h2>{prefs.layout === 'call' ? 'Reporting order' : 'On deck'}</h2>
           {lastCompleted && active && !isCleared && (
@@ -864,6 +963,15 @@ function DisplayApp() {
                   : isAwaiting
                     ? 'AWAITING'
                     : 'ON DECK'
+                const rowMeta = formatBoutContext(q)
+                const leftInfo = compactCompetitorName(
+                  leftSide === 'red' ? q.red : q.white,
+                  q.group,
+                )
+                const rightInfo = compactCompetitorName(
+                  rightSide === 'red' ? q.red : q.white,
+                  q.group,
+                )
                 return (
                   <tr
                     key={q.id}
@@ -876,24 +984,24 @@ function DisplayApp() {
                     }
                   >
                     <td className="col-match">
-                      <strong>{badge}</strong>
-                      {(q.matchCode || q.label || q.group) && (
-                        <small>
-                          {' '}
-                          ·{' '}
-                          {[q.matchCode, q.label, q.group]
-                            .filter(Boolean)
-                            .join(' ')}
-                        </small>
-                      )}
+                      <span className={'tv-status-badge ' + q.state}>
+                        {badge}
+                      </span>
+                      {rowMeta && <small className="tv-row-meta">{rowMeta}</small>}
                     </td>
-                    <td>
-                      {(leftSide === 'red' ? q.red : q.white) ||
-                        'Awaiting confirmation'}
+                    <td className="tv-deck-name">
+                      {leftInfo.name
+                        ? leftInfo.detail
+                          ? `${leftInfo.name} (${leftInfo.detail})`
+                          : leftInfo.name
+                        : 'Awaiting confirmation'}
                     </td>
-                    <td>
-                      {(rightSide === 'red' ? q.red : q.white) ||
-                        'Awaiting confirmation'}
+                    <td className="tv-deck-name">
+                      {rightInfo.name
+                        ? rightInfo.detail
+                          ? `${rightInfo.name} (${rightInfo.detail})`
+                          : rightInfo.name
+                        : 'Awaiting confirmation'}
                     </td>
                   </tr>
                 )
@@ -1027,11 +1135,12 @@ function DisplayApp() {
           <button
             type="button"
             aria-pressed={screenMode === 'privacy'}
+            title="Hide scores and reporting list behind a court standby screen"
             onClick={() =>
               setScreenMode((m) => (m === 'privacy' ? 'live' : 'privacy'))
             }
           >
-            Hide scores
+            Standby screen
           </button>
           {!active && lastCompleted && (
             <button

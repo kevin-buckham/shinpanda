@@ -328,7 +328,7 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		data, err := export.BlankSheetsHTML(v)
+		data, err := export.BlankSheetsHTMLForDivision(v, r.URL.Query().Get("division"))
 		if err != nil {
 			log.Printf("export blank sheets: %v", err)
 			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate blank court sheets.")
@@ -369,6 +369,21 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			return
 		}
 		sendJSON(w, http.StatusOK, map[string]any{"backups": list})
+	})
+	mux.HandleFunc("GET /api/backups/{filename}", func(w http.ResponseWriter, r *http.Request) {
+		data, name, err := service.ReadBackup(r.PathValue("filename"))
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			if code == session.CodeInternal {
+				log.Printf("download backup: %v", err)
+			}
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-sqlite3")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
 	})
 	mux.HandleFunc("POST /api/backups/restore", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {

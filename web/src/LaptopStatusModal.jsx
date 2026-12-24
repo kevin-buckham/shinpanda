@@ -26,6 +26,7 @@ export default function LaptopStatusModal({
   const [status, setStatus] = useState(null)
   const [backups, setBackups] = useState([])
   const [showAllBackups, setShowAllBackups] = useState(false)
+  const [showPracticeBackups, setShowPracticeBackups] = useState(false)
   const [backupNotice, setBackupNotice] = useState('')
   const [confirmRestore, setConfirmRestore] = useState('')
   const [error, setError] = useState('')
@@ -197,87 +198,125 @@ export default function LaptopStatusModal({
               </div>
               <p className="muted">
                 {activeSessionID
-                  ? `Shinpanda also saves an automatic recovery copy of "${activeSessionName || 'this session'}" after every confirmed result. Copy this file to a USB stick — if this laptop is lost, copies on it are lost too.`
-                  : 'Open a session to save a manual backup copy, or restore an existing backup below.'}
+                  ? `Shinpanda also saves an automatic recovery copy of "${activeSessionName || 'this session'}" after every confirmed result. Use Download copy to save a copy onto a USB stick — if this laptop is lost, copies stored only on it are lost too.`
+                  : 'Open a session to save a manual backup copy, or download/restore an existing backup below.'}
               </p>
               {backupNotice && <p role="status">{backupNotice}</p>}
-              {backups.length === 0 ? (
-                <p className="muted">
-                  <small>No backup copies saved yet.</small>
-                </p>
-              ) : (
-                <>
-                  <ul className="backup-list">
-                    {(showAllBackups ? backups : backups.slice(0, 8)).map(
-                      (b) => (
-                        <li key={b.filename} className="row spread">
-                          <div>
-                            <strong>{b.sessionName || b.filename}</strong>{' '}
-                            <small className="muted">
-                              {b.preRestore
-                                ? 'Before last restore'
-                                : b.auto
-                                  ? 'Automatic copy'
-                                  : 'Manual backup'}{' '}
-                              · {formatBackupTime(b.createdAt)} ·{' '}
-                              {formatBytes(b.sizeBytes)}
-                            </small>
-                            <br />
-                            <small className="muted">
-                              <code>{b.filename}</code>
-                            </small>
-                          </div>
-                          {confirmRestore === b.filename ? (
-                            <div className="swap-confirm-card">
-                              <small>
-                                Replace “{b.sessionName || 'this session'}” with
-                                the copy from {formatBackupTime(b.createdAt)}?
-                                Results saved after that time will be removed
-                                from this session (a safety copy is saved first).
-                              </small>
-                              <div className="buttons">
-                                <button
-                                  type="button"
-                                  className="danger"
-                                  disabled={saving}
-                                  onClick={() => restoreFile(b.filename)}
-                                >
-                                  Replace with this copy
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmRestore('')}
-                                >
-                                  Keep current
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={saving}
-                              onClick={() => setConfirmRestore(b.filename)}
-                            >
-                              Restore
-                            </button>
-                          )}
-                        </li>
-                      ),
+              {(() => {
+                const practiceCount = backups.filter((b) => b.practice).length
+                const visibleBackups = showPracticeBackups
+                  ? backups
+                  : backups.filter((b) => !b.practice)
+                return (
+                  <>
+                    {practiceCount > 0 && (
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={showPracticeBackups}
+                          onChange={(e) =>
+                            setShowPracticeBackups(e.target.checked)
+                          }
+                        />
+                        <small>
+                          Show Practice Mode backups ({practiceCount})
+                        </small>
+                      </label>
                     )}
-                  </ul>
-                  {backups.length > 8 && (
-                    <button
-                      type="button"
-                      className="ghost-btn"
-                      onClick={() => setShowAllBackups((s) => !s)}
-                    >
-                      {showAllBackups
-                        ? 'Show fewer'
-                        : `Show all (${backups.length})`}
-                    </button>
-                  )}
-                </>
-              )}
+                    {visibleBackups.length === 0 ? (
+                      <p className="muted">
+                        <small>No backup copies saved yet.</small>
+                      </p>
+                    ) : (
+                      <>
+                        <ul className="backup-list">
+                          {(showAllBackups
+                            ? visibleBackups
+                            : visibleBackups.slice(0, 8)
+                          ).map((b) => (
+                            <li key={b.filename} className="row spread">
+                              <div>
+                                <strong>{b.sessionName || b.filename}</strong>{' '}
+                                <small className="muted">
+                                  {b.preRestore
+                                    ? 'Before last restore'
+                                    : b.auto
+                                      ? 'Automatic copy'
+                                      : 'Manual backup'}{' '}
+                                  · {formatBackupTime(b.createdAt)} ·{' '}
+                                  {formatBytes(b.sizeBytes)}
+                                </small>
+                                <br />
+                                <small className="muted">
+                                  <code>{b.filename}</code>
+                                </small>
+                              </div>
+                              {confirmRestore === b.filename ? (
+                                <div className="swap-confirm-card">
+                                  <small>
+                                    Replace “{b.sessionName || 'this session'}”
+                                    with the copy from{' '}
+                                    {formatBackupTime(b.createdAt)}? Results
+                                    saved after that time will be removed from
+                                    this session (a safety copy is saved first).
+                                  </small>
+                                  <div className="buttons">
+                                    <button
+                                      type="button"
+                                      className="danger"
+                                      disabled={saving}
+                                      onClick={() => restoreFile(b.filename)}
+                                    >
+                                      Replace with this copy
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmRestore('')}
+                                    >
+                                      Keep current
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="buttons">
+                                  <a
+                                    className="btn-link"
+                                    href={
+                                      '/api/backups/' +
+                                      encodeURIComponent(b.filename)
+                                    }
+                                    download={b.filename}
+                                  >
+                                    Download copy
+                                  </a>
+                                  <button
+                                    type="button"
+                                    disabled={saving}
+                                    onClick={() => setConfirmRestore(b.filename)}
+                                  >
+                                    Restore
+                                  </button>
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                        {visibleBackups.length > 8 && (
+                          <button
+                            type="button"
+                            className="ghost-btn"
+                            onClick={() => setShowAllBackups((s) => !s)}
+                          >
+                            {showAllBackups
+                              ? 'Show fewer'
+                              : `Show all (${visibleBackups.length})`}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </>
+                )
+              })()}
             </section>
 
             <section className="status-card">

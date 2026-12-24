@@ -186,6 +186,42 @@ export function Divisions({
   const { timing } = plan;
   const groupName = name.trim();
 
+  // Compute a conservative mathematical lower bound on first-round same-dojo
+  // pairings, accounting for bracket byes in single elimination and odd opening splits.
+  const dojoMinInfo = (() => {
+    const entrants = row?.entrants || [];
+    const total = entrants.length;
+    if (total < 2) return { minSameDojo: 0, topDojo: "", topCount: 0, total };
+    if (row?.format === "opening-split" && total % 2 === 1) {
+      // Odd opening splits use a 3-way group where pairings overlap; skip lower-bound claim.
+      return { minSameDojo: 0, topDojo: "", topCount: 0, total };
+    }
+    const counts = new Map();
+    for (const p of entrants) {
+      const d = (p.dojo || "").trim();
+      if (!d) continue;
+      counts.set(d, (counts.get(d) || 0) + 1);
+    }
+    let topDojo = "";
+    let topCount = 0;
+    for (const [d, c] of counts.entries()) {
+      if (c > topCount) {
+        topDojo = d;
+        topCount = c;
+      }
+    }
+    const others = total - topCount;
+    let byeAllowance = total % 2;
+    if (row?.format === "single") {
+      let pow2 = 1;
+      while (pow2 < total) pow2 *= 2;
+      byeAllowance = pow2 - total;
+    }
+    const excess = topCount - others - byeAllowance;
+    const minSameDojo = Math.max(0, Math.floor(excess / 2));
+    return { minSameDojo, topDojo, topCount, total };
+  })();
+
   async function loadPreview(targetGroup, targetFormat, mode, nextSeed) {
     setPreviewBusy(true);
     setPreviewErr("");
@@ -419,31 +455,6 @@ export function Divisions({
                     <strong>
                       Match preview · {preview.matchCount} bouts
                     </strong>
-                    <button type="button" onClick={() => setPreview(null)}>
-                      Close
-                    </button>
-                  </div>
-                  <div className="buttons">
-                    <button
-                      type="button"
-                      className={orderMode === "shuffle" ? "primary" : undefined}
-                      onClick={() => {
-                        setOrderMode("shuffle");
-                        loadPreview(row.group, row.format, "shuffle", seed);
-                      }}
-                    >
-                      Shuffle &amp; separate dojos
-                    </button>
-                    <button
-                      type="button"
-                      className={orderMode === "roster" ? "primary" : undefined}
-                      onClick={() => {
-                        setOrderMode("roster");
-                        loadPreview(row.group, row.format, "roster", seed);
-                      }}
-                    >
-                      Keep roster order
-                    </button>
                     {orderMode === "shuffle" && (
                       <button
                         type="button"
@@ -457,12 +468,37 @@ export function Divisions({
                       </button>
                     )}
                   </div>
+                  <div className="buttons" role="group" aria-label="Pairing order">
+                    <button
+                      type="button"
+                      aria-pressed={orderMode === "shuffle"}
+                      onClick={() => {
+                        setOrderMode("shuffle");
+                        loadPreview(row.group, row.format, "shuffle", seed);
+                      }}
+                    >
+                      Shuffle &amp; separate dojos
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={orderMode === "roster"}
+                      onClick={() => {
+                        setOrderMode("roster");
+                        loadPreview(row.group, row.format, "roster", seed);
+                      }}
+                    >
+                      Keep roster order
+                    </button>
+                  </div>
                   <p className="muted">
                     {preview.format === "round-robin"
                       ? "Everyone fights everyone, so dojos can’t be separated."
                       : preview.sameDojoPairs === 0
                         ? "No first-round bouts between people from the same dojo."
-                        : `${preview.sameDojoPairs} first-round ${preview.sameDojoPairs === 1 ? "bout is" : "bouts are"} between people from the same dojo. Try Re-shuffle.`}
+                        : dojoMinInfo.minSameDojo > 0 &&
+                            preview.sameDojoPairs <= dojoMinInfo.minSameDojo
+                          ? `Best possible separation achieved — ${preview.sameDojoPairs} ${dojoMinInfo.topDojo} ${preview.sameDojoPairs === 1 ? "bout is" : "bouts are"} unavoidable (${dojoMinInfo.topCount} of ${dojoMinInfo.total} are ${dojoMinInfo.topDojo}).`
+                          : `${preview.sameDojoPairs} first-round ${preview.sameDojoPairs === 1 ? "bout is" : "bouts are"} between people from the same dojo. Try Re-shuffle.`}
                   </p>
                   <ol className="entry-preview">
                     {(preview.pairs || []).map((p, i) => (
@@ -514,6 +550,7 @@ export function Divisions({
                 timing={timing}
                 submit={command.submit}
               />
+              <Feedback {...command} />
             </article>
           )}
           <article>
@@ -523,6 +560,7 @@ export function Divisions({
                 {plan.bouts} bouts · {plan.minutes} min
               </strong>{" "}
               of {timing.budget} min available
+              {plan.bouts === 0 && " (setup & breaks only)"}
             </p>
             <small>Includes setup, rotations, and breaks.</small>
           </article>
@@ -531,7 +569,7 @@ export function Divisions({
               <h3>{a.group}</h3>
               <p>Five positions saved</p>
               <button type="button" onClick={() => onViewDraw(a.group)}>
-                View draw
+                View matches
               </button>
             </article>
           ))}
@@ -542,7 +580,6 @@ export function Divisions({
           />
         </section>
       </div>
-      <Feedback {...command} />
     </fieldset>
   );
 }

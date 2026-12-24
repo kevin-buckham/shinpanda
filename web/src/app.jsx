@@ -16,6 +16,7 @@ import {
 import Glossary from './Glossary'
 import LaptopStatusModal from './LaptopStatusModal'
 import { useBoutTimer } from './Timer'
+import { formatBoutContext } from './bout-label.mjs'
 import { formatClock, formatInitials } from './operator.mjs'
 
 const endpoint = '/api/sessions'
@@ -387,7 +388,7 @@ function Order({
       <article key={q.id} className={q.ready || q.done ? '' : 'waiting'}>
         <small>
           {q.matchCode && <span className="code-badge">{q.matchCode}</span>}{' '}
-          {[q.group, q.stage, q.label].filter(Boolean).join(' · ')}
+          {formatBoutContext(q, { includeCode: false })}
         </small>
         <h3>
           <PairNames
@@ -539,6 +540,9 @@ function DaySummary({ session }) {
   const pools = session.poolStandings || []
   const placements = session.placements || []
   const activities = session.activities || []
+  const completed = (session.bouts || []).filter((b) => b.winner)
+  const verifiedCount = completed.filter((b) => b.paperVerified).length
+  const openReviews = (session.emptyPlaces || []).length
   const base = `/api/sessions/${encodeURIComponent(session.id)}`
   const qs = `?audience=${audience}`
 
@@ -548,7 +552,12 @@ function DaySummary({ session }) {
         <div>
           <h2>Results &amp; exports</h2>
           <p className="muted">
-            {session.completed}/{session.total} bouts ·{' '}
+            {session.completed}/{session.total} bouts
+            {completed.length > 0 &&
+              ` · ${verifiedCount}/${completed.length} checked against paper`}
+            {openReviews > 0 &&
+              ` · ${openReviews} consolation ${openReviews === 1 ? 'review' : 'reviews'} open`}
+            {' · '}
             {(session.roster || []).length} competitors · {activities.length}{' '}
             {activities.length === 1 ? 'activity' : 'activities'}
           </p>
@@ -559,7 +568,7 @@ function DaySummary({ session }) {
             type="button"
             className={audience === 'public' ? 'primary' : undefined}
             onClick={() => setAudience('public')}
-            title="Safe to post or share: hides volunteer names, injury causes, and private roster details"
+            title="Public results: hides volunteer names, injury causes, and flags (competitor names as entered are included)"
           >
             Anyone (safe to share)
           </button>
@@ -602,7 +611,7 @@ function DaySummary({ session }) {
       <p className="muted">
         <small>
           {audience === 'public'
-            ? 'Safe to post or email: volunteer names, injury causes, and private roster details are left out.'
+            ? 'Omits volunteer names, injury causes, and private flags. Competitor names appear as entered.'
             : 'Private organizer record: includes volunteer names, paper check status, flags, and full roster.'}
         </small>
       </p>
@@ -859,11 +868,18 @@ function App() {
   const retry = useRef(null)
   const sessionIDRef = useRef('')
   const revisionRef = useRef(0)
+  const tvAckTimerRef = useRef(null)
   sessionIDRef.current = session?.id || ''
   revisionRef.current = session?.revision || 0
+  const [tvState, setTvState] = useState({
+    status: 'unknown', // 'unknown' | 'connected' | 'pending' | 'no-response'
+    court: '',
+    screenMode: 'live',
+    layout: 'score',
+    controlsHidden: false,
+  })
 
-  // Keep multiple desk tabs synchronized automatically when another tab saves,
-  // ignoring our own tab's broadcasts and any stale revisions.
+  // Keep multiple desk tabs synchronized and track real TV acknowledgements.
   useEffect(() => {
     let ch
     try {
@@ -888,13 +904,79 @@ function App() {
               }
             })
             .catch(() => {})
+        } else if (
+          msg.type === 'tv-ack' &&
+          (!msg.sessionID ||
+            !sessionIDRef.current ||
+            msg.sessionID === sessionIDRef.current)
+        ) {
+          clearTimeout(tvAckTimerRef.current)
+          setTvState({
+            status: 'connected',
+            court: msg.court || '',
+            screenMode: msg.screenMode || 'live',
+            layout: msg.layout || 'score',
+            controlsHidden: Boolean(msg.controlsHidden),
+          })
+          setTvStatusNote('')
+        } else if (
+          msg.type === 'tv-bye' &&
+          (!msg.sessionID || msg.sessionID === sessionIDRef.current)
+        ) {
+          setTvState((cur) => ({ ...cur, status: 'no-response' }))
         }
       }
     } catch {}
     return () => {
+      clearTimeout(tvAckTimerRef.current)
       if (ch) ch.close()
     }
   }, [])
+
+  // Reset stale TV state when switching sessions and ping with timeout when TV controls open.
+  useEffect(() => {
+    clearTimeout(tvAckTimerRef.current)
+    setTvState({
+      status: 'unknown',
+      court: '',
+      screenMode: 'live',
+      layout: 'score',
+      controlsHidden: false,
+    })
+  }, [session?.id])
+
+  useEffect(() => {
+    if (!session?.id || !tvRemoteOpen) return
+    let ch
+    try {
+      ch = new BroadcastChannel('shinpanda.live')
+    } catch {
+      return
+    }
+    function ping(showPending) {
+      clearTimeout(tvAckTimerRef.current)
+      if (showPending) {
+        setTvState((cur) => ({ ...cur, status: 'pending' }))
+      }
+      try {
+        ch.postMessage({ type: 'tv-ping', sessionID: session.id })
+      } catch {}
+      tvAckTimerRef.current = setTimeout(() => {
+        setTvState((cur) =>
+          cur.status === 'pending' || cur.status === 'connected'
+            ? { ...cur, status: 'no-response' }
+            : cur,
+        )
+      }, 1500)
+    }
+    ping(true)
+    const heartbeat = setInterval(() => ping(false), 5000)
+    return () => {
+      clearInterval(heartbeat)
+      clearTimeout(tvAckTimerRef.current)
+      ch.close()
+    }
+  }, [session?.id, tvRemoteOpen])
 
   function updateOperator(name) {
     setOperatorName(name)
@@ -1016,6 +1098,8 @@ function App() {
   const completedBouts = bouts.filter((b) => b.winner)
   const completedCount = completedBouts.length
   const lastCompleted = completedBouts[completedBouts.length - 1] || null
+  const lastLiveCompleted =
+    [...completedBouts].reverse().find((b) => Boolean(b.startEvent)) || null
   const hasDraw = (session?.activities || []).length > 0
   const isSimpleWhiteboard = session?.mode === 'whiteboard' && !hasDraw
 
@@ -1087,9 +1171,12 @@ function App() {
     } catch {}
   }
 
-  function sendTVControl(command, extra = {}, feedback = '') {
+  function sendTVControl(command, extra = {}) {
     try {
       const ch = new BroadcastChannel('shinpanda.live')
+      clearTimeout(tvAckTimerRef.current)
+      setTvState((cur) => ({ ...cur, status: 'pending' }))
+      setTvStatusNote('Command sent — awaiting TV confirmation…')
       ch.postMessage({
         type: 'tv-control',
         sessionID: session?.id || '',
@@ -1097,8 +1184,34 @@ function App() {
         ...extra,
       })
       ch.close()
-      if (feedback) setTvStatusNote(feedback)
+      tvAckTimerRef.current = setTimeout(() => {
+        setTvState((cur) =>
+          cur.status === 'pending' ? { ...cur, status: 'no-response' } : cur,
+        )
+        setTvStatusNote('')
+      }, 1200)
     } catch {}
+  }
+
+  function tvConnectionSummary() {
+    if (tvState.status === 'connected') {
+      const modeLabel =
+        tvState.screenMode === 'privacy'
+          ? 'Standby screen'
+          : tvState.screenMode === 'calibration'
+            ? 'Test screen'
+            : tvState.layout === 'call'
+              ? 'Live · Big call list'
+              : 'Live · Big score'
+      return `${tvState.court || session?.court || 'TV'} connected · ${modeLabel}${tvState.controlsHidden ? ' · Bar hidden' : ''}`
+    }
+    if (tvState.status === 'pending') {
+      return tvStatusNote || 'Command sent — awaiting TV confirmation…'
+    }
+    if (tvState.status === 'no-response') {
+      return 'No TV response — open TV display or check the TV tab'
+    }
+    return 'Extend display: Win+P (Win) · Displays (Mac) · Super+P (Linux)'
   }
 
   async function openTVWindow() {
@@ -1151,9 +1264,10 @@ function App() {
       ]
 
   const attrPolicy = session?.attributionPolicy || 'none'
+  const liveFocus = Boolean(session && view === 'Court' && active && !paper)
 
   return (
-    <>
+    <div className={liveFocus ? 'app-shell court-live-focus' : 'app-shell'}>
       <header>
         <div className="brand-lockup">
           <img src="/referee.png" alt="" />
@@ -1352,11 +1466,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl(
-                            'layout',
-                            { value: 'score' },
-                            'TV: showing big score',
-                          )
+                          sendTVControl('layout', { value: 'score' })
                         }
                       >
                         Big score
@@ -1364,11 +1474,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl(
-                            'layout',
-                            { value: 'call' },
-                            'TV: showing call list',
-                          )
+                          sendTVControl('layout', { value: 'call' })
                         }
                       >
                         Big call list
@@ -1376,11 +1482,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl(
-                            'mode',
-                            { value: 'calibration' },
-                            'TV: showing test screen',
-                          )
+                          sendTVControl('mode', { value: 'calibration' })
                         }
                       >
                         Test screen
@@ -1388,62 +1490,69 @@ function App() {
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl(
-                            'mode',
-                            { value: 'privacy' },
-                            'TV: scores hidden',
-                          )
+                          sendTVControl('mode', { value: 'privacy' })
                         }
                       >
-                        Hide scores
+                        Standby screen
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          sendTVControl(
-                            'mode',
-                            { value: 'live' },
-                            'TV: live display resumed',
-                          )
+                          sendTVControl('mode', { value: 'live' })
                         }
                       >
                         Resume live
                       </button>
-                      {!active && lastCompleted && (
+                      <button
+                        type="button"
+                        onClick={() => sendTVControl('hide-bar')}
+                      >
+                        {tvState.controlsHidden ? 'Show TV bar' : 'Hide TV bar'}
+                      </button>
+                      {!active && lastLiveCompleted && (
                         <button
                           type="button"
                           onClick={() =>
-                            sendTVControl(
-                              'clear-result',
-                              { boutID: lastCompleted.id },
-                              'TV: last result cleared',
-                            )
+                            sendTVControl('clear-result', {
+                              boutID: lastLiveCompleted.id,
+                            })
                           }
                         >
                           Clear result
                         </button>
                       )}
                     </div>
-                    <small className="muted" role="status">
-                      {tvStatusNote ||
-                        'Extend display: Win+P (Win) · Displays (Mac) · Super+P (Linux)'}
+                    <small
+                      className={'tv-ack-status state-' + tvState.status}
+                      role="status"
+                    >
+                      {tvConnectionSummary()}
                     </small>
                   </div>
                 )}
-                <h1>{session.name}</h1>
+                <h1 className="session-title">{session.name}</h1>
                 <nav className="tabs" aria-label="Session">
-                  {visibleTabs.map((v) => (
-                    <button
-                      key={v}
-                      aria-current={view === v ? 'page' : undefined}
-                      onClick={() => navigate(v)}
-                    >
-                      {v}
-                      {v === 'Results' && completedCount > 0 && (
-                        <span className="tab-count">{completedCount}</span>
-                      )}
-                    </button>
-                  ))}
+                  {visibleTabs.map((v) => {
+                    const openReviews = (session.emptyPlaces || []).length
+                    const badge =
+                      v === 'Results'
+                        ? openReviews > 0
+                          ? `${completedCount} · ${openReviews} review`
+                          : completedCount > 0
+                            ? String(completedCount)
+                            : ''
+                        : ''
+                    return (
+                      <button
+                        key={v}
+                        aria-current={view === v ? 'page' : undefined}
+                        onClick={() => navigate(v)}
+                      >
+                        {v}
+                        {badge && <span className="tab-count">{badge}</span>}
+                      </button>
+                    )
+                  })}
                 </nav>
                 {view === 'Competitors' && (
                   <Competitors
@@ -1470,13 +1579,25 @@ function App() {
                 {view === 'Session settings' && (
                   <SessionSettings session={session} act={act} />
                 )}
-                {['Court', 'Reporting order', 'Draw', 'Results'].includes(
-                  view,
-                ) && <CloseFeed session={session} act={act} />}
+                {view === 'Court' && !active && (
+                  <CloseFeed
+                    session={session}
+                    act={act}
+                    compact
+                    onOpenReview={() => navigate('Results')}
+                  />
+                )}
+                {['Draw', 'Results'].includes(view) && (
+                  <CloseFeed session={session} act={act} />
+                )}
                 {view === 'Court' && (
                   <>
                     {paper ? (
-                      <article>
+                      <article className="paper-entry-card">
+                        <span className="paper-mode-pill">
+                          ENTERING PAPER RESULT
+                          {paper.matchCode ? ` · ${paper.matchCode}` : ''}
+                        </span>
                         <h2>
                           Paper result
                           {paper.matchCode ? ` for ${paper.matchCode}` : ''}
@@ -1601,7 +1722,7 @@ function App() {
                                   {q.matchCode}
                                 </span>
                               )}{' '}
-                              {q.group} · {q.label}
+                              {formatBoutContext(q, { includeCode: false })}
                             </small>
                             <h3>
                               <PairNames
@@ -1716,7 +1837,7 @@ function App() {
         activeBout={active}
         onCancel={() => setQuitOpen(false)}
       />
-    </>
+    </div>
   )
 }
 

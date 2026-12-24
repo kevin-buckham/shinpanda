@@ -336,7 +336,7 @@ export function useBoutTimer(
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [bout, hidden])
+  }, [bout, hidden, keyboardEnabled])
 
   return {
     clock,
@@ -492,7 +492,10 @@ export default function Timer({
                 type="button"
                 className={running ? 'clock-btn stop' : 'clock-btn primary'}
                 disabled={remaining === 0 || decided}
-                onClick={toggle}
+                onClick={(e) => {
+                  if (e.detail > 0) e.currentTarget.blur()
+                  toggle()
+                }}
               >
                 {running ? 'Stop (Space)' : 'Start (Space)'}
               </button>
@@ -506,14 +509,21 @@ export default function Timer({
                       ? 'Prepare an Encho (overtime) period'
                       : 'Record an extra referee-ordered Encho period'
                 }
-                onClick={() => {
+                onClick={(e) => {
+                  if (e.detail > 0) e.currentTarget.blur()
                   setConfirmReset(false)
                   startEncho()
                 }}
               >
                 {canExtend ? 'Encho' : 'Extra Encho'}
               </button>
-              <button type="button" onClick={() => setConfirmReset(true)}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (e.detail > 0) e.currentTarget.blur()
+                  setConfirmReset(true)
+                }}
+              >
                 Reset
               </button>
               <button

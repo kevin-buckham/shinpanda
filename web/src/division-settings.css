@@ -21,6 +21,11 @@
   margin-top: 0.85rem;
 }
 .division-list button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.15rem;
   text-align: left;
   padding: 0.7rem 0.9rem;
 }
@@ -41,17 +46,21 @@
 }
 .division-setup .division-duration {
   display: flex;
-  align-items: end;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.65rem;
   border: 0;
   border-top: 1px solid #d6d2c6;
   border-radius: 0;
   padding: 0.8rem 0 0;
   margin-bottom: 0;
 }
+.division-setup .division-duration .prep-fields {
+  grid-template-columns: minmax(8.5rem, 10rem) minmax(0, 1fr);
+}
 .division-duration label {
   margin: 0;
+  max-width: none;
 }
 .settings-pane {
   max-width: 48rem;

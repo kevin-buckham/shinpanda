@@ -77,6 +77,8 @@ type boutDTO struct {
 	White           string           `json:"white"`
 	RedPoints       int              `json:"redPoints"`
 	WhitePoints     int              `json:"whitePoints"`
+	RawRedPoints    int              `json:"rawRedPoints"`
+	RawWhitePoints  int              `json:"rawWhitePoints"`
 	RedHansoku      int              `json:"redHansoku"`
 	WhiteHansoku    int              `json:"whiteHansoku"`
 	Encho           int              `json:"encho"`
@@ -167,6 +169,12 @@ func historyRow(m core.Match, action, initials, reason string, r core.ScoreRevis
 	revMatch.RedID = redID
 	revMatch.WhiteID = whiteID
 	red, white := r.Score.Totals()
+	if r.Outcome != nil && (r.Outcome.Kind == core.OutcomeFusen || r.Outcome.Kind == core.OutcomeKiken) && m.Rules != nil {
+		derived := core.DeriveResult(redID, whiteID, r.Score, *r.Outcome, *m.Rules)
+		if !r.ScoreUnreported || r.Outcome.Kind == core.OutcomeFusen {
+			red, white = derived.RedIppon, derived.WhiteIppon
+		}
+	}
 	h := historyDTO{
 		Action: action, Initials: initials, Reason: displayUndoReason(reason), Winner: outcomeSide(revMatch, r.Outcome, r.Score),
 		RedPoints: red, WhitePoints: white,
@@ -192,6 +200,7 @@ func projectBout(b session.Bout) boutDTO {
 		Red: b.Red, White: b.White, Initials: b.Initials, LatestInitials: b.LatestInitials,
 		IsTeam: b.IsTeam, ScoreKnown: true, Revision: eventRef(m.ScorecardEvent), Marks: projectMarks(m, m.Scorecard),
 		RedPoints: redPoints, WhitePoints: whitePoints,
+		RawRedPoints: redPoints, RawWhitePoints: whitePoints,
 		RedHansoku: m.Score.RedHansoku, WhiteHansoku: m.Score.WhiteHansoku, Encho: m.Score.Encho,
 		PaperVerified:   m.Result != nil && m.ResultEvent.Valid() && m.PaperVerifiedResult == m.ResultEvent,
 		PaperVerifiedBy: m.PaperVerifiedBy,
@@ -219,6 +228,13 @@ func projectBout(b session.Bout) boutDTO {
 		row.ScoreKnown = !m.Result.ScoreUnreported
 		row.Revision = eventRef(m.ResultEvent)
 		row.Marks = projectMarks(m, m.OfficialScorecard)
+		if (m.Result.Kind == core.OutcomeFusen || m.Result.Kind == core.OutcomeKiken) && (!m.Result.ScoreUnreported || m.Result.Kind == core.OutcomeFusen) {
+			row.RedPoints = m.Result.RedIppon
+			row.WhitePoints = m.Result.WhiteIppon
+			if m.Result.Kind == core.OutcomeFusen {
+				row.ScoreKnown = true
+			}
+		}
 	}
 	confirmed := false
 	for i, edit := range m.Corrections {

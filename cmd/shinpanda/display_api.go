@@ -149,7 +149,7 @@ func projectPublicDisplay(v session.View, requestedCourt string) displayViewDTO 
 	var lastCompleted *displayBoutDTO
 	for i := len(v.History) - 1; i >= 0; i-- {
 		b := v.History[i]
-		if !matchesCourt(b.Match.CourtID) {
+		if !matchesCourt(b.Match.CourtID) || !b.Match.Started {
 			continue
 		}
 		lastCompleted = projectPublicBout(b, queueMeta)

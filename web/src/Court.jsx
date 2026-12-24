@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
 import Timer from './Timer'
+import { formatBoutContext } from './bout-label.mjs'
 import { entrantLabel } from './preparation-model.mjs'
 import { formatInitials, shouldRequireOperator } from './operator.mjs'
 import { markSymbol, projectScoreline } from './scoreline.mjs'
@@ -270,14 +271,20 @@ export function ResultForm({
     return 'score'
   }
 
+  const rawRed = b.rawRedPoints ?? b.redPoints ?? 0
+  const rawWhite = b.rawWhitePoints ?? b.whitePoints ?? 0
   const [paperMode, setPaperMode] = useState(initialPaperMode)
   const [marks, setMarks] = useState(b.marks || [])
-  const [redPts, setRedPts] = useState(String(b.redPoints || 0))
-  const [whitePts, setWhitePts] = useState(String(b.whitePoints || 0))
+  const [redPts, setRedPts] = useState(String(rawRed))
+  const [whitePts, setWhitePts] = useState(String(rawWhite))
   const [outcome, setOutcome] = useState(() => defaultOutcomeFor(b, paper))
   const [touchedOutcome, setTouchedOutcome] = useState(false)
-  const [kikenSide, setKikenSide] = useState(b.affectedSide || 'white')
-  const [kikenCause, setKikenCause] = useState(b.kikenCause || 'self')
+  const [kikenSide, setKikenSide] = useState(
+    b.outcomeKind === 'kiken' && b.affectedSide ? b.affectedSide : '',
+  )
+  const [kikenCause, setKikenCause] = useState(
+    b.outcomeKind === 'kiken' && b.kikenCause ? b.kikenCause : '',
+  )
   const [operatorDraft, setOperatorDraft] = useState(operatorName || '')
   const prevOperatorRef = useRef(operatorName || '')
   const [reason, setReason] = useState('')
@@ -312,21 +319,35 @@ export function ResultForm({
   )
   const effectiveOperator = (operatorDraft || operatorName || '').trim()
 
+  const isKiken = outcome === 'kiken' || outcome.startsWith('kiken:')
+  const isFusen = outcome.includes('fusen')
+  const kikenIncomplete = isKiken && (!kikenSide || !kikenCause)
+  const kikenWinnerSide =
+    kikenSide && kikenCause
+      ? kikenCause === 'opponent_foul'
+        ? kikenSide
+        : kikenSide === 'red'
+          ? 'white'
+          : 'red'
+      : ''
+
   function submit(e) {
     e.preventDefault()
     let finalWinner = outcome
-    if (outcome === 'kiken' || outcome.startsWith('kiken:')) {
+    if (isKiken) {
+      if (!kikenSide || !kikenCause) return
       finalWinner = `kiken:${kikenSide}:${kikenCause}`
     }
-    const isMarks = (correct || paper) && paperMode === 'marks'
-    const isScore = (correct || paper) && paperMode === 'score'
-    const isWinnerOnly = (correct || paper) && paperMode === 'winner'
+    const isMarks = (correct || paper) && !isFusen && paperMode === 'marks'
+    const isScore = (correct || paper) && !isFusen && paperMode === 'score'
+    const isWinnerOnly = (correct || paper) && (isFusen || paperMode === 'winner')
     const preserveMarks =
       correct &&
+      !isFusen &&
       isScore &&
       b.marks?.length > 0 &&
-      Number(redPts) === b.redPoints &&
-      Number(whitePts) === b.whitePoints
+      Number(redPts) === rawRed &&
+      Number(whitePts) === rawWhite
 
     send({
       action: correct ? 'correct' : paper ? 'paper' : 'confirm',
@@ -335,13 +356,15 @@ export function ResultForm({
       initials: effectiveOperator,
       reason: reason.trim(),
       previous: b.revision || '',
-      scoreKnown: !(correct || paper) || !isWinnerOnly,
-      ...(isScore
-        ? {
-            redPoints: Number(redPts),
-            whitePoints: Number(whitePts),
-          }
-        : {}),
+      scoreKnown: !(correct || paper) || isFusen || !isWinnerOnly,
+      ...(isFusen
+        ? { redPoints: 0, whitePoints: 0 }
+        : isScore
+          ? {
+              redPoints: Number(redPts),
+              whitePoints: Number(whitePts),
+            }
+          : {}),
       ...(isMarks || preserveMarks
         ? { marks: isMarks ? marks : b.marks }
         : {}),
@@ -459,7 +482,9 @@ export function ResultForm({
               onChange={(e) => setOperatorDraft(e.target.value)}
             />
           )}
-          <button className="primary">Confirm result</button>
+          <button className="primary" disabled={kikenIncomplete}>
+            Confirm result
+          </button>
           {onCancel && (
             <button type="button" className="ghost-btn" onClick={onCancel}>
               Cancel
@@ -506,16 +531,20 @@ export function ResultForm({
         </label>
       )}
 
-      {(outcome === 'kiken' || outcome.startsWith('kiken:')) && (
+      {isKiken && (
         <div className="kiken-box">
           <strong>Kiken (injury withdrawal)</strong>
           <div className="columns">
             <label>
               Injured competitor
               <select
+                required
                 value={kikenSide}
                 onChange={(e) => setKikenSide(e.target.value)}
               >
+                <option value="" disabled>
+                  Choose injured competitor…
+                </option>
                 <option value="red">{b.red} (Red)</option>
                 <option value="white">{b.white} (White)</option>
               </select>
@@ -523,9 +552,13 @@ export function ResultForm({
             <label>
               Cause
               <select
+                required
                 value={kikenCause}
                 onChange={(e) => setKikenCause(e.target.value)}
               >
+                <option value="" disabled>
+                  Choose cause…
+                </option>
                 <option value="self">Self / accident (opponent wins)</option>
                 <option value="unclear">Unclear (opponent wins)</option>
                 <option value="opponent_foul">
@@ -534,12 +567,30 @@ export function ResultForm({
               </select>
             </label>
           </div>
+          {kikenWinnerSide ? (
+            <p className="kiken-summary" role="status">
+              <strong>
+                Winner: {b[kikenWinnerSide]} (
+                {kikenWinnerSide === 'red' ? 'Red' : 'White'})
+              </strong>{' '}
+              · <strong>Injury hold:</strong> {b[kikenSide]} (cannot fight
+              again until a medic clears them).
+            </p>
+          ) : (
+            <p className="muted">
+              Choose both who was injured and the cause before confirming.
+            </p>
+          )}
         </div>
       )}
 
-      {(correct || paper) && (
+      {(correct || paper) && !isFusen && (
         <fieldset className="paper-mode-group">
-          <legend>Detail from paper sheet</legend>
+          <legend>
+            {isKiken
+              ? 'Points scored before stoppage (paper / correction)'
+              : 'Detail from paper sheet'}
+          </legend>
           <div className="radio-row">
             {[
               ['winner', 'Winner only'],
@@ -561,10 +612,10 @@ export function ResultForm({
         </fieldset>
       )}
 
-      {(correct || paper) && paperMode === 'score' && (
+      {(correct || paper) && !isFusen && paperMode === 'score' && (
         <div className="columns">
           <label>
-            Red points
+            {isKiken ? 'Red points scored before stoppage' : 'Red points'}
             <input
               type="number"
               name="redPoints"
@@ -576,7 +627,7 @@ export function ResultForm({
             />
           </label>
           <label>
-            White points
+            {isKiken ? 'White points scored before stoppage' : 'White points'}
             <input
               type="number"
               name="whitePoints"
@@ -590,7 +641,7 @@ export function ResultForm({
         </div>
       )}
 
-      {(correct || paper) && paperMode === 'marks' && (
+      {(correct || paper) && !isFusen && paperMode === 'marks' && (
         <div className="marks-editor">
           {marks.map((mark, i) =>
             mark.type === 'encho' ? (
@@ -724,7 +775,7 @@ export function ResultForm({
       {!compactLive && (
         <div className="row spread">
           <div className="buttons">
-            <button className="primary">
+            <button className="primary" disabled={kikenIncomplete}>
               {correct ? 'Save correction' : 'Confirm result'}
             </button>
           </div>
@@ -928,6 +979,10 @@ export function Court({
   }
 
   const boutCode = b.matchCode || assignment?.matchCode || ''
+  const boutSubtitle = assignment
+    ? formatBoutContext(assignment, { includeCode: false })
+    : ''
+  const hasMarks = (b.marks || []).length > 0
 
   return (
     <article className="court-card">
@@ -937,142 +992,108 @@ export function Court({
             On court{' '}
             {boutCode && <span className="code-badge">{boutCode}</span>}
           </h2>
-          {assignment && (
-            <small>
-              {[assignment.group, assignment.stage, assignment.label]
-                .filter(Boolean)
-                .join(' · ')}
-            </small>
-          )}
+          {boutSubtitle && <small>{boutSubtitle}</small>}
         </div>
         <div className="buttons court-toolbar">
-          <button
-            type="button"
-            aria-pressed={flipped}
-            onClick={() => setFlipped((f) => !f)}
-            title="Desk display only: flip left/right to match the floor without changing Red/White records"
-          >
-            ⇄ Flip view
-          </button>
-          {!b.isTeam && (
+          <div className="toolbar-group" role="group" aria-label="Desk display">
             <button
               type="button"
-              onClick={() => {
-                setConfirmCancel(false)
-                if ((b.marks || []).length > 0) {
+              aria-pressed={flipped}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur()
+                setFlipped((f) => !f)
+              }}
+              title="Desk screen only: switch left/right sides to match the floor without changing official Red/White records"
+            >
+              ⇄ Flip screen
+            </button>
+            <button
+              type="button"
+              aria-pressed={showHints}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur()
+                setShowHints((h) => !h)
+              }}
+              title="Show or hide English target hints (Head, Wrist, Torso, Throat)"
+            >
+              Hints
+            </button>
+          </div>
+          <span className="toolbar-sep" aria-hidden="true" />
+          <div className="toolbar-group" role="group" aria-label="Bout record">
+            {!b.isTeam && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (e.detail > 0) e.currentTarget.blur()
+                  setConfirmCancel(false)
                   setKeepMarksWithSide(true)
                   setConfirmSwap(true)
-                } else {
-                  doSwap(false)
-                }
+                }}
+                title="Change official Red/White ribbon assignments if competitors were listed on the wrong sides"
+              >
+                Swap Red/White
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur()
+                setPaper(!paper)
               }}
-              title="Swap Red and White tasuki if competitors lined up on the wrong sides"
             >
-              Swap Red/White
+              {paper ? 'Score live' : 'Record from paper'}
             </button>
-          )}
-          <button
-            type="button"
-            aria-pressed={showHints}
-            onClick={() => setShowHints((h) => !h)}
-            title="Show or hide English target hints (Head, Wrist, Torso, Throat)"
-          >
-            Hints
-          </button>
-          <button type="button" onClick={() => setPaper(!paper)}>
-            {paper ? 'Score live' : 'Record from paper'}
-          </button>
-          <button
-            type="button"
-            className="ghost-btn"
-            onClick={() => {
-              setConfirmSwap(false)
-              setConfirmCancel(true)
-            }}
-            title="Started the wrong bout? Return it to the waiting list cleanly"
-          >
-            Started wrong bout
-          </button>
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur()
+                setConfirmSwap(false)
+                setConfirmCancel(true)
+              }}
+              title="Started the wrong bout? Return it to the waiting list cleanly"
+            >
+              Started wrong bout
+            </button>
+          </div>
         </div>
       </div>
 
-      {confirmSwap && (
-        <div className="swap-confirm-card" role="region" aria-label="Confirm tasuki swap">
-          <strong>
-            Swap sides? {whiteFull} becomes Red. {redFull} becomes White.
-          </strong>
-          <p className="muted">Who should get the points already recorded?</p>
-          <div className="swap-choices">
-            <label className="check">
-              <input
-                type="radio"
-                name="swapMarksMode"
-                checked={keepMarksWithSide}
-                onChange={() => setKeepMarksWithSide(true)}
-              />
-              <span>
-                <strong>Keep points on the same colour.</strong> Choose this if
-                only the names were the wrong way round ({whiteFull} gets Red’s
-                points, {redFull} gets White’s).
-              </span>
-            </label>
-            <label className="check">
-              <input
-                type="radio"
-                name="swapMarksMode"
-                checked={!keepMarksWithSide}
-                onChange={() => setKeepMarksWithSide(false)}
-              />
-              <span>
-                <strong>Keep points with the same person.</strong> {redFull}{' '}
-                keeps their points and is now White.
-              </span>
-            </label>
-          </div>
-          <div className="buttons">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => doSwap(keepMarksWithSide)}
-            >
-              Confirm swap
-            </button>
-            <button type="button" onClick={() => setConfirmSwap(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
       {confirmCancel && (
-        <div className="swap-confirm-card" role="region" aria-label="Confirm cancel bout start">
-          <strong>
-            {assignment
-              ? 'Put this bout back in the waiting list?'
-              : 'Remove this bout? It won’t be counted.'}
-          </strong>
-          {(b.marks || []).length > 0 && (
-            <p className="muted">
-              The {(b.marks || []).length}{' '}
-              {(b.marks || []).length === 1 ? 'mark' : 'marks'} recorded so far
-              will be cleared from the court.
-            </p>
-          )}
-          <div className="buttons">
-            <button type="button" className="danger" onClick={doCancelStart}>
-              {assignment ? 'Return to waiting list' : 'Remove bout'}
-            </button>
-            <button type="button" onClick={() => setConfirmCancel(false)}>
-              Keep scoring
-            </button>
+        <div className="swap-confirm-card compact-confirm-card" role="region" aria-label="Confirm cancel bout start">
+          <div className="row spread">
+            <div>
+              <strong>
+                {assignment
+                  ? 'Put this bout back in the waiting list?'
+                  : 'Remove this bout? It won’t be counted.'}
+              </strong>
+              {hasMarks && (
+                <small className="muted">
+                  {' '}
+                  · Clears {(b.marks || []).length}{' '}
+                  {(b.marks || []).length === 1 ? 'mark' : 'marks'} recorded so
+                  far.
+                </small>
+              )}
+            </div>
+            <div className="buttons">
+              <button type="button" className="danger" onClick={doCancelStart}>
+                {assignment ? 'Return to waiting list' : 'Remove bout'}
+              </button>
+              <button type="button" onClick={() => setConfirmCancel(false)}>
+                Keep scoring
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {flipped && (
         <p className="desk-notice">
-          Desk display flipped: White is shown on the left to match the floor.
-          Red/White match records are unchanged.
+          Desk screen flipped: White is shown on the left to match the floor.
+          Official Red/White match records are unchanged.
         </p>
       )}
 
@@ -1092,6 +1113,62 @@ export function Court({
           }
           notation={notation}
         />
+      )}
+
+      {confirmSwap && (
+        <div className="swap-confirm-card compact-swap" role="region" aria-label="Confirm tasuki swap">
+          <div className="row spread">
+            <strong>
+              Swap official ribbons? {whiteFull} → Red · {redFull} → White
+            </strong>
+            <div className="buttons">
+              <button
+                type="button"
+                className="primary"
+                onClick={() => doSwap(hasMarks ? keepMarksWithSide : false)}
+              >
+                Confirm swap
+              </button>
+              <button type="button" onClick={() => setConfirmSwap(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+          {hasMarks && (
+            <div className="swap-preview-grid" role="radiogroup" aria-label="Who keeps the recorded points">
+              <label className={'swap-option-card' + (keepMarksWithSide ? ' selected' : '')}>
+                <input
+                  type="radio"
+                  name="swapMarksMode"
+                  checked={keepMarksWithSide}
+                  onChange={() => setKeepMarksWithSide(true)}
+                />
+                <div>
+                  <strong>Keep points on same colour</strong>
+                  <small>
+                    Red ({b.white}): <b>{b.redPoints}</b> · White ({b.red}):{' '}
+                    <b>{b.whitePoints}</b> — use if names were backwards
+                  </small>
+                </div>
+              </label>
+              <label className={'swap-option-card' + (!keepMarksWithSide ? ' selected' : '')}>
+                <input
+                  type="radio"
+                  name="swapMarksMode"
+                  checked={!keepMarksWithSide}
+                  onChange={() => setKeepMarksWithSide(false)}
+                />
+                <div>
+                  <strong>Move points with each person</strong>
+                  <small>
+                    Red ({b.white}): <b>{b.whitePoints}</b> · White ({b.red}):{' '}
+                    <b>{b.redPoints}</b> — each keeps their own marks
+                  </small>
+                </div>
+              </label>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="columns court-sides">
@@ -1229,39 +1306,50 @@ export function Court({
             {(b.marks || []).length === 0 ? (
               <small className="muted">No marks recorded yet.</small>
             ) : (
-              (b.marks || []).map((m, i) =>
-                m.type === 'encho' ? (
-                  <span key={m.origin || i} className="mark-chip encho-chip">
-                    Encho
-                  </span>
-                ) : (
-                  <button
-                    key={m.origin || i}
-                    type="button"
-                    className={
-                      'mark-chip ' +
-                      m.side +
-                      (m.torikeshi ? ' torikeshi' : '') +
-                      (selectedMark?.origin === m.origin ? ' selected' : '')
-                    }
-                    onClick={() =>
-                      setSelectedMark((cur) =>
-                        cur?.origin === m.origin ? null : m,
-                      )
-                    }
-                    title="Click to change target, mark torikeshi, or remove"
-                  >
-                    {i + 1}. {recordedMark(m, notation)}
-                  </button>
-                ),
-              )
+              <>
+                {(b.marks || []).map((m, i) =>
+                  m.type === 'encho' ? (
+                    <span key={m.origin || i} className="mark-chip encho-chip">
+                      Encho
+                    </span>
+                  ) : (
+                    <button
+                      key={m.origin || i}
+                      type="button"
+                      className={
+                        'mark-chip ' +
+                        m.side +
+                        (m.torikeshi ? ' torikeshi' : '') +
+                        (selectedMark?.origin === m.origin ? ' selected' : '')
+                      }
+                      onClick={(e) => {
+                        if (e.detail > 0) e.currentTarget.blur()
+                        setSelectedMark((cur) =>
+                          cur?.origin === m.origin ? null : m,
+                        )
+                      }}
+                      title="Click to change target, mark torikeshi, or remove"
+                    >
+                      {i + 1}. {recordedMark(m, notation)}
+                    </button>
+                  ),
+                )}
+                {!paper && !selectedMark && (
+                  <small className="muted mark-hint">
+                    Tap a mark to edit or cancel
+                  </small>
+                )}
+              </>
             )}
           </div>
           {!paper && lastUndoable && (
             <button
               type="button"
               className="undo-btn"
-              onClick={() => doUndo(lastUndoable.origin, 'mistake')}
+              onClick={(e) => {
+                if (e.detail > 0) e.currentTarget.blur()
+                doUndo(lastUndoable.origin, 'mistake')
+              }}
               title="Undo the last recorded mark"
             >
               ↶ Undo

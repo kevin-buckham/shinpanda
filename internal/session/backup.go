@@ -25,6 +25,7 @@ type BackupInfo struct {
 	SizeBytes   int64  `json:"sizeBytes"`
 	Auto        bool   `json:"auto,omitempty"`
 	PreRestore  bool   `json:"preRestore,omitempty"`
+	Practice    bool   `json:"practice,omitempty"`
 }
 
 func (s *Service) backupDir() string {
@@ -116,6 +117,10 @@ func (s *Service) autoBackupBestEffort(id string) {
 	if l == nil {
 		return
 	}
+	var practiceInt int
+	if err := s.catalog.QueryRow("SELECT practice FROM sessions WHERE id=?", id).Scan(&practiceInt); err == nil && practiceInt != 0 {
+		return
+	}
 	dir := s.backupDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return
@@ -140,6 +145,16 @@ func (s *Service) ListBackups() ([]BackupInfo, error) {
 		return nil, errors.New("session service is closed")
 	}
 	dir := s.backupDir()
+	practiceIDs := map[string]bool{}
+	if rows, err := s.catalog.Query("SELECT id FROM sessions WHERE practice=1"); err == nil {
+		for rows.Next() {
+			var pid string
+			if rows.Scan(&pid) == nil {
+				practiceIDs[pid] = true
+			}
+		}
+		_ = rows.Close()
+	}
 	s.mu.Unlock()
 
 	entries, err := os.ReadDir(dir)
@@ -170,6 +185,9 @@ func (s *Service) ListBackups() ([]BackupInfo, error) {
 			if st, err := db.CurrentTournament(); err == nil {
 				item.SessionID = string(st.Tournament.ID)
 				item.SessionName = st.Tournament.Name
+				if practiceIDs[item.SessionID] || strings.HasPrefix(item.SessionName, "Practice Mode") {
+					item.Practice = true
+				}
 			}
 			_ = db.Close()
 		}
@@ -179,6 +197,38 @@ func (s *Service) ListBackups() ([]BackupInfo, error) {
 		return out[i].CreatedAt > out[j].CreatedAt
 	})
 	return out, nil
+}
+
+// ReadBackup returns the bytes and sanitized filename of a verified backup in <dataDir>/backups/.
+func (s *Service) ReadBackup(filename string) ([]byte, string, error) {
+	filename = filepath.Base(strings.TrimSpace(filename))
+	if filename == "" || filename == "." || filename == ".." || strings.HasPrefix(filename, ".") || !strings.HasSuffix(filename, ".sqlite") {
+		return nil, "", validationError("choose a valid backup file")
+	}
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return nil, "", errors.New("session service is closed")
+	}
+	dir := s.backupDir()
+	s.mu.Unlock()
+
+	src := filepath.Join(dir, filename)
+	fi, err := os.Lstat(src)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, "", notFoundError("backup file not found", err)
+		}
+		return nil, "", err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+		return nil, "", validationError("choose a valid backup file")
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, filename, nil
 }
 
 // RestoreBackup verifies the chosen backup file, saves a mandatory safety backup
@@ -195,8 +245,12 @@ func (s *Service) RestoreBackup(filename string) (Summary, error) {
 		return Summary{}, errors.New("session service is closed")
 	}
 	src := filepath.Join(s.backupDir(), filename)
-	if _, err := os.Stat(src); err != nil {
+	fi, err := os.Lstat(src)
+	if err != nil {
 		return Summary{}, notFoundError("backup file not found", err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+		return Summary{}, validationError("choose a valid backup file")
 	}
 	// Verify the backup opens and replays cleanly before touching any live session file.
 	checkDB, err := store.OpenExisting(src)
