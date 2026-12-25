@@ -7,12 +7,14 @@ import './display.css'
 
 const PREF_KEY = 'shinpanda.display.prefs'
 const CIRCLE_KEY = 'shinpanda.circleRule'
+const BEARER_KEY = 'shinpanda.tv.bearer'
+const VALID_LAYOUTS = ['score', 'call', 'hall', 'bracket', 'results']
 
 function loadPrefs() {
   try {
     const raw = JSON.parse(localStorage.getItem(PREF_KEY) || '{}')
     return {
-      layout: raw.layout === 'call' ? 'call' : 'score',
+      layout: VALID_LAYOUTS.includes(raw.layout) ? raw.layout : 'score',
       style: raw.style === 'ajkf' ? 'ajkf' : 'modern',
       leftSide: raw.leftSide === 'white' ? 'white' : 'red',
       safeMargin: raw.safeMargin === true,
@@ -67,7 +69,10 @@ function AJKFLedger({ bout, scoreline, notation, leftSide }) {
   const rightSide = leftSide === 'red' ? 'white' : 'red'
   if (bout && !bout.scoreKnown) {
     return (
-      <div className="tv-ledger unreported" aria-label="Result without detailed score">
+      <div
+        className="tv-ledger unreported"
+        aria-label="Result without detailed score"
+      >
         <span className="tv-unreported-label">
           {bout.outcomeKind === 'fusen'
             ? 'Fusen'
@@ -264,6 +269,372 @@ function PrivacyScreen({ court, sessionName }) {
   )
 }
 
+function AnnouncementBanner({ announcements }) {
+  if (!announcements || announcements.length === 0) return null
+  return (
+    <section className="tv-announcement-banner" role="status" aria-label="Tournament notice">
+      <span className="tv-announcement-tag">Notice</span>
+      <span>
+        {announcements
+          .map((a) => (a.courtName ? `${a.courtName}: ${a.text}` : a.text))
+          .join('  ·  ')}
+      </span>
+    </section>
+  )
+}
+
+function CourtMoveBanner({ moves }) {
+  if (!moves || moves.length === 0) return null
+  return (
+    <div className="tv-move-strip" role="status" aria-label="Recent court moves">
+      {moves.map((m, idx) => (
+        <span key={idx}>
+          {m.matchCode ? `${m.matchCode} moved: ` : 'Bout moved: '}
+          {m.fromCourt} → {m.toCourt}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function HallOverviewView({ courts, leftSide, feedOutage }) {
+  const [page, setPage] = useState(0)
+  const perPage = 6
+  const totalPages = Math.max(1, Math.ceil((courts?.length || 0) / perPage))
+
+  useEffect(() => {
+    if (totalPages <= 1) {
+      setPage(0)
+      return
+    }
+    const id = setInterval(() => setPage((p) => (p + 1) % totalPages), 15000)
+    return () => clearInterval(id)
+  }, [totalPages])
+
+  if (!courts || courts.length === 0) {
+    return (
+      <section className="tv-idle">
+        <div className="tv-idle-inner">
+          <span className="tv-idle-kicker">Hall overview</span>
+          <p className="tv-idle-sub">No courts configured yet.</p>
+        </div>
+      </section>
+    )
+  }
+  const slice = courts.slice(page * perPage, page * perPage + perPage)
+  return (
+    <section className="tv-hall-grid" aria-label="Hall overview">
+      {slice.map((c) => {
+        const stale = feedOutage || c.freshness === 'stale'
+        const active = c.active
+        const leftName = active
+          ? compactCompetitorName(active[leftSide], active.group).name
+          : ''
+        const rightSide = leftSide === 'red' ? 'white' : 'red'
+        const rightName = active
+          ? compactCompetitorName(active[rightSide], active.group).name
+          : ''
+        return (
+          <article
+            key={c.courtID}
+            className={'tv-hall-card' + (stale ? ' stale' : '')}
+          >
+            <div className="tv-hall-head">
+              <h2>{c.court}</h2>
+              {c.activeDivision && (
+                <span className="tv-hall-div">{c.activeDivision}</span>
+              )}
+            </div>
+            {stale ? (
+              <p className="tv-hall-stale-note">
+                Court updates delayed — check with {c.court} desk.
+                {c.lastVerifiedMs > 0
+                  ? ` Last update ${wallFmt.format(new Date(c.lastVerifiedMs))}.`
+                  : ''}
+              </p>
+            ) : active ? (
+              <div className="tv-hall-live">
+                <span className="tv-status-badge report_now">
+                  ON COURT{active.matchCode ? ` · ${active.matchCode}` : ''}
+                </span>
+                <div className="tv-hall-pair">
+                  <span>{leftName}</span>
+                  <span className="tv-hall-score">
+                    {active.scoreKnown
+                      ? `${active[leftSide + 'Points'] || 0}–${active[rightSide + 'Points'] || 0}`
+                      : 'Live'}
+                  </span>
+                  <span style={{ textAlign: 'right' }}>{rightName}</span>
+                </div>
+              </div>
+            ) : c.reportNow ? (
+              <div className="tv-hall-live">
+                <span className="tv-status-badge report_now">
+                  REPORT NOW
+                  {c.reportNow.matchCode ? ` · ${c.reportNow.matchCode}` : ''}
+                </span>
+                <div className="tv-hall-pair">
+                  <span>
+                    {compactCompetitorName(c.reportNow[leftSide], c.reportNow.group).name}
+                  </span>
+                  <span className="tv-hall-score">vs</span>
+                  <span style={{ textAlign: 'right' }}>
+                    {compactCompetitorName(c.reportNow[rightSide], c.reportNow.group).name}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="tv-deck-empty">Standby</p>
+            )}
+            {!stale && c.onDeck && (
+              <div className="tv-hall-next">
+                <span>
+                  <strong>On deck:</strong>{' '}
+                  {compactCompetitorName(c.onDeck.red, c.onDeck.group).name} vs{' '}
+                  {compactCompetitorName(c.onDeck.white, c.onDeck.group).name}
+                </span>
+              </div>
+            )}
+            {c.recentMoves?.length > 0 && (
+              <div className="tv-hall-next">
+                {c.recentMoves.map((m, i) => (
+                  <small key={i}>
+                    Moved: {m.matchCode || 'Bout'} ({m.fromCourt} → {m.toCourt})
+                  </small>
+                ))}
+              </div>
+            )}
+            <div className="tv-hall-foot">
+              <span>{c.remainingCount} remaining</span>
+              {totalPages > 1 && (
+                <span>
+                  Page {page + 1}/{totalPages}
+                </span>
+              )}
+            </div>
+          </article>
+        )
+      })}
+    </section>
+  )
+}
+
+function BracketPoolView({ divisions, selectedDivision, onSelectDivision, lockedDivision }) {
+  const [autoIdx, setAutoIdx] = useState(0)
+  const list = divisions || []
+
+  useEffect(() => {
+    if (selectedDivision || lockedDivision || list.length <= 1) return
+    const id = setInterval(() => setAutoIdx((i) => (i + 1) % list.length), 20000)
+    return () => clearInterval(id)
+  }, [selectedDivision, lockedDivision, list.length])
+
+  if (list.length === 0) {
+    return (
+      <section className="tv-idle">
+        <div className="tv-idle-inner">
+          <span className="tv-idle-kicker">Brackets &amp; Pools</span>
+          <p className="tv-idle-sub">No draws generated yet.</p>
+        </div>
+      </section>
+    )
+  }
+
+  const fixedName = lockedDivision || selectedDivision
+  const current =
+    (fixedName && list.find((d) => d.group === fixedName)) ||
+    list[autoIdx % list.length] ||
+    list[0]
+
+  const roundsMap = new Map()
+  for (const m of current.matches || []) {
+    const key = m.stage ? `${m.stage} · Round ${m.round}` : `Round ${m.round}`
+    if (!roundsMap.has(key)) roundsMap.set(key, [])
+    roundsMap.get(key).push(m)
+  }
+  const rounds = Array.from(roundsMap.entries())
+
+  return (
+    <section className="tv-board-wrap" aria-label="Live bracket and pool standings">
+      <div className="tv-board-head">
+        <h2>{current.group}</h2>
+        {!lockedDivision && list.length > 1 && (
+          <label>
+            Division{' '}
+            <select
+              value={selectedDivision}
+              onChange={(e) => onSelectDivision(e.target.value)}
+            >
+              <option value="">Auto-cycle ({list.length})</option>
+              {list.map((d) => (
+                <option key={d.group} value={d.group}>
+                  {d.group}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {current.pools && current.pools.length > 0 && (
+        <table className="tv-deck-table">
+          <thead>
+            <tr>
+              <th>Pool</th>
+              <th>#</th>
+              <th>Competitor</th>
+              <th>P</th>
+              <th>W</th>
+              <th>D</th>
+              <th>L</th>
+              <th>Pts</th>
+              <th>Ippon</th>
+            </tr>
+          </thead>
+          <tbody>
+            {current.pools.map((r, idx) => (
+              <tr key={idx} className={r.rank === 1 ? 'next-up' : ''}>
+                <td>{r.pool}</td>
+                <td>{r.rank}</td>
+                <td>{compactCompetitorName(r.name, current.group).name}</td>
+                <td>{r.played}</td>
+                <td>{r.wins}</td>
+                <td>{r.draws}</td>
+                <td>{r.losses}</td>
+                <td>{r.points}</td>
+                <td>
+                  {r.ipponFor}–{r.ipponAgainst}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {rounds.length > 0 && (
+        <div className="tv-bracket-rounds">
+          {rounds.map(([roundTitle, matches]) => (
+            <div key={roundTitle} className="tv-bracket-col">
+              <h3>{roundTitle}</h3>
+              {matches.map((m) => (
+                <article
+                  key={m.id}
+                  className={'tv-bracket-node' + (m.active ? ' active' : '')}
+                >
+                  <div className="tv-bracket-meta">
+                    <span>{m.matchCode || m.label}</span>
+                    <span>
+                      {m.active
+                        ? 'LIVE'
+                        : m.done
+                          ? 'Final'
+                          : m.courtName || ''}
+                    </span>
+                  </div>
+                  <div
+                    className={
+                      'tv-bracket-row' + (m.winner === 'red' ? ' winner' : '')
+                    }
+                  >
+                    <span>
+                      {compactCompetitorName(m.red, current.group).name || 'TBD'}
+                    </span>
+                    {m.done && m.scoreKnown && <span>{m.redPoints}</span>}
+                  </div>
+                  <div
+                    className={
+                      'tv-bracket-row' + (m.winner === 'white' ? ' winner' : '')
+                    }
+                  >
+                    <span>
+                      {compactCompetitorName(m.white, current.group).name ||
+                        'TBD'}
+                    </span>
+                    {m.done && m.scoreKnown && <span>{m.whitePoints}</span>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ResultsAwardsView({ awards }) {
+  if (!awards || awards.length === 0) {
+    return (
+      <section className="tv-idle">
+        <div className="tv-idle-inner">
+          <span className="tv-idle-kicker">Results &amp; Awards</span>
+          <p className="tv-idle-sub">No division results posted yet.</p>
+        </div>
+      </section>
+    )
+  }
+  return (
+    <section className="tv-awards-grid" aria-label="Results and awards">
+      {awards.map((a) => (
+        <article key={a.group} className="tv-award-card">
+          <div className="tv-hall-head">
+            <h2>{a.group}</h2>
+            <span className="tv-status-badge on_deck">
+              {a.status === 'confirmed'
+                ? 'CONFIRMED'
+                : a.status === 'needs_review'
+                  ? 'UNDER REVIEW'
+                  : 'IN PROGRESS'}
+            </span>
+          </div>
+          <div className="tv-award-row">
+            <span>1st Place</span>
+            <strong>{a.first || 'Pending'}</strong>
+          </div>
+          <div className="tv-award-row">
+            <span>2nd Place</span>
+            <strong>{a.second || 'Pending'}</strong>
+          </div>
+          <div className="tv-award-row">
+            <span>3rd Place</span>
+            <strong>
+              {a.third && a.third.length > 0 ? a.third.join(' / ') : 'Pending'}
+            </strong>
+          </div>
+          {a.spiritRecipient && (
+            <div className="tv-award-spirit">
+              <strong>Spirit Award (Kantosho):</strong> {a.spiritRecipient}
+            </div>
+          )}
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function DisplayPairingScreen({ code, error, onRefresh }) {
+  return (
+    <section className="tv-pair-screen" aria-label="Pair TV display">
+      <img src="/referee.png" alt="" className="tv-privacy-crest" />
+      <h1>Pair this TV with Head Table</h1>
+      {code ? (
+        <>
+          <div className="tv-pair-code">{code}</div>
+          <p>
+            At the Head Table, open <strong>Floor Board → Displays</strong> and
+            enter code <strong>{code}</strong> to assign this screen.
+          </p>
+        </>
+      ) : (
+        <p>{error || 'Requesting pairing code from Head Table…'}</p>
+      )}
+      {error && (
+        <button type="button" className="cal-done" onClick={onRefresh}>
+          Request new code
+        </button>
+      )}
+    </section>
+  )
+}
+
 function DisplayApp() {
   const initialQuery = useMemo(() => new URLSearchParams(location.search), [])
   const requestedCourt = useMemo(
@@ -274,6 +645,22 @@ function DisplayApp() {
   const [sessionID, setSessionID] = useState(
     () => initialQuery.get('session') || '',
   )
+  // Remote TLS LAN display mode (when opened on opt-in LAN display server without /api/sessions).
+  const [remoteMode, setRemoteMode] = useState(
+    () => initialQuery.get('remote') === '1',
+  )
+  const [bearerToken, setBearerToken] = useState(() => {
+    try {
+      return sessionStorage.getItem(BEARER_KEY) || ''
+    } catch {
+      return ''
+    }
+  })
+  const [pairCode, setPairCode] = useState('')
+  const [pairStatus, setPairStatus] = useState('idle') // idle | pending | paired
+  const [pairError, setPairError] = useState('')
+  const [selectedDivision, setSelectedDivision] = useState('')
+
   const [view, setView] = useState(null)
   const [fetchError, setFetchError] = useState('')
   const [lastOkAt, setLastOkAt] = useState(0)
@@ -290,7 +677,7 @@ function DisplayApp() {
     const qStyle = initialQuery.get('style')
     const qLeft = initialQuery.get('left')
     return {
-      layout: qLayout === 'call' || qLayout === 'score' ? qLayout : saved.layout,
+      layout: VALID_LAYOUTS.includes(qLayout) ? qLayout : saved.layout,
       style: qStyle === 'ajkf' || qStyle === 'modern' ? qStyle : saved.style,
       leftSide: qLeft === 'white' || qLeft === 'red' ? qLeft : saved.leftSide,
       safeMargin: saved.safeMargin,
@@ -300,7 +687,6 @@ function DisplayApp() {
   const [showClock, setShowClock] = useState(
     () => initialQuery.get('clock') === '1',
   )
-  // Persist privacy mode in sessionStorage so reloading the TV never flashes live scores.
   const [screenMode, setScreenModeState] = useState(() => {
     try {
       const saved = sessionStorage.getItem('shinpanda.tv.screenMode')
@@ -342,10 +728,12 @@ function DisplayApp() {
   const sessionIDRef = useRef(sessionID)
   sessionIDRef.current = sessionID
   const reqSeqRef = useRef(0)
+  const lastScopeKeyRef = useRef('')
+  const lastConfigRevRef = useRef(0)
+  const lastDataRevRef = useRef(0)
   const inFlightRef = useRef(false)
   const pendingFetchRef = useRef(false)
 
-  // Persist visual preferences (excluding showClock).
   useEffect(() => {
     try {
       localStorage.setItem(PREF_KEY, JSON.stringify(prefs))
@@ -358,7 +746,6 @@ function DisplayApp() {
     } catch {}
   }, [circleRule])
 
-  // Restore session-scoped clearedBoutID so reloading doesn't resurrect cleared results.
   useEffect(() => {
     if (!sessionID) return
     try {
@@ -370,25 +757,22 @@ function DisplayApp() {
     }
   }, [sessionID])
 
-  const updateCleared = useCallback(
-    (id) => {
-      setClearedBoutID(id)
-      if (!sessionIDRef.current) return
-      try {
-        if (id) {
-          sessionStorage.setItem(
-            'shinpanda.tv.cleared.' + sessionIDRef.current,
-            id,
-          )
-        } else {
-          sessionStorage.removeItem(
-            'shinpanda.tv.cleared.' + sessionIDRef.current,
-          )
-        }
-      } catch {}
-    },
-    [],
-  )
+  const updateCleared = useCallback((id) => {
+    setClearedBoutID(id)
+    if (!sessionIDRef.current) return
+    try {
+      if (id) {
+        sessionStorage.setItem(
+          'shinpanda.tv.cleared.' + sessionIDRef.current,
+          id,
+        )
+      } else {
+        sessionStorage.removeItem(
+          'shinpanda.tv.cleared.' + sessionIDRef.current,
+        )
+      }
+    } catch {}
+  }, [])
 
   // Screen Wake Lock while presenting.
   useEffect(() => {
@@ -425,7 +809,7 @@ function DisplayApp() {
     }
   }, [])
 
-  // 1-second heartbeat ticker for monotonic freshness detection and wall clock.
+  // 1-second monotonic freshness heartbeat + wall clock.
   useEffect(() => {
     const id = setInterval(() => {
       const t = Date.now()
@@ -436,8 +820,31 @@ function DisplayApp() {
     return () => clearInterval(id)
   }, [])
 
+  const registerRemoteCode = useCallback(async () => {
+    setPairError('')
+    try {
+      const res = await fetch('/api/display-pair/register', { method: 'POST' })
+      if (!res.ok) throw new Error('Could not get pairing code.')
+      const data = await res.json()
+      setPairCode(data.code)
+      setBearerToken(data.token)
+      setPairStatus('pending')
+      try {
+        sessionStorage.setItem(BEARER_KEY, data.token)
+      } catch {}
+    } catch (e) {
+      setPairError(e.message || 'Could not reach Head Table.')
+    }
+  }, [])
+
+  // Detect whether we are running on local loopback app server vs opt-in TLS LAN Display server.
   const fetchList = useCallback(async () => {
     const res = await fetch('/api/sessions')
+    const ct = (res.headers.get('content-type') || '').toLowerCase()
+    if (res.status === 404 || !ct.includes('application/json')) {
+      setRemoteMode(true)
+      return []
+    }
     if (!res.ok) throw new Error('Could not load sessions.')
     const data = await res.json()
     const list = (data.sessions || []).filter((s) => !s.unavailable)
@@ -452,11 +859,71 @@ function DisplayApp() {
     return list
   }, [])
 
-  // Non-starving display refresh: keep at most one request in flight and coalesce
-  // additional triggers instead of aborting slow responses every 1.5s.
+  // Apply server-assigned display config (for paired LAN TVs and mTLS display stations),
+  // fencing both configRevision and data revision scoped strictly to (sessionID, displayID).
+  const applyRemoteDetail = useCallback(
+    (detail) => {
+      const scopeKey =
+        (detail?.sessionID || '') + '|' + (detail?.assigned?.displayID || '')
+      if (scopeKey !== lastScopeKeyRef.current) {
+        lastScopeKeyRef.current = scopeKey
+        lastConfigRevRef.current = 0
+        lastDataRevRef.current = 0
+      }
+      const cfgRev = detail?.assigned?.configRevision || 0
+      if (cfgRev > 0 && cfgRev < lastConfigRevRef.current) {
+        return // Fence delayed responses from before reassignment or Privacy mode!
+      }
+      const dataRev = detail?.revision || 0
+      if (
+        cfgRev === lastConfigRevRef.current &&
+        dataRev > 0 &&
+        dataRev < lastDataRevRef.current
+      ) {
+        return // Fence regressing data snapshots within the same assignment!
+      }
+      if (cfgRev > lastConfigRevRef.current) {
+        lastConfigRevRef.current = cfgRev
+      }
+      if (dataRev > lastDataRevRef.current) {
+        lastDataRevRef.current = dataRev
+      }
+      setView(detail)
+      setLastOkAt(Date.now())
+      if (typeof performance !== 'undefined') {
+        const m = performance.now()
+        setLastOkMono(m)
+        setMonoNow(m)
+      }
+      setFetchError('')
+      if (detail.circleRule) setCircleRule(detail.circleRule)
+      if (detail.formal) setShowClock(false)
+      if (detail.assigned?.config) {
+        const c = detail.assigned.config
+        setPrefs((p) => ({
+          ...p,
+          layout: VALID_LAYOUTS.includes(c.layout) ? c.layout : p.layout,
+          style: c.style === 'ajkf' ? 'ajkf' : 'modern',
+          leftSide: c.leftSide === 'white' ? 'white' : 'red',
+        }))
+        setScreenMode(
+          detail.privacy || c.screenMode === 'privacy'
+            ? 'privacy'
+            : c.screenMode === 'calibration'
+              ? 'calibration'
+              : 'live',
+        )
+      } else if (detail.privacy) {
+        setScreenMode('privacy')
+      }
+    },
+    [setScreenMode],
+  )
+
   const fetchDisplay = useCallback(
     async (id) => {
-      if (!id) return
+      if (!remoteMode && !id) return
+      if (remoteMode && (!bearerToken || pairStatus !== 'paired')) return
       if (inFlightRef.current) {
         pendingFetchRef.current = true
         return
@@ -464,48 +931,111 @@ function DisplayApp() {
       inFlightRef.current = true
       pendingFetchRef.current = false
       const seq = ++reqSeqRef.current
-      const courtQS = requestedCourt
-        ? '?court=' + encodeURIComponent(requestedCourt)
-        : ''
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 8000)
       try {
-        const res = await fetch(
-          '/api/display/' + encodeURIComponent(id) + courtQS,
-        )
+        let res
+        if (remoteMode) {
+          res = await fetch('/api/display-feed', {
+            headers: { Authorization: 'Bearer ' + bearerToken },
+            signal: ctrl.signal,
+          })
+          if (res.status === 401) {
+            // Revoked or unpaired by Head Table — wipe state & reset revision fences cleanly!
+            try {
+              sessionStorage.removeItem(BEARER_KEY)
+            } catch {}
+            lastScopeKeyRef.current = ''
+            lastConfigRevRef.current = 0
+            lastDataRevRef.current = 0
+            setBearerToken('')
+            setPairStatus('idle')
+            setPairCode('')
+            setView(null)
+            return
+          }
+        } else {
+          const qs = new URLSearchParams()
+          if (requestedCourt) qs.set('court', requestedCourt)
+          const suffix = qs.toString() ? '?' + qs.toString() : ''
+          res = await fetch('/api/display/' + encodeURIComponent(id) + suffix, {
+            signal: ctrl.signal,
+          })
+        }
         if (!res.ok) throw new Error('Display feed unavailable.')
         const detail = await res.json()
-        if (seq !== reqSeqRef.current || id !== sessionIDRef.current) return
-        setView(detail)
-        setLastOkAt(Date.now())
-        if (typeof performance !== 'undefined') {
-          const m = performance.now()
-          setLastOkMono(m)
-          setMonoNow(m)
-        }
-        setFetchError('')
-        if (detail.circleRule) setCircleRule(detail.circleRule)
-        // Enforce D38: formal tournaments never allow a public countdown clock.
-        if (detail.formal) setShowClock(false)
+        if (seq !== reqSeqRef.current) return
+        if (!remoteMode && id !== sessionIDRef.current) return
+        applyRemoteDetail(detail)
       } catch (e) {
-        if (seq === reqSeqRef.current) setFetchError(e.message)
+        if (seq === reqSeqRef.current) {
+          setFetchError(
+            e?.name === 'AbortError' ? 'Display request timed out.' : e.message,
+          )
+        }
       } finally {
+        clearTimeout(timer)
         inFlightRef.current = false
-        if (pendingFetchRef.current && sessionIDRef.current) {
+        if (pendingFetchRef.current) {
           pendingFetchRef.current = false
           fetchDisplay(sessionIDRef.current)
         }
       }
     },
-    [requestedCourt],
+    [remoteMode, bearerToken, pairStatus, requestedCourt, applyRemoteDetail],
   )
 
   useEffect(() => {
-    if (!initialQuery.get('session')) {
+    if (!remoteMode && !initialQuery.get('session')) {
       fetchList().catch((e) => setFetchError(e.message))
     }
-  }, [fetchList, initialQuery])
+  }, [remoteMode, fetchList, initialQuery])
+
+  // Remote mode pairing lifecycle (strictly Bearer header, never URL tokens).
+  useEffect(() => {
+    if (!remoteMode) return
+    let active = true
+    async function poll() {
+      if (!bearerToken) {
+        await registerRemoteCode()
+        return
+      }
+      try {
+        const res = await fetch('/api/display-pair/poll', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + bearerToken },
+        })
+        if (!res.ok) return
+        const data = await res.json()
+        if (!active) return
+        if (data.status === 'paired') {
+          setPairStatus('paired')
+          setPairCode('')
+          setControlsHidden(true)
+        } else if (data.status === 'pending') {
+          setPairStatus('pending')
+          if (data.code) setPairCode(data.code)
+        } else {
+          try {
+            sessionStorage.removeItem(BEARER_KEY)
+          } catch {}
+          setBearerToken('')
+          setPairStatus('idle')
+        }
+      } catch {}
+    }
+    poll()
+    if (pairStatus === 'paired') return () => { active = false }
+    const id = setInterval(poll, 2000)
+    return () => {
+      active = false
+      clearInterval(id)
+    }
+  }, [remoteMode, bearerToken, pairStatus, registerRemoteCode])
 
   useEffect(() => {
-    if (!sessionID) return
+    if (!remoteMode && !sessionID) return
+    if (remoteMode && pairStatus !== 'paired') return
     fetchDisplay(sessionID)
     const id = setInterval(() => {
       if (!document.hidden) fetchDisplay(sessionID)
@@ -518,7 +1048,7 @@ function DisplayApp() {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [sessionID, fetchDisplay])
+  }, [remoteMode, pairStatus, sessionID, fetchDisplay])
 
   const active = view?.active || null
   const activeID = active?.id || ''
@@ -526,13 +1056,10 @@ function DisplayApp() {
   const lastCompletedIDRef = useRef('')
   lastCompletedIDRef.current = lastCompleted?.id || ''
 
-  // Sync desk clock only from actual localStorage clock state (never synthesized).
   useEffect(() => {
     setClockState(readLiveDeskClock(activeID))
   }, [activeID, active?.encho])
 
-  // Real-time BroadcastChannel & storage sync with the Court desk tab,
-  // including live state acknowledgements so the desk knows the TV actually received commands.
   const screenModeRef = useRef(screenMode)
   screenModeRef.current = screenMode
   const layoutRef = useRef(prefs.layout)
@@ -558,6 +1085,7 @@ function DisplayApp() {
   }, [])
 
   useEffect(() => {
+    if (remoteMode) return
     let ch
     try {
       ch = new BroadcastChannel('shinpanda.live')
@@ -580,7 +1108,9 @@ function DisplayApp() {
           (!msg.sessionID || msg.sessionID === sessionIDRef.current)
         ) {
           if (msg.command === 'layout') {
-            const nextLayout = msg.value === 'call' ? 'call' : 'score'
+            const nextLayout = VALID_LAYOUTS.includes(msg.value)
+              ? msg.value
+              : 'score'
             const nextMode =
               screenModeRef.current === 'privacy' ? 'privacy' : 'live'
             setPrefs((p) => ({ ...p, layout: nextLayout }))
@@ -645,20 +1175,19 @@ function DisplayApp() {
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('beforeunload', onUnload)
     }
-  }, [activeID, fetchDisplay, updateCleared, sendAck, setScreenMode])
+  }, [remoteMode, activeID, fetchDisplay, updateCleared, sendAck, setScreenMode])
 
-  // Broadcast updated TV state whenever mode, layout, bar visibility, or session changes locally.
   useEffect(() => {
+    if (remoteMode) return
     let ch
     try {
       ch = new BroadcastChannel('shinpanda.live')
       sendAck(ch)
     } catch {}
     return () => ch?.close()
-  }, [screenMode, prefs.layout, controlsHidden, sessionID, view?.court, sendAck])
+  }, [remoteMode, screenMode, prefs.layout, controlsHidden, sessionID, view?.court, sendAck])
 
-  // Smooth countdown tick only when desk clock is actively running and shown.
-  const canShowClock = Boolean(showClock && !view?.formal && clockState)
+  const canShowClock = Boolean(showClock && !view?.formal && clockState && !remoteMode)
   useEffect(() => {
     if (!canShowClock || !clockState?.end) return
     const tick = () => setNow(Date.now())
@@ -680,7 +1209,6 @@ function DisplayApp() {
     }
   }, [])
 
-  // Track fullscreen exits and presenter keyboard shortcuts (ignoring key repeat).
   useEffect(() => {
     const wasFsRef = { current: Boolean(document.fullscreenElement) }
     function onFsChange() {
@@ -690,7 +1218,6 @@ function DisplayApp() {
         setFsNotice('Fullscreen ended — click Fullscreen or press F.')
       } else if (isNowFs) {
         setFsNotice('')
-        // Auto-hide the setup toolbar when presenting fullscreen so spectators never see it.
         setControlsHidden(true)
       }
       wasFsRef.current = isNowFs
@@ -713,19 +1240,33 @@ function DisplayApp() {
       document.removeEventListener('fullscreenchange', onFsChange)
       window.removeEventListener('keydown', onKey)
     }
-  }, [toggleFullscreen, screenMode])
+  }, [toggleFullscreen, screenMode, setScreenMode])
+
+  if (remoteMode && pairStatus !== 'paired') {
+    return (
+      <div className="tv-root style-modern">
+        <DisplayPairingScreen
+          code={pairCode}
+          error={pairError}
+          onRefresh={registerRemoteCode}
+        />
+      </div>
+    )
+  }
 
   const notation = view?.markNotation || 'latin'
   const isCleared = Boolean(lastCompleted && lastCompleted.id === clearedBoutID)
   const displayBout = active || (!isCleared ? lastCompleted : null)
   const showingFinal = Boolean(!active && displayBout)
   const reportingOrder = view?.reportingOrder || []
-  const reportNowRow = reportingOrder.find((r) => r.state === 'report_now') || null
-  // In Big Score mode: keep the deck sleek so live names and scores are never obscured.
-  // While a bout is live/completed, show only ready pairings (max 2 compact rows).
-  // When idle (no active bout), the hero panel already highlights REPORT NOW, so list the next rows below it.
-  const visibleOrder =
-    prefs.layout === 'call'
+  const courtStale = view?.courtFreshness === 'stale'
+  const reportNowRow =
+    !courtStale
+      ? reportingOrder.find((r) => r.state === 'report_now') || null
+      : null
+  const visibleOrder = courtStale
+    ? []
+    : prefs.layout === 'call'
       ? reportingOrder.slice(0, 4)
       : displayBout
         ? reportingOrder.filter((r) => r.state !== 'awaiting').slice(0, 2)
@@ -733,7 +1274,6 @@ function DisplayApp() {
             .filter((r) => !reportNowRow || r.id !== reportNowRow.id)
             .slice(0, 3)
 
-  // Monotonic freshness status: detects outages even if system clock jumps or first load never succeeded.
   const refMono = lastOkMono || startedMonoRef.current
   const staleSec = Math.max(0, Math.floor((monoNow - refMono) / 1000))
   const feedOutage = Boolean(
@@ -756,12 +1296,25 @@ function DisplayApp() {
     : null
   const leftSide = prefs.leftSide
   const rightSide = leftSide === 'red' ? 'white' : 'red'
+  const isCourtLayout = prefs.layout === 'score' || prefs.layout === 'call'
   const showDeck =
-    !feedOutage && (prefs.layout === 'call' || visibleOrder.length > 0)
+    isCourtLayout &&
+    !feedOutage &&
+    !courtStale &&
+    (prefs.layout === 'call' || visibleOrder.length > 0)
 
-  const metaHeading = displayBout
-    ? formatBoutContext(displayBout) || view?.sessionName || 'Shinpanda'
-    : view?.sessionName || 'Shinpanda'
+  const metaHeading =
+    prefs.layout === 'hall'
+      ? 'Hall Overview · ' + (view?.sessionName || 'Shinpanda')
+      : prefs.layout === 'bracket'
+        ? 'Brackets & Pools · ' + (view?.sessionName || 'Shinpanda')
+        : prefs.layout === 'results'
+          ? 'Results & Awards · ' + (view?.sessionName || 'Shinpanda')
+          : displayBout
+            ? formatBoutContext(displayBout) || view?.sessionName || 'Shinpanda'
+            : view?.sessionName || 'Shinpanda'
+
+  const managedByHead = Boolean(remoteMode || view?.assigned)
 
   function renderActiveBlock() {
     if (!displayBout) {
@@ -788,13 +1341,13 @@ function DisplayApp() {
         <section className="tv-idle" aria-label="Between bouts">
           <div className="tv-idle-inner">
             <span className="tv-idle-kicker">
-              {feedOutage
+              {feedOutage || courtStale
                 ? 'CHECK WITH COURT DESK'
                 : reportNowRow
                   ? `REPORT NOW · ${view?.court || 'Court A'}${callContext ? ' · ' + callContext : ''}`
                   : 'Standby'}
             </span>
-            {!feedOutage && reportNowRow ? (
+            {!feedOutage && !courtStale && reportNowRow ? (
               <div className="tv-idle-pair">
                 <span
                   className={
@@ -820,8 +1373,8 @@ function DisplayApp() {
               </div>
             ) : (
               <p className="tv-idle-sub">
-                {feedOutage
-                  ? 'Display updates paused — confirm next pairing at the court desk.'
+                {feedOutage || courtStale
+                  ? 'Court updates paused — confirm next pairing at the court desk.'
                   : 'Waiting for next bout to be called…'}
               </p>
             )}
@@ -831,8 +1384,14 @@ function DisplayApp() {
     }
 
     if (prefs.style === 'ajkf') {
-      const leftInfo = compactCompetitorName(displayBout[leftSide], displayBout.group)
-      const rightInfo = compactCompetitorName(displayBout[rightSide], displayBout.group)
+      const leftInfo = compactCompetitorName(
+        displayBout[leftSide],
+        displayBout.group,
+      )
+      const rightInfo = compactCompetitorName(
+        displayBout[rightSide],
+        displayBout.group,
+      )
       return (
         <section
           className={'tv-ajkf-board' + (showingFinal ? ' is-final' : '')}
@@ -898,7 +1457,10 @@ function DisplayApp() {
         aria-label={showingFinal ? 'Completed bout' : 'Live scoreboard'}
       >
         {[leftSide, rightSide].map((side) => {
-          const info = compactCompetitorName(displayBout[side], displayBout.group)
+          const info = compactCompetitorName(
+            displayBout[side],
+            displayBout.group,
+          )
           return (
             <ModernSideCard
               key={side}
@@ -1026,14 +1588,16 @@ function DisplayApp() {
     >
       {!controlsHidden ? (
         <header className="tv-toolbar" aria-label="Display controls">
-          <a
-            href={
-              sessionID ? `/#session=${encodeURIComponent(sessionID)}` : '/'
-            }
-          >
-            ‹ Table desk
-          </a>
-          {sessions.length > 0 && (
+          {!remoteMode && (
+            <a
+              href={
+                sessionID ? `/#session=${encodeURIComponent(sessionID)}` : '/'
+              }
+            >
+              ‹ Table desk
+            </a>
+          )}
+          {!managedByHead && sessions.length > 0 && (
             <label>
               Session
               <select
@@ -1057,44 +1621,53 @@ function DisplayApp() {
               </select>
             </label>
           )}
-          <label>
-            Layout
-            <select
-              value={prefs.layout}
-              onChange={(e) => {
-                if (screenMode !== 'privacy') setScreenMode('live')
-                setPrefs((p) => ({ ...p, layout: e.target.value }))
-              }}
-            >
-              <option value="score">Big score</option>
-              <option value="call">Big call list</option>
-            </select>
-          </label>
-          <label>
-            Style
-            <select
-              value={prefs.style}
-              onChange={(e) =>
-                setPrefs((p) => ({ ...p, style: e.target.value }))
-              }
-            >
-              <option value="modern">Modern</option>
-              <option value="ajkf">Scoresheet</option>
-            </select>
-          </label>
-          <label>
-            Left
-            <select
-              value={prefs.leftSide}
-              onChange={(e) =>
-                setPrefs((p) => ({ ...p, leftSide: e.target.value }))
-              }
-            >
-              <option value="red">Red</option>
-              <option value="white">White</option>
-            </select>
-          </label>
-          {!view?.formal && (
+          {!managedByHead && (
+            <label>
+              Layout
+              <select
+                value={prefs.layout}
+                onChange={(e) => {
+                  if (screenMode !== 'privacy') setScreenMode('live')
+                  setPrefs((p) => ({ ...p, layout: e.target.value }))
+                }}
+              >
+                <option value="score">Court · Big score</option>
+                <option value="call">Court · Big call list</option>
+                <option value="hall">Hall overview</option>
+                <option value="bracket">Brackets &amp; Pools</option>
+                <option value="results">Results &amp; Awards</option>
+              </select>
+            </label>
+          )}
+          {!managedByHead && (
+            <label>
+              Style
+              <select
+                value={prefs.style}
+                onChange={(e) =>
+                  setPrefs((p) => ({ ...p, style: e.target.value }))
+                }
+              >
+                <option value="modern">Modern</option>
+                <option value="ajkf">Scoresheet</option>
+              </select>
+            </label>
+          )}
+          {!managedByHead && isCourtLayout && (
+            <label>
+              Left
+              <select
+                value={prefs.leftSide}
+                onChange={(e) =>
+                  setPrefs((p) => ({ ...p, leftSide: e.target.value }))
+                }
+              >
+                <option value="red">Red</option>
+                <option value="white">White</option>
+              </select>
+            </label>
+          )}
+          {!managedByHead && isCourtLayout && !view?.formal && (
             <label title="Off by default. Turns off again when this window closes.">
               Clock
               <select
@@ -1121,36 +1694,40 @@ function DisplayApp() {
               <option value="safe">5% safe</option>
             </select>
           </label>
-          <button
-            type="button"
-            aria-pressed={screenMode === 'calibration'}
-            onClick={() =>
-              setScreenMode((m) =>
-                m === 'calibration' ? 'live' : 'calibration',
-              )
-            }
-          >
-            Test screen
-          </button>
-          <button
-            type="button"
-            aria-pressed={screenMode === 'privacy'}
-            title="Hide scores and reporting list behind a court standby screen"
-            onClick={() =>
-              setScreenMode((m) => (m === 'privacy' ? 'live' : 'privacy'))
-            }
-          >
-            Standby screen
-          </button>
-          {!active && lastCompleted && (
-            <button
-              type="button"
-              onClick={() =>
-                updateCleared(isCleared ? '' : lastCompleted.id)
-              }
-            >
-              {isCleared ? 'Show last result' : 'Clear result'}
-            </button>
+          {!managedByHead && (
+            <>
+              <button
+                type="button"
+                aria-pressed={screenMode === 'calibration'}
+                onClick={() =>
+                  setScreenMode((m) =>
+                    m === 'calibration' ? 'live' : 'calibration',
+                  )
+                }
+              >
+                Test screen
+              </button>
+              <button
+                type="button"
+                aria-pressed={screenMode === 'privacy'}
+                title="Hide scores and reporting list behind a court standby screen"
+                onClick={() =>
+                  setScreenMode((m) => (m === 'privacy' ? 'live' : 'privacy'))
+                }
+              >
+                Standby screen
+              </button>
+              {isCourtLayout && !active && lastCompleted && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateCleared(isCleared ? '' : lastCompleted.id)
+                  }
+                >
+                  {isCleared ? 'Show last result' : 'Clear result'}
+                </button>
+              )}
+            </>
           )}
           <button type="button" onClick={toggleFullscreen}>
             Fullscreen (F)
@@ -1177,7 +1754,7 @@ function DisplayApp() {
             onExit={() => setScreenMode('live')}
           />
         </main>
-      ) : screenMode === 'privacy' ? (
+      ) : screenMode === 'privacy' || view?.privacy ? (
         <main className="tv-stage">
           <PrivacyScreen
             court={view?.court}
@@ -1194,7 +1771,7 @@ function DisplayApp() {
               </button>
             </div>
           )}
-          {view?.courtNotFound && (
+          {view?.courtNotFound && isCourtLayout && (
             <div className="tv-error" role="alert">
               <strong>COURT NOT FOUND</strong> — Check the TV link or reopen TV
               display from the desk.
@@ -1205,8 +1782,18 @@ function DisplayApp() {
               <strong>CHECK WITH COURT DESK</strong> — Display feed has not
               updated for {staleSec}s.
             </div>
+          ) : isCourtLayout && courtStale ? (
+            <div className="tv-error" role="alert">
+              <strong>CHECK WITH COURT DESK</strong> — {view?.court || 'Court'}{' '}
+              updates are delayed
+              {view?.courtLastSeenMs > 0
+                ? ` · Last court sync ${wallFmt.format(new Date(view.courtLastSeenMs))}`
+                : ''}. Reporting calls paused.
+            </div>
           ) : (
-            (feedDelayed || fetchError) && (
+            (feedDelayed ||
+              fetchError ||
+              (isCourtLayout && view?.courtFreshness === 'delayed')) && (
               <div className="tv-warn-strip" role="status">
                 <strong>UPDATES DELAYED</strong>
                 {lastOkAt > 0 && (
@@ -1219,14 +1806,20 @@ function DisplayApp() {
             )
           )}
 
+          <AnnouncementBanner announcements={view?.announcements} />
+
           <div className="tv-mast">
             <div className="tv-court-id">
               <img src="/referee.png" alt="" className="tv-crest" />
-              <span>{view?.court || 'Court A'}</span>
+              <span>
+                {isCourtLayout
+                  ? view?.court || 'Court A'
+                  : view?.assigned?.name || view?.sessionName || 'Shinpanda'}
+              </span>
             </div>
             <div className="tv-meta">{metaHeading}</div>
             <div className="tv-clocks">
-              {active && canShowClock && remaining !== null ? (
+              {isCourtLayout && active && canShowClock && remaining !== null ? (
                 <div
                   className={
                     'tv-bout-clock ' +
@@ -1253,11 +1846,11 @@ function DisplayApp() {
                         : 'STOP'}
                   </span>
                 </div>
-              ) : active && period > 0 ? (
+              ) : isCourtLayout && active && period > 0 ? (
                 <div className="tv-encho-banner" role="status">
                   <span>ENCHO{period > 1 ? ` ${period}` : ''}</span>
                 </div>
-              ) : showingFinal ? (
+              ) : isCourtLayout && showingFinal ? (
                 <div className="tv-final-banner" role="status">
                   <span className="tv-final-pill">BOUT COMPLETE</span>
                   <strong>{outcomeSummary(displayBout)}</strong>
@@ -1276,21 +1869,38 @@ function DisplayApp() {
             </div>
           </div>
 
-          <div
-            className={'tv-content' + (!showDeck ? ' single-stage' : '')}
-          >
-            {prefs.layout === 'call' ? (
-              <>
-                {showDeck && renderDeckBlock()}
-                {renderActiveBlock()}
-              </>
-            ) : (
-              <>
-                {renderActiveBlock()}
-                {showDeck && renderDeckBlock()}
-              </>
-            )}
-          </div>
+          {isCourtLayout && <CourtMoveBanner moves={view?.recentMoves} />}
+
+          {prefs.layout === 'hall' ? (
+            <HallOverviewView
+              courts={view?.hallCourts}
+              leftSide={leftSide}
+              feedOutage={feedOutage}
+            />
+          ) : prefs.layout === 'bracket' ? (
+            <BracketPoolView
+              divisions={view?.divisions}
+              selectedDivision={selectedDivision}
+              onSelectDivision={setSelectedDivision}
+              lockedDivision={view?.assigned?.config?.division || ''}
+            />
+          ) : prefs.layout === 'results' ? (
+            <ResultsAwardsView awards={view?.awards} />
+          ) : (
+            <div className={'tv-content' + (!showDeck ? ' single-stage' : '')}>
+              {prefs.layout === 'call' ? (
+                <>
+                  {showDeck && renderDeckBlock()}
+                  {renderActiveBlock()}
+                </>
+              ) : (
+                <>
+                  {renderActiveBlock()}
+                  {showDeck && renderDeckBlock()}
+                </>
+              )}
+            </div>
+          )}
         </main>
       )}
     </div>

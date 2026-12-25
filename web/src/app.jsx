@@ -16,6 +16,7 @@ import {
 import Glossary from './Glossary'
 import LaptopStatusModal from './LaptopStatusModal'
 import SyncPanel, { JoinTaikaiCard, SyncStatusFooter } from './SyncPanel'
+import FloorBoard from './FloorBoard'
 import { useBoutTimer } from './Timer'
 import { formatBoutContext } from './bout-label.mjs'
 import { formatClock, formatInitials } from './operator.mjs'
@@ -586,6 +587,16 @@ function Order({
 
 function DaySummary({ session }) {
   const [audience, setAudience] = useState('public')
+  const [templates, setTemplates] = useState([])
+  const [templateID, setTemplateID] = useState('standard')
+  useEffect(() => {
+    fetch('/api/export-templates')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.templates) setTemplates(d.templates)
+      })
+      .catch(() => {})
+  }, [])
   const pools = session.poolStandings || []
   const placements = session.placements || []
   const activities = session.activities || []
@@ -593,7 +604,12 @@ function DaySummary({ session }) {
   const verifiedCount = completed.filter((b) => b.paperVerified).length
   const openReviews = (session.emptyPlaces || []).length
   const base = `/api/sessions/${encodeURIComponent(session.id)}`
-  const qs = `?audience=${audience}`
+  const qs =
+    `?audience=${audience}` +
+    (templateID && templateID !== 'standard'
+      ? `&template=${encodeURIComponent(templateID)}`
+      : '')
+  const printQS = `?audience=${audience}`
 
   return (
     <section className="day-summary">
@@ -632,6 +648,21 @@ function DaySummary({ session }) {
         </div>
       </div>
       <div className="buttons export-bar">
+        {templates.length > 0 && (
+          <label className="inline-select">
+            <small className="confirm-label">Template</small>{' '}
+            <select
+              value={templateID}
+              onChange={(e) => setTemplateID(e.target.value)}
+            >
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <a className="btn-link primary" href={`${base}/export.xlsx${qs}`}>
           Excel (.xlsx)
         </a>
@@ -640,7 +671,7 @@ function DaySummary({ session }) {
         </a>
         <a
           className="btn-link"
-          href={`${base}/print${qs}`}
+          href={`${base}/print${printQS}`}
           target="_blank"
           rel="noreferrer"
         >
@@ -1084,6 +1115,13 @@ function App() {
     }
   }
 
+  async function refreshSession(id) {
+    try {
+      const detail = await request(endpoint + '/' + encodeURIComponent(id))
+      if (detail.id === sessionIDRef.current) setSession(detail)
+    } catch {}
+  }
+
   async function save(url, body) {
     if (lock.current) throw new Error('Another save is in progress')
     lock.current = true
@@ -1497,6 +1535,15 @@ function App() {
                     <button
                       className="session-settings"
                       aria-current={
+                        view === 'Floor Board' ? 'page' : undefined
+                      }
+                      onClick={() => navigate('Floor Board')}
+                    >
+                      Floor Board
+                    </button>
+                    <button
+                      className="session-settings"
+                      aria-current={
                         view === 'Sync & Stations' ? 'page' : undefined
                       }
                       onClick={() => navigate('Sync & Stations')}
@@ -1541,6 +1588,30 @@ function App() {
                         }
                       >
                         Big call list
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('layout', { value: 'hall' })
+                        }
+                      >
+                        Hall
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('layout', { value: 'bracket' })
+                        }
+                      >
+                        Brackets
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendTVControl('layout', { value: 'results' })
+                        }
+                      >
+                        Results
                       </button>
                       <button
                         type="button"
@@ -1639,13 +1710,36 @@ function App() {
                     onViewDraw={(g) => openGroup('Draw', g)}
                   />
                 )}
+                {view === 'Floor Board' && (
+                  <FloorBoard
+                    session={session}
+                    operatorName={operatorName}
+                    onInspectBout={(matchID) => {
+                      setReview(matchID)
+                      setView('Results')
+                    }}
+                    onOpenSync={() => navigate('Sync & Stations')}
+                    onVerifyPaper={(bout) =>
+                      act({
+                        action: 'verify-paper',
+                        boutID: bout.id,
+                        resultEvent: bout.revision,
+                        initials: operatorName || '',
+                      })
+                    }
+                    onSessionRefresh={() => {
+                      refreshSession(session.id)
+                      list().catch(() => {})
+                    }}
+                  />
+                )}
                 {view === 'Sync & Stations' && (
                   <SyncPanel
                     session={session}
                     sessions={sessions || []}
                     operatorName={operatorName}
                     onSessionRefresh={() => {
-                      open(session.id)
+                      refreshSession(session.id)
                       list().catch(() => {})
                     }}
                   />
@@ -1666,6 +1760,20 @@ function App() {
                 )}
                 {view === 'Court' && (
                   <>
+                    {(session.moveNotices || []).length > 0 && (
+                      <div className="notice-box" role="status">
+                        <small>
+                          <strong>Recent court moves:</strong>{' '}
+                          {session.moveNotices
+                            .slice(0, 2)
+                            .map(
+                              (m) =>
+                                `${m.matchCode || 'Bout'} moved ${m.fromCourtName} → ${m.toCourtName}${m.operator ? ` (${m.operator})` : ''}`,
+                            )
+                            .join(' · ')}
+                        </small>
+                      </div>
+                    )}
                     {paper ? (
                       <article className="paper-entry-card">
                         <span className="paper-mode-pill">

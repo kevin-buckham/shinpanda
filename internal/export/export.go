@@ -747,6 +747,10 @@ func XLSXWithAudience(v session.View, audience Audience) ([]byte, error) {
 		})
 	}
 
+	return packageXLSXSheets(sheets)
+}
+
+func packageXLSXSheets(sheets []xlsxSheet) ([]byte, error) {
 	// Package sheets into a valid OOXML ZIP archive.
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)

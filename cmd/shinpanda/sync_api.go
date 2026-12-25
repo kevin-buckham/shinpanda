@@ -20,14 +20,40 @@ import (
 	shsync "github.com/kevin-buckham/shinpanda/internal/sync"
 )
 
-func registerSyncRoutes(mux *http.ServeMux, service *session.Service) {
+func registerSyncRoutes(mux *http.ServeMux, service *session.Service, displayRegistry *shsync.DisplayRegistry) {
 	displayFuncFor := func(sessionID string) shsync.DisplayProjectionFunc {
-		return func(courtID core.EntityID) (any, error) {
+		return func(viewerDevice core.DeviceID, courtID core.EntityID) (any, error) {
+			if displayRegistry != nil && viewerDevice != "" && displayRegistry.IsRevokedDisplay(sessionID, string(viewerDevice)) {
+				return nil, errors.New("display assignment revoked")
+			}
 			v, err := service.Get(sessionID)
 			if err != nil {
 				return nil, err
 			}
-			return projectPublicDisplay(v, string(courtID)), nil
+			fresh := service.CourtFreshness(sessionID)
+			var assigned *shsync.DisplayAssignment
+			if displayRegistry != nil && viewerDevice != "" {
+				if a, ok := displayRegistry.LookupByDisplayID(sessionID, string(viewerDevice)); ok {
+					cp := a
+					assigned = &cp
+				} else {
+					// Fail-closed for unassigned mTLS displays: stay in server-enforced
+					// Standby/Privacy until Head Table explicitly assigns a layout & scope!
+					assigned = &shsync.DisplayAssignment{
+						DisplayID: string(viewerDevice),
+						SessionID: sessionID,
+						Kind:      "mtls",
+						Name:      string(viewerDevice),
+						Config: shsync.DisplayConfig{
+							Layout:     "hall",
+							Style:      "modern",
+							LeftSide:   "red",
+							ScreenMode: "privacy",
+						},
+					}
+				}
+			}
+			return projectPublicDisplayWithScope(v, string(courtID), "", fresh, assigned), nil
 		}
 	}
 

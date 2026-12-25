@@ -195,6 +195,7 @@ func (s *Service) ensureRestoredClient(sessionID string, l *local) *shsync.SyncC
 	client, err := shsync.NewSyncClient(l.db, l.device, l.key, hubAddr, pins, func(rep store.ImportReport) {
 		if rep.Inserted > 0 {
 			s.refreshSummary(sessionID)
+			go func() { _, _ = s.ReconcilePendingTransfers(sessionID) }()
 		}
 	})
 	if err != nil {
@@ -209,6 +210,7 @@ func (s *Service) ensureRestoredClient(sessionID string, l *local) *shsync.SyncC
 	})
 	s.clients[sessionID] = client
 	client.Start()
+	go func() { _, _ = s.ReconcilePendingTransfers(sessionID) }()
 	return client
 }
 
@@ -376,6 +378,33 @@ func (s *Service) SyncOverview(sessionID string) (SyncOverview, error) {
 	return ov, nil
 }
 
+// StationIdentity returns the local writer's device ID, private key, and whether
+// this laptop is currently the active Head Table (Main) for sessionID.
+// Used strictly in-process for TLS 1.3 server certificates (never exported over HTTP).
+func (s *Service) StationIdentity(sessionID string) (core.DeviceID, ed25519.PrivateKey, bool, error) {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return "", nil, false, errors.New("session service is closed")
+	}
+	rtx, err := s.beginCatalogRead()
+	if err != nil {
+		s.mu.Unlock()
+		return "", nil, false, err
+	}
+	l, err := s.openLocked(rtx, sessionID, false, CreateOptions{})
+	_ = rtx.Rollback()
+	s.mu.Unlock()
+	if err != nil {
+		return "", nil, false, err
+	}
+	st, err := l.state()
+	if err != nil {
+		return "", nil, false, err
+	}
+	return l.device, l.key, st.Authority.Main == l.device, nil
+}
+
 // StartLANHub enables the optional dedicated TLS 1.3 sync listener for Main.
 func (s *Service) StartLANHub(sessionID, listenAddr string, enableMDNS bool, displayFunc shsync.DisplayProjectionFunc) (SyncOverview, error) {
 	if strings.TrimSpace(listenAddr) == "" {
@@ -420,6 +449,7 @@ func (s *Service) StartLANHub(sessionID, listenAddr string, enableMDNS bool, dis
 	hub := shsync.NewSyncHub(l.db, l.device, l.key, displayFunc, func(rep store.ImportReport) {
 		if rep.Inserted > 0 {
 			s.refreshSummary(sessionID)
+			go func() { _, _ = s.ReconcilePendingTransfers(sessionID) }()
 		}
 	})
 	if _, err := hub.Start(listenAddr, enableMDNS); err != nil {
@@ -460,11 +490,15 @@ func (s *Service) RotatePairCode(sessionID string) (SyncOverview, error) {
 func (s *Service) ApprovePairing(sessionID, pairID, sasInput string, role core.StationRole, courtID core.EntityID, operator string) (SyncOverview, error) {
 	s.mu.Lock()
 	hub := s.hubs[sessionID]
-	s.mu.Unlock()
 	if hub == nil {
+		s.mu.Unlock()
 		return SyncOverview{}, conflictError("LAN sync hub is not running")
 	}
-	if _, err := hub.ApprovePairing(pairID, sasInput, role, courtID, operator); err != nil {
+	// Hold s.mu across hub.ApprovePairing so Main's local writer seq cannot race
+	// with concurrent RequestMatchTransfer batches (hub.ApprovePairing never calls back into Service).
+	_, err := hub.ApprovePairing(pairID, sasInput, role, courtID, operator)
+	s.mu.Unlock()
+	if err != nil {
 		return SyncOverview{}, validationError(err.Error())
 	}
 	s.refreshSummary(sessionID)
@@ -671,6 +705,7 @@ func (s *Service) PollLANJoin(pairID string) (LANJoinStatus, error) {
 	syncClient, err := shsync.NewSyncClient(db, ps.StationDevice, priv, ps.HostAddr, pins, func(rep store.ImportReport) {
 		if rep.Inserted > 0 {
 			s.refreshSummary(sessionID)
+			go func() { _, _ = s.ReconcilePendingTransfers(sessionID) }()
 		}
 	})
 	if err == nil {
@@ -793,6 +828,9 @@ func (s *Service) ImportPack(sessionID string, raw []byte) (shsync.PackImportRes
 		}
 		s.mu.Unlock()
 		if res.Report.Inserted > 0 {
+			if _, rerr := s.ReconcilePendingTransfers(sessionID); rerr != nil {
+				return res, fmt.Errorf("imported pack, but could not acknowledge pending court transfer: %w", rerr)
+			}
 			s.notifySyncChanged(sessionID, true)
 		}
 	}

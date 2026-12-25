@@ -233,12 +233,13 @@ func (m MatchRules) validateSnapshot() error {
 }
 
 type boutContext struct {
-	Source     string      `json:"source,omitempty"`
-	Note       string      `json:"note,omitempty"`
-	Rules      *MatchRules `json:"bout_rules,omitempty"`
-	RedID      EntityID    `json:"red_id,omitempty"`
-	WhiteID    EntityID    `json:"white_id,omitempty"`
-	Assignment EventID     `json:"assignment,omitzero"`
+	Source          string      `json:"source,omitempty"`
+	Note            string      `json:"note,omitempty"`
+	Rules           *MatchRules `json:"bout_rules,omitempty"`
+	RedID           EntityID    `json:"red_id,omitempty"`
+	WhiteID         EntityID    `json:"white_id,omitempty"`
+	Assignment      EventID     `json:"assignment,omitzero"`
+	OwnerGeneration EventID     `json:"owner_generation,omitzero"`
 }
 
 func (s TournamentState) effectiveBoutRules(m Match) MatchRules {
@@ -296,6 +297,9 @@ func (s TournamentState) PrepareMatchPayload(t EventType, payload any, initials 
 	}
 	if assign := s.Courts[m.CourtID].AssignmentEvent; assign.Valid() {
 		obj["assignment"], _ = json.Marshal(assign)
+	}
+	if m.OwnerGeneration.Valid() {
+		obj["owner_generation"], _ = json.Marshal(m.OwnerGeneration)
 	}
 	if t == MatchCalled || t == PaperVerified || t == BoutStartCancelled || t == ParticipantCorrected || t == MedicalClearanceRecorded {
 		return json.Marshal(obj)

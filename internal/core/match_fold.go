@@ -48,6 +48,11 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			s.recordInbox(e, m.ID, m.CourtID, reason)
 			return fmt.Errorf("%s", reason)
 		}
+		if s.matchForceCutOff(m.ID, m.OwnerGeneration, e.ID.Device, e.ID.Seq) {
+			reason := "Match was moved by forced transfer; offline event exceeded cutoff"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
 	}
 	if e.Type == PaperVerified {
 		if m.Result == nil || !m.ResultEvent.Valid() {
@@ -61,11 +66,24 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			}
 			return fmt.Errorf("paper verification requires the owning court or main table")
 		}
-		if isCourtOwner && !isActiveMain && s.Tournament.ProtocolVersion >= 2 {
-			if !s.isEnrolledActive(e.ID.Device) || !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
-				reason := "Stale court assignment on paper verification"
+		if isCourtOwner && !isActiveMain {
+			if m.OwnerGeneration.Valid() && ctxCheck.OwnerGeneration != m.OwnerGeneration {
+				reason := "Stale match ownership generation on paper verification"
 				s.recordInbox(e, m.ID, m.CourtID, reason)
 				return fmt.Errorf("%s", reason)
+			}
+			if s.Tournament.ProtocolVersion >= 2 {
+				role := s.deviceRole(e.ID.Device)
+				if !s.isEnrolledActive(e.ID.Device) || role == RoleDisplay || role == RoleSpare || s.roleCutOff(e.ID.Device, role, e.ID.Seq) {
+					reason := "Unenrolled, downgraded, display or spare station cannot verify paper"
+					s.recordInbox(e, m.ID, m.CourtID, reason)
+					return fmt.Errorf("%s", reason)
+				}
+				if !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
+					reason := "Stale court assignment on paper verification"
+					s.recordInbox(e, m.ID, m.CourtID, reason)
+					return fmt.Errorf("%s", reason)
+				}
 			}
 		}
 		p, err := decode[PaperVerification](e)
@@ -93,11 +111,24 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			}
 			return fmt.Errorf("cancel start requires the owning court or main table")
 		}
-		if isCourtOwner && !isActiveMain && s.Tournament.ProtocolVersion >= 2 {
-			if !s.isEnrolledActive(e.ID.Device) || !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
-				reason := "Stale court assignment on cancel start"
+		if isCourtOwner && !isActiveMain {
+			if m.OwnerGeneration.Valid() && ctxCheck.OwnerGeneration != m.OwnerGeneration {
+				reason := "Stale match ownership generation on cancel start"
 				s.recordInbox(e, m.ID, m.CourtID, reason)
 				return fmt.Errorf("%s", reason)
+			}
+			if s.Tournament.ProtocolVersion >= 2 {
+				role := s.deviceRole(e.ID.Device)
+				if !s.isEnrolledActive(e.ID.Device) || role == RoleDisplay || role == RoleSpare || s.roleCutOff(e.ID.Device, role, e.ID.Seq) {
+					reason := "Unenrolled, downgraded, display or spare station cannot cancel bout start"
+					s.recordInbox(e, m.ID, m.CourtID, reason)
+					return fmt.Errorf("%s", reason)
+				}
+				if !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
+					reason := "Stale court assignment on cancel start"
+					s.recordInbox(e, m.ID, m.CourtID, reason)
+					return fmt.Errorf("%s", reason)
+				}
 			}
 		}
 		if _, err := decode[BoutStartCancellation](e); err != nil {
@@ -114,6 +145,8 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		m.Started = false
 		m.Called = false
 		m.KeepOrder = false
+		m.InterruptedTakeover = false
+		m.InterruptedFromCourt = ""
 		m.StartEvent = EventID{}
 		m.StartHLC = HLC{}
 		m.Scorecard = nil
@@ -143,6 +176,11 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		if isResultEvent(e.Type) || ctxCheck.Assignment.Valid() || (e.ID.Device == main && s.mainCutOff(e.ID.Device, e.ID.Seq)) {
 			s.recordInbox(e, m.ID, m.CourtID, reason)
 		}
+		return fmt.Errorf("%s", reason)
+	}
+	if isCourtOwner && !mainEdit && m.OwnerGeneration.Valid() && ctxCheck.OwnerGeneration != m.OwnerGeneration {
+		reason := fmt.Sprintf("Stale match ownership generation (%s != %s); routed to Main review", ctxCheck.OwnerGeneration, m.OwnerGeneration)
+		s.recordInbox(e, m.ID, m.CourtID, reason)
 		return fmt.Errorf("%s", reason)
 	}
 	if isCourtOwner && !mainEdit && s.Tournament.ProtocolVersion >= 2 {
@@ -377,6 +415,8 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			m.ResultSource = p.Source
 		}
 		m.Result = &result
+		m.InterruptedTakeover = false
+		m.InterruptedFromCourt = ""
 		if p.Outcome.Kind != OutcomeKiken {
 			m.InjuryEvent = EventID{}
 		} else if m.Outcome == nil || m.Outcome.Kind != OutcomeKiken || m.Outcome.Affected != p.Outcome.Affected {
@@ -413,6 +453,8 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		m.Started = false
 		m.Called = false
 		m.KeepOrder = false
+		m.InterruptedTakeover = false
+		m.InterruptedFromCourt = ""
 		m.StartEvent = EventID{}
 		m.StartHLC = HLC{}
 		m.Rules = nil

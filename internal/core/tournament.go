@@ -16,6 +16,12 @@ func FoldTournament(log *Log, main DeviceID) TournamentState {
 func replayTournament(log *Log, main DeviceID, receipts appliedRequests, edits fieldHistory) TournamentState {
 	ordered := log.Ordered()
 	cutoffs := discoverAuthorityCutoffs(ordered, main, log.keys)
+	// When OwnershipForced events exist, validate them through a full replay pass
+	// so ONLY forces that pass full match/transfer/eligibility validation install
+	// matchForceCutoffs, and rejected forces leave zero effective cutoffs!
+	if slices.ContainsFunc(ordered, func(e Event) bool { return e.Type == OwnershipForced }) {
+		cutoffs = refineForceCutoffs(ordered, main, log.keys, cutoffs)
+	}
 	state := newTournamentState(main, cutoffs)
 	for _, event := range ordered {
 		scoped := state.Tournament.ProtocolVersion >= 2
@@ -33,30 +39,115 @@ func replayTournament(log *Log, main DeviceID, receipts appliedRequests, edits f
 	return state
 }
 
+func refineForceCutoffs(ordered []Event, main DeviceID, keys KeyRing, base authorityCutoffs) authorityCutoffs {
+	run := func(initial authorityCutoffs, discoverCandidates bool) authorityCutoffs {
+		s := newTournamentState(main, initial)
+		emitted := base.clone()
+		emitted.matchForceCutoffs = nil
+		s.emittedCutoffs = &emitted
+		s.discoverForceCands = discoverCandidates
+		receipts := appliedRequests{}
+		edits := fieldHistory{}
+		for _, e := range ordered {
+			scoped := s.Tournament.ProtocolVersion >= 2
+			dup, err := receipts.duplicateScoped(e, scoped)
+			if dup || err != nil {
+				continue
+			}
+			if err := s.applyVerified(e, s.Authority.Main, edits, keys); err == nil {
+				receipts.recordScoped(e, s.Tournament.ProtocolVersion >= 2)
+			}
+		}
+		return emitted
+	}
+	// Pass 1 proposes candidate force cutoffs for syntactically/authority-valid
+	// OwnershipForced events (even when an unseen offline event with earlier HLC
+	// ran first in Pass 1). Subsequent passes iterate monotonically — each step
+	// only removes unconfirmed keys or relaxes a key's ThroughSeq upward to
+	// max(cur[k], next[k]) (for example, when a rejected force had ThroughSeq=2
+	// and a later valid retry had ThroughSeq=3) — until exact stability next == cur!
+	cur := run(base, true)
+	if len(cur.matchForceCutoffs) == 0 {
+		return cur
+	}
+	forcedEvents := 0
+	for _, e := range ordered {
+		if e.Type == OwnershipForced {
+			forcedEvents++
+		}
+	}
+	maxPasses := len(cur.matchForceCutoffs) + forcedEvents + 2
+	for i := 0; i < maxPasses; i++ {
+		next := run(cur, false)
+		if mapsEqualCutoffs(next.matchForceCutoffs, cur.matchForceCutoffs) {
+			return next
+		}
+		// Monotonic relaxation: keep only keys present in both cur and next,
+		// taking max(cur[k], next[k]) so cutoffs only ever loosen (never tighten
+		// back to a rejected force's smaller ThroughSeq).
+		relaxed := base.clone()
+		relaxed.matchForceCutoffs = make(map[matchForceCutoffKey]uint64)
+		for k, v := range next.matchForceCutoffs {
+			if cv, ok := cur.matchForceCutoffs[k]; ok {
+				if v > cv {
+					relaxed.matchForceCutoffs[k] = v
+				} else {
+					relaxed.matchForceCutoffs[k] = cv
+				}
+			}
+		}
+		if mapsEqualCutoffs(relaxed.matchForceCutoffs, cur.matchForceCutoffs) {
+			// Stability was not reached despite no further monotonic relaxation: fail closed.
+			return base
+		}
+		cur = relaxed
+		if len(cur.matchForceCutoffs) == 0 {
+			return cur
+		}
+	}
+	// Fail-closed: if stability could somehow not be verified, retain zero force cutoffs.
+	return base
+}
+
+func mapsEqualCutoffs(a, b map[matchForceCutoffKey]uint64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
 func newTournamentState(main DeviceID, cutoffs authorityCutoffs) TournamentState {
 	return TournamentState{
-		Authority:       TableAuthority{Main: main},
-		Devices:         make(map[DeviceID]DeviceEnrollment),
-		Invites:         make(map[EntityID]IssuedInvite),
-		AdoptedSources:  make(map[string]EventID),
-		cutoffs:         cutoffs.clone(),
-		Clearances:      make(map[EntityID]EventID),
-		Encounters:      make(map[EntityID]TeamEncounterDefinition),
-		Representatives: make(map[EntityID][]BoutParticipants),
-		TeamBouts:       make(map[EntityID]EntityID),
-		TeamForfeits:    make(map[EntityID]TeamBout),
-		TeamRemainders:  make(map[EntityID]TeamRemainder),
-		TeamCalls:       make(map[EntityID]bool),
-		Schedule:        make(map[EntityID]ScheduledMatch),
-		Lineups:         make(map[EntityID]TeamLineup),
-		Pools:           make(map[EntityID]Pool),
-		Courts:          make(map[EntityID]Court),
-		Dojos:           make(map[EntityID]Dojo),
-		Competitors:     make(map[EntityID]Competitor),
-		Divisions:       make(map[EntityID]Division),
-		Stages:          make(map[EntityID]Stage),
-		Teams:           make(map[EntityID]Team),
-		Matches:         make(map[EntityID]Match),
+		Authority:        TableAuthority{Main: main},
+		Devices:          make(map[DeviceID]DeviceEnrollment),
+		Invites:          make(map[EntityID]IssuedInvite),
+		AdoptedSources:   make(map[string]EventID),
+		PendingTransfers: make(map[EntityID]PendingTransfer),
+		Announcements:    make(map[EntityID]Announcement),
+		SpiritAwards:     make(map[EntityID]SpiritAward),
+		cutoffs:          cutoffs.clone(),
+		Clearances:       make(map[EntityID]EventID),
+		Encounters:       make(map[EntityID]TeamEncounterDefinition),
+		Representatives:  make(map[EntityID][]BoutParticipants),
+		TeamBouts:        make(map[EntityID]EntityID),
+		TeamForfeits:     make(map[EntityID]TeamBout),
+		TeamRemainders:   make(map[EntityID]TeamRemainder),
+		TeamCalls:        make(map[EntityID]bool),
+		Schedule:         make(map[EntityID]ScheduledMatch),
+		Lineups:          make(map[EntityID]TeamLineup),
+		Pools:            make(map[EntityID]Pool),
+		Courts:           make(map[EntityID]Court),
+		Dojos:            make(map[EntityID]Dojo),
+		Competitors:      make(map[EntityID]Competitor),
+		Divisions:        make(map[EntityID]Division),
+		Stages:           make(map[EntityID]Stage),
+		Teams:            make(map[EntityID]Team),
+		Matches:          make(map[EntityID]Match),
 	}
 }
 
@@ -96,7 +187,7 @@ func discoverAuthorityCutoffs(ordered []Event, main DeviceID, keys KeyRing) auth
 		return emitted
 	}
 	pass1 := run(authorityCutoffs{})
-	if len(pass1.mainCutoffs) == 0 && len(pass1.courtCutoffs) == 0 && len(pass1.deviceCutoffs) == 0 && len(pass1.roleCutoffs) == 0 && len(pass1.supersededAssignments) == 0 {
+	if len(pass1.mainCutoffs) == 0 && len(pass1.courtCutoffs) == 0 && len(pass1.deviceCutoffs) == 0 && len(pass1.roleCutoffs) == 0 && len(pass1.supersededAssignments) == 0 && len(pass1.matchForceCutoffs) == 0 {
 		return pass1
 	}
 	return run(pass1)
@@ -158,7 +249,17 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 		return s.roster(e, edits, main)
 	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided, ParticipantCorrected, BoutStartCancelled, PaperVerified:
 		return s.matchEvent(e, main)
-	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, NoShowCalled:
+	case OwnershipTransferRequested:
+		return s.applyOwnershipTransferRequested(e, main)
+	case OwnershipTransferAcked:
+		return s.applyOwnershipTransferAcked(e, main)
+	case OwnershipForced:
+		return s.applyOwnershipForced(e, main)
+	case AnnouncementPublished:
+		return s.applyAnnouncementPublished(e, main)
+	case SpiritAwardRecorded:
+		return s.applySpiritAwardRecorded(e, main)
+	case SeedingOverride, Substitution, NoShowCalled:
 		return fmt.Errorf("%s has no projection in this version", e.Type)
 	case Note:
 		if s.deviceRevoked(e.ID.Device, e.ID.Seq) {

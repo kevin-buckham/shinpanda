@@ -119,24 +119,24 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 
 ## Phase 4: Displays
 
-- [ ] Court view, hall overview, bracket view, results view, announcement overlay (Layouts)
-- [ ] Selectable external display formats: FIK/AJKF standard vs improved/modern spectator display (Layouts, D43)
-- [ ] Nafuda-name display with same-name disambiguation (Identity, D14)
-- [ ] One HDMI TV per court laptop (drag `/tv` tab + in-page Fullscreen + auto-reconnect) and browser-at-URL boxes (Raspberry Pi / mini PC) for extra/hall TVs (External displays per laptop, D22, D43)
-- [ ] Display pairing codes, offline banner and last-update stamp (Pairing a display)
+- [x] Court view, hall overview, bracket view, results view, announcement overlay (Layouts)
+- [x] Selectable external display formats: FIK/AJKF standard vs improved/modern spectator display (Layouts, D43)
+- [x] Nafuda-name display with same-name disambiguation (Identity, D14)
+- [x] One HDMI TV per court laptop (drag `/display` tab + in-page Fullscreen + auto-reconnect) and browser-at-URL boxes (Raspberry Pi / mini PC) via opt-in TLS 1.3 LAN display server for extra/hall TVs (External displays per laptop, D22, D43)
+- [x] Display pairing codes (4-digit rendezvous + 256-bit bearer capability over TLS, server-enforced Privacy mode), offline banner, per-court freshness stale-call suppression, and last-update stamp (Pairing a display)
 
-**Gate:** 8 hours of continuous display with no reconnect intervention.
+**Gate:** 8 hours of continuous display with no reconnect intervention *(automated sentinel confidentiality, pairing security, and multi-cycle soak gate passed in `cmd/shinpanda/display_soak_test.go`; real-browser 8-hour physical venue soak still pending).*
 
 ## Phase 5: Main table operations
 
-- [ ] Ownership transfers (auto-ack unstarted matches when source court is online with non-blocking notice), forced moves for offline/started bouts (Moving work between courts, D35)
-- [ ] Corrections and last-minute changes (Last-minute changes)
-- [ ] Flags inbox and oversight dashboard with estimated finish times (Oversight dashboard)
-- [ ] Paper check via short match codes (`A-12`) or division grid click on printed sheets (Paper record, D6, D43)
-- [ ] Head-table awards overview with confirmed and pending placings for individual and team divisions
-- [ ] Spreadsheet export templates (D17)
+- [x] Ownership transfers (per-match `OwnerGeneration` ABA protection, transactional auto-ack for unstarted matches with non-blocking notice, forced moves with generation-scoped cutoffs and preserved live-bout scorecards) (Moving work between courts, D35)
+- [x] Corrections and last-minute changes (Last-minute changes)
+- [x] Flags inbox and oversight dashboard (`Floor Board`) with estimated finish times (Oversight dashboard)
+- [x] Paper check via short match codes (`A-12`) or division grid click on printed sheets (Paper record, D6, D43)
+- [x] Head-table awards overview with confirmed and pending placings for individual and team divisions (plus optional Spirit / *Kantosho* award)
+- [x] Spreadsheet export templates (D17)
 
-**Gate:** shadow run at a multi-court club tournament; results match the official paper record.
+**Gate:** shadow run at a multi-court club tournament; results match the official paper record *(automated 3-court LAN/USB transfer, race, and offline-force convergence gate passed in `internal/sync/phase5_gate_test.go`; physical multi-court club shadow run still pending).*
 
 ## Phase 6: Full feature set
 

@@ -57,7 +57,10 @@ func summary(v session.Summary) sessionSummary {
 type sessionDetail struct {
 	sessionSummary
 	session.Board
-	Bouts []boutDTO `json:"bouts"`
+	Bouts         []boutDTO                      `json:"bouts"`
+	MoveNotices   []session.MoveNoticeView       `json:"moveNotices,omitempty"`
+	Announcements []session.AnnouncementView     `json:"announcements,omitempty"`
+	Awards        []session.DivisionAwardSummary `json:"awards,omitempty"`
 }
 
 type createSessionCommand struct {
@@ -159,6 +162,14 @@ func statusForErrorCode(code session.ErrorCode) int {
 
 func appHandler(s *scan, host, path string, prefs settings, configErr error, quit func(), service *session.Service) http.Handler {
 	mux := http.NewServeMux()
+	displayRegistry, lanDisplay := newAppDisplayStack(service)
+	baseQuit := quit
+	quit = func() {
+		_ = lanDisplay.Stop()
+		if baseQuit != nil {
+			baseQuit()
+		}
+	}
 	hasActiveBout := func() bool {
 		if service == nil {
 			return false
@@ -212,7 +223,7 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		sendJSON(w, http.StatusOK, sessionDetail{summary(v.Summary), v.Board, courtBouts(v)})
+		sendJSON(w, http.StatusOK, sessionDetail{summary(v.Summary), v.Board, courtBouts(v), v.MoveNotices, v.Announcements, v.Awards})
 	}
 	mux.HandleFunc("POST /api/sessions", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := parseCreateCommand(w, r)
@@ -255,7 +266,18 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			return
 		}
 		aud := exportAudience(r)
-		data, err := export.XLSXWithAudience(v, aud)
+		tplID := r.URL.Query().Get("template")
+		var data []byte
+		if tplID != "" && tplID != "standard" {
+			tpl, ok := export.FindTemplate(service.DataDir(), tplID)
+			if !ok {
+				failure(w, http.StatusBadRequest, session.CodeValidation, "Unknown export template.")
+				return
+			}
+			data, err = export.XLSXWithTemplate(v, aud, tpl)
+		} else {
+			data, err = export.XLSXWithAudience(v, aud)
+		}
 		if err != nil {
 			log.Printf("export xlsx: %v", err)
 			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate Excel workbook.")
@@ -282,7 +304,18 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			return
 		}
 		aud := exportAudience(r)
-		data, err := export.CSVWithAudience(v, aud)
+		tplID := r.URL.Query().Get("template")
+		var data []byte
+		if tplID != "" && tplID != "standard" {
+			tpl, ok := export.FindTemplate(service.DataDir(), tplID)
+			if !ok {
+				failure(w, http.StatusBadRequest, session.CodeValidation, "Unknown export template.")
+				return
+			}
+			data, err = export.CSVWithTemplate(v, aud, tpl)
+		} else {
+			data, err = export.CSVWithAudience(v, aud)
+		}
 		if err != nil {
 			log.Printf("export csv: %v", err)
 			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not generate CSV file.")
@@ -427,9 +460,10 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		sendJSON(w, http.StatusOK, projectPublicDisplay(v, r.URL.Query().Get("court")))
+		sendJSON(w, http.StatusOK, projectPublicDisplayWithScope(v, r.URL.Query().Get("court"), r.URL.Query().Get("layout"), service.CourtFreshness(id), nil))
 	})
-	registerSyncRoutes(mux, service)
+	registerSyncRoutes(mux, service, displayRegistry)
+	registerFloorBoardAndDisplayRoutes(mux, service, displayRegistry, lanDisplay)
 	mux.HandleFunc("GET /api/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, err := service.Get(r.PathValue("id"))
 		finish(w, v, err)

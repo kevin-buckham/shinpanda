@@ -131,7 +131,7 @@ func TestPhase3SixCourtConvergenceGate(t *testing.T) {
 	}
 
 	// Start Main's TLS 1.3 LAN hub on loopback ephemeral port.
-	mainHub := shsync.NewSyncHub(mainDB, mainID, mainPriv, func(cid core.EntityID) (any, error) {
+	mainHub := shsync.NewSyncHub(mainDB, mainID, mainPriv, func(_ core.DeviceID, cid core.EntityID) (any, error) {
 		return map[string]string{"court": string(cid), "status": "live"}, nil
 	}, nil)
 	mainAddr, err := mainHub.Start("127.0.0.1:0", false)
@@ -445,7 +445,7 @@ func TestPhase3SixCourtConvergenceGate(t *testing.T) {
 
 func TestPhase3AdversarialDisplayIsolationAndWhiteboardDedup(t *testing.T) {
 	mainDB, mainID, mainPriv, _, courtID := openMainTestStore(t)
-	hub := shsync.NewSyncHub(mainDB, mainID, mainPriv, func(cid core.EntityID) (any, error) {
+	hub := shsync.NewSyncHub(mainDB, mainID, mainPriv, func(_ core.DeviceID, cid core.EntityID) (any, error) {
 		return map[string]string{"public": "ok", "court": string(cid)}, nil
 	}, nil)
 	addr, err := hub.Start("127.0.0.1:0", false)

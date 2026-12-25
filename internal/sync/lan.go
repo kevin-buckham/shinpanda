@@ -248,14 +248,16 @@ type ExchangeResponse struct {
 type StationSeen struct {
 	DeviceID       core.DeviceID `json:"device_id"`
 	LastSeenAt     int64         `json:"last_seen_at"`
+	LastExchangeAt int64         `json:"last_exchange_at,omitempty"`
 	LastRemoteSeq  uint64        `json:"last_remote_seq"`
 	HandoffPending bool          `json:"handoff_pending,omitempty"`
 	HandoffCourtID core.EntityID `json:"handoff_court_id,omitempty"`
 	RemoteAddr     string        `json:"remote_addr,omitempty"`
 }
 
-// DisplayProjectionFunc builds the minimized public display payload for a court.
-type DisplayProjectionFunc func(courtID core.EntityID) (any, error)
+// DisplayProjectionFunc builds the minimized public display payload for an
+// authenticated viewer device and optional requested court.
+type DisplayProjectionFunc func(viewerDevice core.DeviceID, courtID core.EntityID) (any, error)
 
 // SyncHub hosts the dedicated TLS 1.3 LAN sync server for one Main (or promoted Standby) session.
 type SyncHub struct {
@@ -455,10 +457,18 @@ func (h *SyncHub) PendingPairings() []PendingPair {
 // StationsSeen returns a snapshot of connected station telemetry.
 func (h *SyncHub) StationsSeen() map[core.DeviceID]StationSeen {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	out := make(map[core.DeviceID]StationSeen, len(h.stationsSeen))
 	for id, st := range h.stationsSeen {
 		out[id] = *st
+	}
+	h.mu.Unlock()
+	// Filter persisted fork isolation outside h.mu so a station forked by ANY
+	// peer exchange or USB pack NEVER reports as fresh!
+	for id, st := range out {
+		if forked, err := h.store.IsDeviceForked(id); err != nil || forked {
+			st.LastExchangeAt = 0
+			out[id] = st
+		}
 	}
 	return out
 }
@@ -1023,7 +1033,35 @@ func (h *SyncHub) handleExchange(w http.ResponseWriter, r *http.Request) {
 		seen = &StationSeen{DeviceID: dev}
 		h.stationsSeen[dev] = seen
 	}
-	seen.LastSeenAt = time.Now().UnixMilli()
+	// Clear LastExchangeAt for EVERY forked device discovered in this exchange
+	// (including third-party stations whose fork was surfaced by dev's sync).
+	for fdev := range forkSet {
+		if other := h.stationsSeen[fdev]; other != nil {
+			other.LastExchangeAt = 0
+		}
+	}
+	for _, fr := range report.Forks {
+		if other := h.stationsSeen[fr.Device]; other != nil {
+			other.LastExchangeAt = 0
+		}
+	}
+	nowSeen := time.Now().UnixMilli()
+	seen.LastSeenAt = nowSeen
+	devForked, ferr := h.store.IsDeviceForked(dev)
+	reportHasDevFork := false
+	for _, fr := range report.Forks {
+		if fr.Device == dev {
+			reportHasDevFork = true
+			break
+		}
+	}
+	// Fail-closed freshness: NEVER refresh LastExchangeAt for a forked station
+	// (whether detected by DetectForks, ImportVerified, or persisted in forked_devices)!
+	if ferr == nil && !devForked && !forkSet[dev] && !reportHasDevFork {
+		seen.LastExchangeAt = nowSeen
+	} else {
+		seen.LastExchangeAt = 0
+	}
 	seen.LastRemoteSeq = req.SyncState.Vector[dev]
 	seen.RemoteAddr = r.RemoteAddr
 	if report.Inserted > 0 {
@@ -1137,9 +1175,9 @@ func (h *SyncHub) handleDisplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	courtID := core.EntityID(r.URL.Query().Get("court"))
-	proj, err := h.displayFunc(courtID)
+	proj, err := h.displayFunc(dev, courtID)
 	if err != nil {
-		writeSyncError(w, http.StatusBadRequest, err.Error())
+		writeSyncError(w, http.StatusServiceUnavailable, "display feed unavailable")
 		return
 	}
 	writeSyncJSON(w, http.StatusOK, proj)

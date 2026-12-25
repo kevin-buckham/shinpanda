@@ -59,6 +59,7 @@ type ScheduledMatch struct {
 
 	ScheduledMatchDefinition
 	BoutParticipants
+	OwnerGeneration     EventID
 	Called              bool
 	ParticipantConflict bool
 	RedBye, WhiteBye    bool // Effective byes, including a winner feed from an empty branch.
@@ -172,7 +173,7 @@ func (s *TournamentState) scheduledBout(id EntityID, e Event) (Match, error) {
 	if pair.RedID == pair.WhiteID || s.Competitors[pair.RedID].ID == "" || s.Competitors[pair.WhiteID].ID == "" {
 		return Match{}, fmt.Errorf("scheduled match requires two identified competitors")
 	}
-	return Match{ID: id, StageID: p.StageID, CourtID: p.CourtID, Round: p.Round, MatchCode: p.MatchCode, RedID: pair.RedID, WhiteID: pair.WhiteID, Called: p.Called}, nil
+	return Match{ID: id, StageID: p.StageID, CourtID: p.CourtID, OwnerGeneration: p.OwnerGeneration, Round: p.Round, MatchCode: p.MatchCode, RedID: pair.RedID, WhiteID: pair.WhiteID, Called: p.Called}, nil
 }
 
 // Feed definitions reject cycles before refreshing dependent pairings.

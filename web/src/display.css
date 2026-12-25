@@ -994,6 +994,283 @@ body {
   box-shadow: inset 0 0 0 1.5px #48566e;
 }
 
+/* Phase 4: Announcements, Move Notices, Hall Overview, Brackets/Pools, Results & 4-Digit Pairing */
+.tv-announcement-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 1.1rem;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #b8892c, #8c651c);
+  color: #ffffff;
+  font-size: clamp(1rem, 1.8vw, 1.65rem);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+.tv-announcement-tag {
+  font-size: 0.72em;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.tv-move-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  background: rgba(41, 83, 158, 0.28);
+  border: 1px solid rgba(124, 166, 240, 0.42);
+  color: #eaf1ff;
+  font-size: clamp(0.88rem, 1.35vw, 1.18rem);
+  font-weight: 700;
+}
+.style-ajkf .tv-move-strip {
+  background: #e9eff9;
+  color: #18202e;
+  border-color: #9ab3d8;
+}
+
+/* Hall Overview Multi-Court Grid */
+.tv-hall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+}
+.tv-hall-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+.style-ajkf .tv-hall-card {
+  background: #ffffff;
+  border-color: #c5beb0;
+  color: #18202e;
+}
+.tv-hall-card.stale {
+  border-color: #e6a83a;
+}
+.tv-hall-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  padding-bottom: 0.4rem;
+}
+.tv-hall-head h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.2vw, 1.9rem);
+}
+.tv-hall-div {
+  font-size: clamp(0.82rem, 1.2vw, 1.05rem);
+  opacity: 0.78;
+  font-weight: 700;
+}
+.tv-hall-live {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.tv-hall-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: clamp(1rem, 1.6vw, 1.45rem);
+  font-weight: 800;
+}
+.tv-hall-score {
+  font-size: 1.15em;
+  font-variant-numeric: tabular-nums;
+  padding: 0.12rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.style-ajkf .tv-hall-score {
+  background: #f0ebe0;
+}
+.tv-hall-next {
+  font-size: clamp(0.86rem, 1.25vw, 1.1rem);
+  opacity: 0.9;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.tv-hall-stale-note {
+  color: #ffd07a;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+.style-ajkf .tv-hall-stale-note {
+  color: #8f4f00;
+}
+.tv-hall-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+/* Bracket & Pool Board View */
+.tv-board-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.tv-board-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+.tv-board-head h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 2.3vw, 2rem);
+}
+.tv-bracket-rounds {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(250px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.tv-bracket-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.tv-bracket-col h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+.tv-bracket-node {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.style-ajkf .tv-bracket-node {
+  background: #ffffff;
+  border-color: #c5beb0;
+  color: #18202e;
+}
+.tv-bracket-node.active {
+  border-color: #d9a441;
+  box-shadow: 0 0 0 1px #d9a441;
+}
+.tv-bracket-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  opacity: 0.72;
+}
+.tv-bracket-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.tv-bracket-row.winner {
+  font-weight: 900;
+  color: #ffd57a;
+}
+.style-ajkf .tv-bracket-row.winner {
+  color: #8f2424;
+}
+
+/* Results & Awards Board View */
+.tv-awards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 1rem;
+  flex: 1;
+  align-content: start;
+  overflow: auto;
+}
+.tv-award-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.style-ajkf .tv-award-card {
+  background: #ffffff;
+  border-color: #c5beb0;
+  color: #18202e;
+}
+.tv-award-card h2 {
+  margin: 0;
+  font-size: clamp(1.2rem, 2vw, 1.75rem);
+}
+.tv-award-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: clamp(1rem, 1.6vw, 1.45rem);
+  padding: 0.25rem 0;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+}
+.tv-award-row strong {
+  font-weight: 800;
+}
+.tv-award-spirit {
+  margin-top: 0.25rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(217, 164, 65, 0.18);
+  font-size: clamp(0.92rem, 1.3vw, 1.2rem);
+}
+
+/* 4-Digit Remote TV Pairing Screen */
+.tv-pair-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1rem;
+  padding: 2rem;
+}
+.tv-pair-code {
+  font-size: clamp(4.5rem, 14vw, 11rem);
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  padding: 0.4rem 1.6rem;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 2px solid rgba(217, 164, 65, 0.65);
+  color: #ffe299;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 780px) {
   body {
     overflow: auto;

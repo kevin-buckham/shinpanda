@@ -420,6 +420,22 @@ func (s *Store) RecordFork(rec ForkRecord) error {
 	return commit(tx)
 }
 
+// IsDeviceForked reports whether dev is currently isolated in forked_devices.
+func (s *Store) IsDeviceForked(dev core.DeviceID) (bool, error) {
+	if dev == "" {
+		return false, nil
+	}
+	var found int
+	err := s.db.QueryRow("SELECT 1 FROM forked_devices WHERE device=? LIMIT 1", string(dev)).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("query forked device %s: %w", dev, err)
+	}
+	return true, nil
+}
+
 // Forks returns all persisted fork records in detection order.
 func (s *Store) Forks() ([]ForkRecord, error) {
 	rows, err := s.db.Query("SELECT device, seq, reason, event_json, detected_at FROM forks ORDER BY id")

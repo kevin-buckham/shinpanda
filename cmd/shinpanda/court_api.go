@@ -57,41 +57,43 @@ type historyDTO struct {
 }
 
 type boutDTO struct {
-	AllowDraw       bool             `json:"allowDraw"`
-	IsTeam          bool             `json:"isTeam,omitempty"`
-	EnchoSeconds    int              `json:"enchoSeconds"`
-	EnchoLimit      int              `json:"enchoLimit"`
-	IpponToWin      int              `json:"ipponToWin"`
-	KikenIppon      *int             `json:"kikenIppon,omitempty"`
-	OutcomeKind     core.OutcomeKind `json:"outcomeKind,omitempty"`
-	KikenCause      core.KikenCause  `json:"kikenCause,omitempty"`
-	AffectedSide    string           `json:"affectedSide,omitempty"`
-	DurationSeconds int              `json:"durationSeconds"`
-	LatestInitials  string           `json:"latestInitials,omitempty"`
-	Flags           []string         `json:"flags,omitempty"`
-	ID              string           `json:"id"`
-	StartEvent      string           `json:"startEvent,omitempty"`
-	MatchCode       string           `json:"matchCode,omitempty"`
-	RedID           string           `json:"redID,omitempty"`
-	WhiteID         string           `json:"whiteID,omitempty"`
-	Red             string           `json:"red"`
-	White           string           `json:"white"`
-	RedPoints       int              `json:"redPoints"`
-	WhitePoints     int              `json:"whitePoints"`
-	RawRedPoints    int              `json:"rawRedPoints"`
-	RawWhitePoints  int              `json:"rawWhitePoints"`
-	RedHansoku      int              `json:"redHansoku"`
-	WhiteHansoku    int              `json:"whiteHansoku"`
-	Encho           int              `json:"encho"`
-	Marks           []markDTO        `json:"marks"`
-	Winner          string           `json:"winner"`
-	Initials        string           `json:"initials"`
-	ScoreKnown      bool             `json:"scoreKnown"`
-	Revision        string           `json:"revision"`
-	PaperVerified   bool             `json:"paperVerified,omitempty"`
-	PaperVerifiedBy string           `json:"paperVerifiedBy,omitempty"`
-	PaperNote       string           `json:"paperNote,omitempty"`
-	History         []historyDTO     `json:"history"`
+	AllowDraw            bool             `json:"allowDraw"`
+	IsTeam               bool             `json:"isTeam,omitempty"`
+	EnchoSeconds         int              `json:"enchoSeconds"`
+	EnchoLimit           int              `json:"enchoLimit"`
+	IpponToWin           int              `json:"ipponToWin"`
+	KikenIppon           *int             `json:"kikenIppon,omitempty"`
+	OutcomeKind          core.OutcomeKind `json:"outcomeKind,omitempty"`
+	KikenCause           core.KikenCause  `json:"kikenCause,omitempty"`
+	AffectedSide         string           `json:"affectedSide,omitempty"`
+	DurationSeconds      int              `json:"durationSeconds"`
+	LatestInitials       string           `json:"latestInitials,omitempty"`
+	Flags                []string         `json:"flags,omitempty"`
+	ID                   string           `json:"id"`
+	StartEvent           string           `json:"startEvent,omitempty"`
+	MatchCode            string           `json:"matchCode,omitempty"`
+	RedID                string           `json:"redID,omitempty"`
+	WhiteID              string           `json:"whiteID,omitempty"`
+	Red                  string           `json:"red"`
+	White                string           `json:"white"`
+	RedPoints            int              `json:"redPoints"`
+	WhitePoints          int              `json:"whitePoints"`
+	RawRedPoints         int              `json:"rawRedPoints"`
+	RawWhitePoints       int              `json:"rawWhitePoints"`
+	RedHansoku           int              `json:"redHansoku"`
+	WhiteHansoku         int              `json:"whiteHansoku"`
+	Encho                int              `json:"encho"`
+	Marks                []markDTO        `json:"marks"`
+	Winner               string           `json:"winner"`
+	Initials             string           `json:"initials"`
+	ScoreKnown           bool             `json:"scoreKnown"`
+	Revision             string           `json:"revision"`
+	PaperVerified        bool             `json:"paperVerified,omitempty"`
+	PaperVerifiedBy      string           `json:"paperVerifiedBy,omitempty"`
+	PaperNote            string           `json:"paperNote,omitempty"`
+	InterruptedTakeover  bool             `json:"interruptedTakeover,omitempty"`
+	InterruptedFromCourt string           `json:"interruptedFromCourt,omitempty"`
+	History              []historyDTO     `json:"history"`
 }
 
 func eventRef(id core.EventID) string {
@@ -203,9 +205,10 @@ func projectBout(b session.Bout) boutDTO {
 		RedPoints: redPoints, WhitePoints: whitePoints,
 		RawRedPoints: redPoints, RawWhitePoints: whitePoints,
 		RedHansoku: m.Score.RedHansoku, WhiteHansoku: m.Score.WhiteHansoku, Encho: m.Score.Encho,
-		PaperVerified:   m.Result != nil && m.ResultEvent.Valid() && m.PaperVerifiedResult == m.ResultEvent,
-		PaperVerifiedBy: m.PaperVerifiedBy,
-		PaperNote:       m.PaperVerifiedNote,
+		PaperVerified:       m.Result != nil && m.ResultEvent.Valid() && m.PaperVerifiedResult == m.ResultEvent,
+		PaperVerifiedBy:     m.PaperVerifiedBy,
+		PaperNote:           m.PaperVerifiedNote,
+		InterruptedTakeover: m.InterruptedTakeover,
 	}
 	if m.Rules != nil {
 		row.AllowDraw = m.Rules.Tie.AllowHikiwake
@@ -273,7 +276,11 @@ func projectBout(b session.Bout) boutDTO {
 func courtBouts(v session.View) []boutDTO {
 	out := make([]boutDTO, 0, len(v.History)+1)
 	if v.Active != nil {
-		out = append(out, projectBout(*v.Active))
+		dto := projectBout(*v.Active)
+		if v.Active.Match.InterruptedFromCourt != "" {
+			dto.InterruptedFromCourt = v.Courts[v.Active.Match.InterruptedFromCourt]
+		}
+		out = append(out, dto)
 	}
 	for _, b := range v.History {
 		out = append(out, projectBout(b))

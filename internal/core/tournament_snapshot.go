@@ -89,8 +89,22 @@ func cloneTournamentState(s TournamentState) TournamentState {
 	}
 	out.ReviewInbox = slices.Clone(s.ReviewInbox)
 	out.AdoptedSources = maps.Clone(s.AdoptedSources)
+	if s.PendingTransfers != nil {
+		out.PendingTransfers = make(map[EntityID]PendingTransfer, len(s.PendingTransfers))
+		for id, tr := range s.PendingTransfers {
+			tr.MatchIDs = slices.Clone(tr.MatchIDs)
+			tr.ExpectedGenerations = maps.Clone(tr.ExpectedGenerations)
+			tr.MatchStatuses = maps.Clone(tr.MatchStatuses)
+			tr.DeclineReasons = maps.Clone(tr.DeclineReasons)
+			out.PendingTransfers[id] = tr
+		}
+	}
+	out.MoveNotices = slices.Clone(s.MoveNotices)
+	out.Announcements = maps.Clone(s.Announcements)
+	out.SpiritAwards = maps.Clone(s.SpiritAwards)
 	out.cutoffs = s.cutoffs.clone()
 	out.emittedCutoffs = nil
+	out.discoverForceCands = false
 	out.Dojos = maps.Clone(s.Dojos)
 	out.Courts = maps.Clone(s.Courts)
 	if s.Competitors != nil {

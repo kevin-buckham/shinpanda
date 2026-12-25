@@ -186,6 +186,16 @@ type authorityCutoffs struct {
 	// explicitly reassigned via CourtDeviceChanged, so a slow-clock delayed
 	// DeviceInviteClaimed can never preempt Main's reassignment.
 	supersededAssignments map[courtAssignKey]bool
+	// matchForceCutoffs records the highest allowed sequence for a source court
+	// device on a specific (matchID, pre-force OwnerGeneration) when Main emits
+	// OwnershipForced, preventing offline earlier-HLC results from beating a force.
+	matchForceCutoffs map[matchForceCutoffKey]uint64
+}
+
+type matchForceCutoffKey struct {
+	matchID         EntityID
+	ownerGeneration EventID
+	device          DeviceID
 }
 
 type courtAssignKey struct {
@@ -242,7 +252,26 @@ func (c authorityCutoffs) clone() authorityCutoffs {
 			out.supersededAssignments[k] = v
 		}
 	}
+	if len(c.matchForceCutoffs) > 0 {
+		out.matchForceCutoffs = make(map[matchForceCutoffKey]uint64, len(c.matchForceCutoffs))
+		for k, v := range c.matchForceCutoffs {
+			out.matchForceCutoffs[k] = v
+		}
+	}
 	return out
+}
+
+func (c *authorityCutoffs) setMatchForceCutoff(matchID EntityID, gen EventID, dev DeviceID, throughSeq uint64) {
+	if !matchID.Valid() || dev == "" {
+		return
+	}
+	if c.matchForceCutoffs == nil {
+		c.matchForceCutoffs = map[matchForceCutoffKey]uint64{}
+	}
+	key := matchForceCutoffKey{matchID: matchID, ownerGeneration: gen, device: dev}
+	if existing, ok := c.matchForceCutoffs[key]; !ok || throughSeq < existing {
+		c.matchForceCutoffs[key] = throughSeq
+	}
 }
 
 func (c *authorityCutoffs) setMainCutoff(tenure EventID, dev DeviceID, throughSeq uint64, enforce bool) {

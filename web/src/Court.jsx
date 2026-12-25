@@ -1052,6 +1052,16 @@ export function Court({
 
   return (
     <article className="court-card">
+      {b.interruptedTakeover && (
+        <div className="warn-box" role="status" style={{ marginBottom: '0.75rem' }}>
+          <strong>
+            Moved here mid-bout from{' '}
+            {b.interruptedFromCourt || 'another court'}
+          </strong>{' '}
+          — existing marks and score were preserved. Confirm the score matches
+          the floor before recording new marks.
+        </div>
+      )}
       <div className="row spread court-header">
         <div>
           <h2>

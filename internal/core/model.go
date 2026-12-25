@@ -235,6 +235,9 @@ type Match struct {
 	Corrections                                  []ScoreCorrection
 	LiveScore                                    BoutScore // Tally from point, penalty and extension events before confirmation.
 	ID, StageID, PoolID, CourtID, RedID, WhiteID EntityID
+	OwnerGeneration                              EventID
+	InterruptedTakeover                          bool
+	InterruptedFromCourt                         EntityID
 	Round                                        int
 	Called, Started, KeepOrder                   bool
 	Score                                        BoutScore
@@ -251,35 +254,40 @@ type TournamentState struct {
 	OmittedMatches   map[EntityID]bool
 	PoolExclusions   map[EntityID][]EntityID
 
-	changedMatches  map[EntityID]struct{} // Set only while collecting durable projection updates.
-	deletedMatches  bool                  // True when the latest admitted event removed a match.
-	Clearances      map[EntityID]EventID
-	Encounters      map[EntityID]TeamEncounterDefinition
-	Representatives map[EntityID][]BoutParticipants
-	TeamBouts       map[EntityID]EntityID
-	TeamForfeits    map[EntityID]TeamBout
-	TeamRemainders  map[EntityID]TeamRemainder
-	TeamCalls       map[EntityID]bool
-	LatePlacements  []LatePlacement
-	Authority       TableAuthority
-	Devices         map[DeviceID]DeviceEnrollment
-	Invites         map[EntityID]IssuedInvite
-	ReviewInbox     []InboxItem
-	AdoptedSources  map[string]EventID
-	cutoffs         authorityCutoffs
-	emittedCutoffs  *authorityCutoffs // Populated only during pre-pass to record valid cutoffs without retaining invalidated ones.
-	Schedule        map[EntityID]ScheduledMatch
-	Lineups         map[EntityID]TeamLineup
-	Pools           map[EntityID]Pool
-	Tournament      Tournament
-	Dojos           map[EntityID]Dojo
-	Courts          map[EntityID]Court
-	Competitors     map[EntityID]Competitor
-	Divisions       map[EntityID]Division
-	Stages          map[EntityID]Stage
-	Teams           map[EntityID]Team
-	Matches         map[EntityID]Match
-	Diagnostics     []Diagnostic
+	changedMatches     map[EntityID]struct{} // Set only while collecting durable projection updates.
+	deletedMatches     bool                  // True when the latest admitted event removed a match.
+	Clearances         map[EntityID]EventID
+	Encounters         map[EntityID]TeamEncounterDefinition
+	Representatives    map[EntityID][]BoutParticipants
+	TeamBouts          map[EntityID]EntityID
+	TeamForfeits       map[EntityID]TeamBout
+	TeamRemainders     map[EntityID]TeamRemainder
+	TeamCalls          map[EntityID]bool
+	LatePlacements     []LatePlacement
+	Authority          TableAuthority
+	Devices            map[DeviceID]DeviceEnrollment
+	Invites            map[EntityID]IssuedInvite
+	ReviewInbox        []InboxItem
+	AdoptedSources     map[string]EventID
+	PendingTransfers   map[EntityID]PendingTransfer
+	MoveNotices        []CourtMoveNotice
+	Announcements      map[EntityID]Announcement
+	SpiritAwards       map[EntityID]SpiritAward
+	cutoffs            authorityCutoffs
+	emittedCutoffs     *authorityCutoffs // Populated only during pre-pass to record valid cutoffs without retaining invalidated ones.
+	discoverForceCands bool              // True only during Pass 1 of refineForceCutoffs to propose candidate cutoffs before Pass 2 validates them.
+	Schedule           map[EntityID]ScheduledMatch
+	Lineups            map[EntityID]TeamLineup
+	Pools              map[EntityID]Pool
+	Tournament         Tournament
+	Dojos              map[EntityID]Dojo
+	Courts             map[EntityID]Court
+	Competitors        map[EntityID]Competitor
+	Divisions          map[EntityID]Division
+	Stages             map[EntityID]Stage
+	Teams              map[EntityID]Team
+	Matches            map[EntityID]Match
+	Diagnostics        []Diagnostic
 }
 
 // MatchRef identifies the subject of a match action.

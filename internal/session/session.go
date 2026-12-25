@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net/url"
 	"os"
@@ -63,10 +64,18 @@ type Bout struct {
 type View struct {
 	Board
 	Summary
-	Active      *Bout
-	ActiveBouts map[core.EntityID]*Bout  `json:"-"`
-	Courts      map[core.EntityID]string `json:"-"`
-	History     []Bout
+	Active        *Bout
+	ActiveBouts   map[core.EntityID]*Bout  `json:"-"`
+	Courts        map[core.EntityID]string `json:"-"`
+	History       []Bout
+	MoveNotices   []MoveNoticeView       `json:"moveNotices,omitempty"`
+	Announcements []AnnouncementView     `json:"announcements,omitempty"`
+	Awards        []DivisionAwardSummary `json:"awards,omitempty"`
+}
+
+// DataDir returns the local directory storing session logs and settings.
+func (s *Service) DataDir() string {
+	return s.dir
 }
 
 // Service opens the local catalog and serializes court operations across browser windows.
@@ -728,7 +737,26 @@ func (s *Service) Get(id string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return l.view()
+	v, err := l.view()
+	if err != nil {
+		return View{}, err
+	}
+	// If this session has open incoming transfer requests targeting a court owned
+	// by this laptop (e.g. after restart or USB import), reconcile asynchronously
+	// outside s.mu without mutating inside the read transaction!
+	if st, serr := l.state(); serr == nil {
+		for _, tr := range st.PendingTransfers {
+			if !tr.Closed && st.Courts[tr.FromCourtID].DeviceID == l.device {
+				go func(sid string) {
+					if _, rerr := s.ReconcilePendingTransfers(sid); rerr != nil {
+						log.Printf("reconcile pending transfers for %s: %v", sid, rerr)
+					}
+				}(id)
+				break
+			}
+		}
+	}
+	return v, nil
 }
 
 func (s *Service) change(id string, fn func(*local) error) (View, error) {
@@ -800,6 +828,46 @@ func (l *local) view() (View, error) {
 	}
 	board, labels := boardAndLabelsFor(st)
 	v.Board = board
+	v.Awards = buildDivisionAwards(st, board, labels)
+	for _, id := range slices.Sorted(maps.Keys(st.Announcements)) {
+		a := st.Announcements[id]
+		if !a.Active || strings.TrimSpace(a.Text) == "" {
+			continue
+		}
+		v.Announcements = append(v.Announcements, AnnouncementView{
+			ID:              a.ID,
+			Text:            a.Text,
+			TargetCourtID:   a.TargetCourtID,
+			TargetCourtName: st.Courts[a.TargetCourtID].Name,
+			UpdatedAtMs:     a.UpdatedAt.Wall,
+		})
+	}
+	queueCodes := make(map[core.EntityID]string, len(board.Queue))
+	for _, q := range board.Queue {
+		if q.MatchCode != "" {
+			queueCodes[q.ID] = q.MatchCode
+		}
+	}
+	for i := len(st.MoveNotices) - 1; i >= 0 && len(v.MoveNotices) < 20; i-- {
+		mn := st.MoveNotices[i]
+		code := mn.MatchCode
+		if code == "" {
+			code = queueCodes[mn.MatchID]
+		}
+		v.MoveNotices = append(v.MoveNotices, MoveNoticeView{
+			EventID:       mn.EventID.String(),
+			MatchID:       mn.MatchID,
+			MatchCode:     code,
+			FromCourtID:   mn.FromCourtID,
+			FromCourtName: st.Courts[mn.FromCourtID].Name,
+			ToCourtID:     mn.ToCourtID,
+			ToCourtName:   st.Courts[mn.ToCourtID].Name,
+			Operator:      mn.Operator,
+			Forced:        mn.Forced,
+			Interrupted:   mn.Interrupted,
+			TimestampMs:   mn.HLC.Wall,
+		})
+	}
 	v.Total = len(v.Queue)
 	freeStage := stable(l.id, "stage")
 	for id, m := range st.Matches {
@@ -823,7 +891,7 @@ func (l *local) view() (View, error) {
 		}
 		if m.Result == nil {
 			boutCopy := b
-			if _, exists := v.ActiveBouts[m.CourtID]; !exists {
+			if existing := v.ActiveBouts[m.CourtID]; existing == nil || core.CompareEventOrder(m.StartHLC, m.StartEvent, existing.Match.StartHLC, existing.Match.StartEvent) > 0 {
 				v.ActiveBouts[m.CourtID] = &boutCopy
 			}
 			// Only track active bouts owned by this desk's court so multi-court
@@ -831,8 +899,7 @@ func (l *local) view() (View, error) {
 			if m.CourtID != courtID {
 				continue
 			}
-			// If a merged or recovered log ever has two unconfirmed active bouts on
-			// one court, show the most recently started one instead of locking out the desk.
+			// Use the exact same deterministic selection rule as ActiveBouts.
 			if v.Active == nil || core.CompareEventOrder(m.StartHLC, m.StartEvent, v.Active.Match.StartHLC, v.Active.Match.StartEvent) > 0 {
 				v.Active = &boutCopy
 				v.ActiveBout = b.ID

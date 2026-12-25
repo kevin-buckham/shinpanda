@@ -3,7 +3,7 @@ package core
 // ReducerVersion identifies the canonical event-replay semantics supported by
 // this build. Sync handshakes and packs refuse incompatible reducer versions
 // in plain language instead of silently diverging.
-const ReducerVersion = 2
+const ReducerVersion = 3
 
 // EventType identifies the kind of change recorded in an event.
 type EventType string
@@ -76,9 +76,11 @@ const (
 	DrawDiscarded        EventType = "DrawDiscarded"
 	PaperVerified        EventType = "PaperVerified"
 
-	CheckIn      EventType = "CheckIn"
-	NoShowCalled EventType = "NoShowCalled"
-	Note         EventType = "Note"
+	CheckIn               EventType = "CheckIn"
+	NoShowCalled          EventType = "NoShowCalled"
+	Note                  EventType = "Note"
+	AnnouncementPublished EventType = "AnnouncementPublished"
+	SpiritAwardRecorded   EventType = "SpiritAwardRecorded"
 )
 
 // Known reports whether this version recognizes the event type.
@@ -91,7 +93,7 @@ func (t EventType) Known() bool {
 		MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken,
 		CompetitorEdited, CompetitorWithdrawn, Substitution, ParticipantCorrected, ResultVoided,
 		BoutStartCancelled, DrawDiscarded, PaperVerified,
-		CheckIn, NoShowCalled, Note:
+		CheckIn, NoShowCalled, Note, AnnouncementPublished, SpiritAwardRecorded:
 		return true
 	default:
 		return false

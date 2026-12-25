@@ -19,10 +19,11 @@ type ConsolationRules struct {
 // MedicalClearance records the court or main table's report of a doctor's
 // clearance for a specific injury. The signed envelope identifies the recorder.
 type MedicalClearance struct {
-	MatchID      EntityID `json:"match_id"`
-	CompetitorID EntityID `json:"competitor_id"`
-	InjuryEvent  EventID  `json:"injury_event"`
-	Assignment   EventID  `json:"assignment,omitzero"`
+	MatchID         EntityID `json:"match_id"`
+	CompetitorID    EntityID `json:"competitor_id"`
+	InjuryEvent     EventID  `json:"injury_event"`
+	Assignment      EventID  `json:"assignment,omitzero"`
+	OwnerGeneration EventID  `json:"owner_generation,omitzero"`
 }
 
 func (s *TournamentState) clearInjury(e Event, main DeviceID) error {
@@ -55,6 +56,16 @@ func (s *TournamentState) clearInjury(e Event, main DeviceID) error {
 		}
 		if s.Tournament.ProtocolVersion >= 2 && (!p.Assignment.Valid() || p.Assignment != court.AssignmentEvent) {
 			reason := "Stale court assignment on medical clearance"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+		if s.matchForceCutOff(m.ID, m.OwnerGeneration, e.ID.Device, e.ID.Seq) {
+			reason := "Match was moved by forced transfer; medical clearance exceeded cutoff"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+		if m.OwnerGeneration.Valid() && p.OwnerGeneration != m.OwnerGeneration {
+			reason := "Stale match ownership generation on medical clearance"
 			s.recordInbox(e, m.ID, m.CourtID, reason)
 			return fmt.Errorf("%s", reason)
 		}
