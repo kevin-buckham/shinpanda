@@ -72,6 +72,25 @@ func cloneTournamentState(s TournamentState) TournamentState {
 			out.Pools[id] = p
 		}
 	}
+	out.Authority = s.Authority.clone()
+	if s.Devices != nil {
+		out.Devices = make(map[DeviceID]DeviceEnrollment, len(s.Devices))
+		for id, dev := range s.Devices {
+			dev.PublicKey = slices.Clone(dev.PublicKey)
+			out.Devices[id] = dev
+		}
+	}
+	if s.Invites != nil {
+		out.Invites = make(map[EntityID]IssuedInvite, len(s.Invites))
+		for id, inv := range s.Invites {
+			inv.Invite.InviteKey = slices.Clone(inv.Invite.InviteKey)
+			out.Invites[id] = inv
+		}
+	}
+	out.ReviewInbox = slices.Clone(s.ReviewInbox)
+	out.AdoptedSources = maps.Clone(s.AdoptedSources)
+	out.cutoffs = s.cutoffs.clone()
+	out.emittedCutoffs = nil
 	out.Dojos = maps.Clone(s.Dojos)
 	out.Courts = maps.Clone(s.Courts)
 	if s.Competitors != nil {

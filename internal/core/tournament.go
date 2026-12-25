@@ -14,8 +14,32 @@ func FoldTournament(log *Log, main DeviceID) TournamentState {
 }
 
 func replayTournament(log *Log, main DeviceID, receipts appliedRequests, edits fieldHistory) TournamentState {
-	state := TournamentState{
+	ordered := log.Ordered()
+	cutoffs := discoverAuthorityCutoffs(ordered, main, log.keys)
+	state := newTournamentState(main, cutoffs)
+	for _, event := range ordered {
+		scoped := state.Tournament.ProtocolVersion >= 2
+		duplicate, err := receipts.duplicateScoped(event, scoped)
+		if !duplicate {
+			err = state.applyVerified(event, state.Authority.Main, edits, log.keys)
+			if err == nil {
+				receipts.recordScoped(event, state.Tournament.ProtocolVersion >= 2)
+			}
+		}
+		if err != nil {
+			state.Diagnostics = append(state.Diagnostics, Diagnostic{event.ID, err.Error()})
+		}
+	}
+	return state
+}
+
+func newTournamentState(main DeviceID, cutoffs authorityCutoffs) TournamentState {
+	return TournamentState{
 		Authority:       TableAuthority{Main: main},
+		Devices:         make(map[DeviceID]DeviceEnrollment),
+		Invites:         make(map[EntityID]IssuedInvite),
+		AdoptedSources:  make(map[string]EventID),
+		cutoffs:         cutoffs.clone(),
 		Clearances:      make(map[EntityID]EventID),
 		Encounters:      make(map[EntityID]TeamEncounterDefinition),
 		Representatives: make(map[EntityID][]BoutParticipants),
@@ -34,19 +58,48 @@ func replayTournament(log *Log, main DeviceID, receipts appliedRequests, edits f
 		Teams:           make(map[EntityID]Team),
 		Matches:         make(map[EntityID]Match),
 	}
-	for _, event := range log.Ordered() {
-		duplicate, err := receipts.duplicate(event)
-		if !duplicate {
-			err = state.applyVerified(event, state.Authority.Main, edits, log.keys)
-			if err == nil {
-				receipts.record(event)
+}
+
+func isAuthorityPrePassEvent(t EventType) bool {
+	switch t {
+	case TournamentCreated, DeviceEnrolled, DeviceInviteIssued, DeviceInviteClaimed,
+		BackupMainDesignated, MainChanged, CourtDefined, CourtDeviceChanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// discoverAuthorityCutoffs executes a deterministic 2-pass authority pre-pass
+// over canonically ordered events. Pass 2 collects ONLY cutoffs emitted by
+// transitions that actually succeeded under Pass 1's cutoffs, ensuring no
+// invalidated intermediate transition can leave behind a stale cutoff.
+func discoverAuthorityCutoffs(ordered []Event, main DeviceID, keys KeyRing) authorityCutoffs {
+	run := func(initial authorityCutoffs) authorityCutoffs {
+		s := newTournamentState(main, initial)
+		emitted := authorityCutoffs{}
+		s.emittedCutoffs = &emitted
+		receipts := appliedRequests{}
+		for _, e := range ordered {
+			if !isAuthorityPrePassEvent(e.Type) {
+				continue
+			}
+			scoped := s.Tournament.ProtocolVersion >= 2
+			dup, err := receipts.duplicateScoped(e, scoped)
+			if dup || err != nil {
+				continue
+			}
+			if err := s.applyVerified(e, s.Authority.Main, fieldHistory{}, keys); err == nil {
+				receipts.recordScoped(e, s.Tournament.ProtocolVersion >= 2)
 			}
 		}
-		if err != nil {
-			state.Diagnostics = append(state.Diagnostics, Diagnostic{event.ID, err.Error()})
-		}
+		return emitted
 	}
-	return state
+	pass1 := run(authorityCutoffs{})
+	if len(pass1.mainCutoffs) == 0 && len(pass1.courtCutoffs) == 0 && len(pass1.deviceCutoffs) == 0 && len(pass1.roleCutoffs) == 0 && len(pass1.supersededAssignments) == 0 {
+		return pass1
+	}
+	return run(pass1)
 }
 
 func (s *TournamentState) apply(e Event, main DeviceID, edits fieldHistory) error {
@@ -57,12 +110,20 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 	if s.Tournament.ID == "" && e.Type != TournamentCreated {
 		return fmt.Errorf("tournament must be created first")
 	}
-	if e.Supersedes != nil && !isResultEvent(e.Type) && e.Type != ScorecardCorrected {
+	if e.Supersedes != nil && !isResultEvent(e.Type) && e.Type != ScorecardCorrected && e.Type != ResultAdopted {
 		return fmt.Errorf("unsupported correction for %s", e.Type)
 	}
 	switch e.Type {
 	case MainChanged, BackupMainDesignated:
-		return s.Authority.change(s.Tournament.ID, e, keys)
+		return s.Authority.changeChecked(s.Tournament.ID, e, keys, s)
+	case DeviceEnrolled:
+		return s.applyDeviceEnrolled(e, main)
+	case DeviceInviteIssued:
+		return s.applyInviteIssued(e, main)
+	case DeviceInviteClaimed:
+		return s.applyInviteClaimed(e)
+	case ResultAdopted:
+		return s.applyResultAdoption(e, main)
 	case TeamForfeitsConfirmed:
 		return s.confirmTeamForfeits(e)
 	case MedicalClearanceRecorded:
@@ -74,17 +135,38 @@ func (s *TournamentState) applyVerified(e Event, main DeviceID, edits fieldHisto
 		if e.ID.Device != main {
 			return fmt.Errorf("main table required for %s", e.Type)
 		}
-		return s.structure(e)
+		if s.deviceRevoked(e.ID.Device, e.ID.Seq) || s.mainCutOff(e.ID.Device, e.ID.Seq) {
+			reason := fmt.Sprintf("Main authority moved; %s exceeded handoff cutoff", e.Type)
+			s.recordInbox(e, "", "", reason)
+			return fmt.Errorf("%s", reason)
+		}
+		return s.structureWithKeys(e, keys)
 	case CompetitorRegistered, CompetitorEdited, CompetitorWithdrawn, CheckIn, TeamEdited:
-		if e.ID.Device != main && !s.courtDevice(e.ID.Device) {
-			return fmt.Errorf("roster edit requires a court or main table")
+		if s.deviceRevoked(e.ID.Device, e.ID.Seq) {
+			reason := "Revoked station attempted roster edit"
+			s.recordInbox(e, "", "", reason)
+			return fmt.Errorf("%s", reason)
+		}
+		if !s.canRegisterOrEditRoster(e, main) {
+			if e.ID.Device == main && s.mainCutOff(e.ID.Device, e.ID.Seq) {
+				reason := fmt.Sprintf("Main authority moved; %s exceeded handoff cutoff", e.Type)
+				s.recordInbox(e, "", "", reason)
+				return fmt.Errorf("%s", reason)
+			}
+			return fmt.Errorf("roster edit requires a court, helper, standby or main table")
 		}
 		return s.roster(e, edits, main)
 	case ResultCorrected, ScorecardCorrected, MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken, ResultVoided, ParticipantCorrected, BoutStartCancelled, PaperVerified:
 		return s.matchEvent(e, main)
-	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, DeviceEnrolled, NoShowCalled:
+	case SeedingOverride, OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced, Substitution, NoShowCalled:
 		return fmt.Errorf("%s has no projection in this version", e.Type)
 	case Note:
+		if s.deviceRevoked(e.ID.Device, e.ID.Seq) {
+			return fmt.Errorf("revoked station cannot record notes")
+		}
+		if s.Tournament.ProtocolVersion >= 2 && (!s.isEnrolledActive(e.ID.Device) || s.deviceRole(e.ID.Device) == RoleDisplay) {
+			return fmt.Errorf("note requires an active non-display enrolled station")
+		}
 		return nil // Notes remain in the signed history.
 	default:
 		return fmt.Errorf("unknown event type %q", e.Type)
@@ -101,6 +183,10 @@ func (s *TournamentState) courtDevice(device DeviceID) bool {
 }
 
 func (s *TournamentState) structure(e Event) error {
+	return s.structureWithKeys(e, nil)
+}
+
+func (s *TournamentState) structureWithKeys(e Event, keys KeyRing) error {
 	// Only structural events reach this helper.
 	//exhaustive:ignore
 	switch e.Type {
@@ -162,7 +248,17 @@ func (s *TournamentState) structure(e Event) error {
 		}
 		p.Name = strings.TrimSpace(p.Name)
 		s.Tournament = p
-		s.Authority = TableAuthority{Main: e.ID.Device, Revision: e.ID}
+		s.Authority = TableAuthority{Main: e.ID.Device, Revision: e.ID, Tenure: e.ID}
+		if s.Devices == nil {
+			s.Devices = map[DeviceID]DeviceEnrollment{}
+		}
+		s.Devices[e.ID.Device] = DeviceEnrollment{
+			DeviceID:  e.ID.Device,
+			PublicKey: slices.Clone(keys[e.ID.Device]),
+			Name:      "Head Table",
+			Role:      RoleMain,
+			Revision:  e.ID,
+		}
 	case DojoDefined:
 		p, err := decode[Dojo](e)
 		if err != nil {
@@ -178,11 +274,54 @@ func (s *TournamentState) structure(e Event) error {
 			return err
 		}
 		c, ok := s.Courts[p.CourtID]
-		if !ok || p.Previous != c.DeviceID || p.Device == "" || p.Device == c.DeviceID {
+		if !ok || p.Device == "" {
 			return fmt.Errorf("unknown court, stale assignment or invalid replacement")
 		}
+		if s.Tournament.ProtocolVersion >= 2 {
+			if !s.isEnrolledActive(p.Device) || s.deviceRole(p.Device) == RoleDisplay {
+				return fmt.Errorf("replacement device must be an active non-display enrolled station")
+			}
+		} else if s.deviceRevoked(p.Device, 0) {
+			return fmt.Errorf("cannot assign a court to a revoked station")
+		}
+		// During pre-pass, record Main's explicit reassignment intent ONLY if
+		// the replacement is valid and either matches the current court owner
+		// or targets an assignment that was preempted by a slow-clock invite claim.
+		if s.emittedCutoffs != nil && p.ExpectedAssignment.Valid() && p.Device != p.Previous {
+			preemptedByInvite := false
+			for _, inv := range s.Invites {
+				if inv.ClaimEvt == c.AssignmentEvent && inv.Invite.AssignCourtID == p.CourtID && inv.Invite.ExpectedAssignment == p.ExpectedAssignment {
+					preemptedByInvite = true
+					break
+				}
+			}
+			if (p.Previous == c.DeviceID && p.ExpectedAssignment == c.AssignmentEvent) || preemptedByInvite {
+				s.emittedCutoffs.markAssignmentSuperseded(p.CourtID, p.ExpectedAssignment)
+			}
+		}
+		if p.Previous != c.DeviceID || p.Device == c.DeviceID {
+			return fmt.Errorf("unknown court, stale assignment or invalid replacement")
+		}
+		if p.ExpectedAssignment.Valid() && c.AssignmentEvent.Valid() && p.ExpectedAssignment != c.AssignmentEvent {
+			return fmt.Errorf("stale court assignment revision")
+		}
+		if s.Tournament.ProtocolVersion >= 2 && (!p.ExpectedAssignment.Valid() || p.ExpectedAssignment != c.AssignmentEvent) {
+			return fmt.Errorf("Phase 3 court reassignment requires current expected_assignment")
+		}
+		s.cutoffs.setCourtCutoff(c.ID, c.AssignmentEvent, c.DeviceID, p.ThroughSeq, s.Tournament.ProtocolVersion >= 2)
+		s.cutoffs.markAssignmentSuperseded(c.ID, c.AssignmentEvent)
+		if s.emittedCutoffs != nil {
+			s.emittedCutoffs.setCourtCutoff(c.ID, c.AssignmentEvent, c.DeviceID, p.ThroughSeq, s.Tournament.ProtocolVersion >= 2)
+			s.emittedCutoffs.markAssignmentSuperseded(c.ID, c.AssignmentEvent)
+		}
 		c.DeviceID = p.Device
+		c.AssignmentEvent = e.ID
 		s.Courts[c.ID] = c
+		if dev, ok := s.Devices[p.Device]; ok && !dev.Revoked && dev.Role == RoleSpare {
+			dev.Role = RoleCourt
+			dev.Revision = e.ID
+			s.Devices[p.Device] = dev
+		}
 	case CourtDefined:
 		p, err := decode[Court](e)
 		if err != nil {
@@ -191,6 +330,10 @@ func (s *TournamentState) structure(e Event) error {
 		if p.DeviceID == "" || strings.TrimSpace(p.Name) == "" {
 			return fmt.Errorf("court requires name and device")
 		}
+		if s.Tournament.ProtocolVersion >= 2 && (!s.isEnrolledActive(p.DeviceID) || s.deviceRole(p.DeviceID) == RoleDisplay) {
+			return fmt.Errorf("court device must be an active non-display enrolled station")
+		}
+		p.AssignmentEvent = e.ID
 		return setNew(s.Courts, p.ID, p)
 
 	case DivisionDefined:

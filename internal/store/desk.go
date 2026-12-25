@@ -56,9 +56,42 @@ func (s *Store) AppliedRequest(id string) (core.Event, bool, error) {
 	return e, ok, nil
 }
 
+// AppliedRequestFor reports whether request ID has already been applied by
+// device in canonical replay (scoped per writer under Phase 3 ProtocolVersion >= 2).
+func (s *Store) AppliedRequestFor(device core.DeviceID, id string) (core.Event, bool, error) {
+	s.reducerMu.Lock()
+	defer s.reducerMu.Unlock()
+	tx, err := s.beginRead()
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	defer rollback(tx)
+	revision, _, err := projectionRevision(tx)
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	main, keys, err := publicTrust(tx)
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	r, err := s.verifiedReducer(tx, revision, main, keys)
+	if err != nil {
+		return core.Event{}, false, err
+	}
+	e, ok := r.AppliedRequestFor(device, id)
+	return e, ok, nil
+}
+
 // RecordedEvent reads a signed envelope by its identity for attribution.
 func (s *Store) RecordedEvent(id core.EventID) (core.Event, error) {
 	return scanEvent(s.db.QueryRow("SELECT "+eventColumns+" FROM events WHERE device=? AND seq=?", id.Device, id.Seq))
+}
+
+// HasLocalRequestFor reports whether device committed its durable receipt locally.
+func (s *Store) HasLocalRequestFor(device core.DeviceID, id string) (bool, error) {
+	var found bool
+	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM requests WHERE request_id=? AND device=?)", id, device).Scan(&found)
+	return found, err
 }
 
 // HasLocalRequest reports whether a local write committed its durable receipt.

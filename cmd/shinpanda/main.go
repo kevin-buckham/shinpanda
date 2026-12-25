@@ -115,6 +115,8 @@ type statusJSON struct {
 	ConfigError          string   `json:"configError,omitempty"`
 	Warnings             []string `json:"warnings"`
 	Reopened             bool     `json:"reopened"`
+	PackVerified         bool     `json:"packVerified"`
+	LANIPs               []string `json:"lanIPs,omitempty"`
 	AvailableMemory      string   `json:"availableMemory"`
 	AvailableDisk        string   `json:"availableDisk"`
 	WriteSyncMedian      string   `json:"writeSyncMedian"`
@@ -146,6 +148,8 @@ func mountStatus(mux *http.ServeMux, s *scan, path string, prefs settings, confi
 		select {
 		case <-s.done:
 			res.Reopened = s.report.Reopened
+			res.PackVerified = s.report.PackVerified
+			res.LANIPs = s.report.LANIPs
 			res.AvailableMemory = byteSize(s.report.AvailableMemoryBytes)
 			res.AvailableDisk = byteSize(s.report.AvailableBytes)
 			if med, ok := medianDuration(s.report.WriteSyncSamples); ok {

@@ -22,6 +22,7 @@ import (
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
 	"github.com/kevin-buckham/shinpanda/internal/store"
+	shsync "github.com/kevin-buckham/shinpanda/internal/sync"
 )
 
 // maxCachedLogs bounds how many session event logs remain open simultaneously
@@ -70,13 +71,17 @@ type View struct {
 
 // Service opens the local catalog and serializes court operations across browser windows.
 type Service struct {
-	practiceMu sync.Mutex
-	mu         sync.Mutex
-	dir        string
-	catalog    *sql.DB
-	closed     bool
-	logs       map[string]*local
-	lru        []string
+	practiceMu     sync.Mutex
+	mu             sync.Mutex
+	dir            string
+	catalog        *sql.DB
+	closed         bool
+	logs           map[string]*local
+	lru            []string
+	hubs           map[string]*shsync.SyncHub
+	clients        map[string]*shsync.SyncClient
+	remoteDisplays map[string]*remoteDisplayConn
+	pendingPairs   map[string]*shsync.PairClientSession
 }
 
 type local struct {
@@ -149,7 +154,15 @@ func Open(dir string) (*Service, error) {
 	if err := ensureSessionsColumns(catalog); err != nil {
 		return nil, errors.Join(err, catalog.Close())
 	}
-	return &Service{dir: dir, catalog: catalog, logs: make(map[string]*local)}, nil
+	return &Service{
+		dir:            dir,
+		catalog:        catalog,
+		logs:           make(map[string]*local),
+		hubs:           make(map[string]*shsync.SyncHub),
+		clients:        make(map[string]*shsync.SyncClient),
+		remoteDisplays: make(map[string]*remoteDisplayConn),
+		pendingPairs:   make(map[string]*shsync.PairClientSession),
+	}, nil
 }
 
 func ensureSessionsColumns(db *sql.DB) error {
@@ -183,6 +196,16 @@ func ensureSessionsColumns(db *sql.DB) error {
 			return err
 		}
 	}
+	if !cols["replicated"] {
+		if _, err := db.Exec("ALTER TABLE sessions ADD COLUMN replicated INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	if !cols["sync_hub_addr"] {
+		if _, err := db.Exec("ALTER TABLE sessions ADD COLUMN sync_hub_addr TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -198,20 +221,44 @@ func privateDatabaseFile(dir, name string) error {
 	return errors.Join(f.Close(), root.Close())
 }
 
-// Close releases every open event log and the catalog.
+// Close releases every open event log, sync listener/client, and the catalog.
 func (s *Service) Close() error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.closed {
+		s.mu.Unlock()
 		return nil
 	}
 	s.closed = true
-	var err error
+	hubs := make([]*shsync.SyncHub, 0, len(s.hubs))
+	for _, h := range s.hubs {
+		hubs = append(hubs, h)
+	}
+	clear(s.hubs)
+	clients := make([]*shsync.SyncClient, 0, len(s.clients))
+	for _, c := range s.clients {
+		clients = append(clients, c)
+	}
+	clear(s.clients)
+	clear(s.remoteDisplays)
+	clear(s.pendingPairs)
+	logs := make([]*local, 0, len(s.logs))
 	for _, l := range s.logs {
-		err = errors.Join(err, l.db.Close())
+		logs = append(logs, l)
 	}
 	clear(s.logs)
 	s.lru = nil
+	s.mu.Unlock()
+
+	for _, c := range clients {
+		c.Stop()
+	}
+	var err error
+	for _, h := range hubs {
+		err = errors.Join(err, h.Stop())
+	}
+	for _, l := range logs {
+		err = errors.Join(err, l.db.Close())
+	}
 	return errors.Join(err, s.catalog.Close())
 }
 
@@ -222,8 +269,22 @@ func (s *Service) touchLRU(id string) {
 		s.lru = append(s.lru, id)
 	}
 	for len(s.lru) > maxCachedLogs {
-		evict := s.lru[0]
-		s.lru = s.lru[1:]
+		evictIdx := -1
+		for i, candidate := range s.lru {
+			if _, hasHub := s.hubs[candidate]; hasHub {
+				continue
+			}
+			if _, hasClient := s.clients[candidate]; hasClient {
+				continue
+			}
+			evictIdx = i
+			break
+		}
+		if evictIdx < 0 {
+			break
+		}
+		evict := s.lru[evictIdx]
+		s.lru = slices.Delete(s.lru, evictIdx, evictIdx+1)
 		if l, ok := s.logs[evict]; ok {
 			_ = l.db.Close()
 			delete(s.logs, evict)
@@ -586,14 +647,14 @@ func classifyStoreErr(err error) error {
 }
 
 func (l *local) hasAppliedRequest(reqID string) (bool, error) {
-	_, ok, err := l.db.AppliedRequest(reqID)
+	_, ok, err := l.db.AppliedRequestFor(l.device, reqID)
 	if err != nil {
 		return false, err
 	}
 	if ok {
 		return true, nil
 	}
-	return l.db.HasLocalRequest(reqID)
+	return l.db.HasLocalRequestFor(l.device, reqID)
 }
 
 func (l *local) state() (core.TournamentState, error) { return l.db.CurrentTournament() }
@@ -625,6 +686,7 @@ func (l *local) initialize(opts CreateOptions) error {
 	drafts := []store.EventDraft{
 		{Type: core.TournamentCreated, Payload: core.Tournament{
 			ID:                core.EntityID(l.id),
+			ProtocolVersion:   2,
 			Name:              l.name,
 			Date:              datePrefix(l.date),
 			Mode:              opts.Mode,
@@ -685,6 +747,9 @@ func (s *Service) change(id string, fn func(*local) error) (View, error) {
 		}
 		return saveSummary(tx, rev, v.Summary)
 	})
+	if err == nil {
+		s.notifySyncChanged(id, true)
+	}
 	return v, err
 }
 

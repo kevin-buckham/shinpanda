@@ -233,11 +233,12 @@ func (m MatchRules) validateSnapshot() error {
 }
 
 type boutContext struct {
-	Source  string      `json:"source,omitempty"`
-	Note    string      `json:"note,omitempty"`
-	Rules   *MatchRules `json:"bout_rules,omitempty"`
-	RedID   EntityID    `json:"red_id,omitempty"`
-	WhiteID EntityID    `json:"white_id,omitempty"`
+	Source     string      `json:"source,omitempty"`
+	Note       string      `json:"note,omitempty"`
+	Rules      *MatchRules `json:"bout_rules,omitempty"`
+	RedID      EntityID    `json:"red_id,omitempty"`
+	WhiteID    EntityID    `json:"white_id,omitempty"`
+	Assignment EventID     `json:"assignment,omitzero"`
 }
 
 func (s TournamentState) effectiveBoutRules(m Match) MatchRules {
@@ -277,7 +278,7 @@ func (s TournamentState) PrepareMatchPayload(t EventType, payload any, initials 
 	}
 	explicitPair := ctx.RedID != "" || ctx.WhiteID != ""
 	m, ok := s.Matches[ref.MatchID]
-	if ok && explicitPair && (ctx.RedID != m.RedID || ctx.WhiteID != m.WhiteID) {
+	if ok && explicitPair && t != ParticipantCorrected && (ctx.RedID != m.RedID || ctx.WhiteID != m.WhiteID) {
 		return nil, errors.New("supplied participants differ from the actual bout")
 	}
 	if !ok {
@@ -289,12 +290,15 @@ func (s TournamentState) PrepareMatchPayload(t EventType, payload any, initials 
 			return nil, err
 		}
 	}
-	if t == MatchCalled {
-		return body, nil
-	}
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(body, &obj); err != nil || obj == nil {
 		return nil, errors.New("match entry requires an object")
+	}
+	if assign := s.Courts[m.CourtID].AssignmentEvent; assign.Valid() {
+		obj["assignment"], _ = json.Marshal(assign)
+	}
+	if t == MatchCalled || t == PaperVerified || t == BoutStartCancelled || t == ParticipantCorrected || t == MedicalClearanceRecorded {
+		return json.Marshal(obj)
 	}
 	rules := s.effectiveBoutRules(m)
 	obj["bout_rules"], err = json.Marshal(rules)

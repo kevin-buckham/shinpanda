@@ -378,7 +378,7 @@ func (s *Service) SwapSidesWithOptions(id, req, boutID, initials string, keepMar
 		if err != nil {
 			return err
 		}
-		applied, retry, err := l.db.AppliedRequest("action/" + req)
+		applied, retry, err := l.db.AppliedRequestFor(l.device, "action/"+req)
 		if err != nil {
 			return err
 		}
@@ -432,7 +432,7 @@ func (s *Service) CancelStart(id, req, boutID, initials, note string) (View, err
 		if err != nil {
 			return err
 		}
-		applied, retry, err := l.db.AppliedRequest("action/" + req)
+		applied, retry, err := l.db.AppliedRequestFor(l.device, "action/"+req)
 		if err != nil {
 			return err
 		}
@@ -475,7 +475,7 @@ func (s *Service) VoidResult(id, req, boutID, initials, note string, previous co
 		if err != nil {
 			return err
 		}
-		applied, retry, err := l.db.AppliedRequest("action/" + req)
+		applied, retry, err := l.db.AppliedRequestFor(l.device, "action/"+req)
 		if err != nil {
 			return err
 		}

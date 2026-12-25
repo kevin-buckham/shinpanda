@@ -114,7 +114,7 @@ func (s *Store) writeTx(tx *sql.Tx, device core.DeviceID, key ed25519.PrivateKey
 
 	var previous []byte
 	var id core.EventID
-	err = tx.QueryRow("SELECT digest,device,seq FROM requests WHERE request_id=?", requestID).Scan(&previous, &id.Device, &id.Seq)
+	err = tx.QueryRow("SELECT digest,device,seq FROM requests WHERE request_id=? AND device=?", requestID, device).Scan(&previous, &id.Device, &id.Seq)
 	cached := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return core.Event{}, fmt.Errorf("read request receipt: %w", err)
@@ -144,7 +144,7 @@ func (s *Store) writeTx(tx *sql.Tx, device core.DeviceID, key ed25519.PrivateKey
 		return core.Event{}, err
 	}
 	if imported {
-		if first, ok := reducer.AppliedRequest(requestID); ok {
+		if first, ok := reducer.AppliedRequestFor(device, requestID); ok {
 			if first.Request.Digest != digest || (cached && !bytes.Equal(previous, digest[:])) {
 				return core.Event{}, ErrRequestConflict
 			}

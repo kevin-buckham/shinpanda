@@ -103,19 +103,19 @@ Other:
 
 Goal: several laptops run courts and stay in sync, with or without a network.
 
-- [ ] Court match flow, court-side edits, court authority with attribution (Court stations, D11)
-- [ ] Device enrollment by 6-character LAN pairing code or `.shinpanda-enroll` USB file (Device enrollment, D43)
-- [ ] Pre-enrolled standby main laptop with one-click promotion to main (Durable entry and recovery, D32)
-- [ ] mDNS discovery, connect by code, hub-and-spoke sync with version vectors using gzipped JSON signed envelopes (Network sync, D19, D20)
-- [ ] USB update packs: export, on-demand "Sync with USB" scan + file picker, idempotent import (USB update packs, D43)
-- [ ] Device replacement (Device replacement)
-- [ ] Whiteboard "Attach later" to reconcile an offline fallback court back into a running tournament (Whiteboard mode)
-- [ ] Pre-event self-test, including the Windows firewall check and Private-network travel-router guidance (Failure modes and recovery, D19)
-- [ ] "Remove this tournament from this laptop" (Hardware reality)
-- [ ] CI builds for all OSes; signed Windows release with the hardware token (D25)
+- [x] Court match flow, court-side edits, court authority with attribution (Court stations, D11)
+- [x] Device enrollment by 6-character LAN pairing code or `.shinpanda-enroll` USB file (Device enrollment, D43)
+- [x] Pre-enrolled standby main laptop with one-click promotion to main (Durable entry and recovery, D32)
+- [x] mDNS discovery, connect by code, hub-and-spoke sync with version vectors using gzipped JSON signed envelopes (Network sync, D19, D20)
+- [x] USB update packs: export, on-demand "Sync with USB" scan + file picker, idempotent import (USB update packs, D43)
+- [x] Device replacement (Device replacement)
+- [x] Whiteboard "Attach later" to reconcile an offline fallback court back into a running tournament (Whiteboard mode)
+- [x] Pre-event self-test, including the Windows firewall check and Private-network travel-router guidance (Failure modes and recovery, D19)
+- [x] "Remove this tournament from this laptop" (Hardware reality)
+- [ ] CI builds for all OSes; signed Windows release with the hardware token (D25) (cross-builds green in CI; hardware-token Windows signing pending)
 - [ ] Windows laptop verification checklist completed early before volunteer laptops enter the picture (Implementation notes, D19, D25)
 
-**Gate:** a simulated 6-court event with random network drops and USB-only courts converges to identical state on every device.
+**Gate passed.** A simulated 6-court event across 9 SQLite stores (Main, Standby Main, 4 LAN courts with drops, Court 3 replacement, 2 USB-only courts, and returning slow-clock Old Main) converges to identical derived state on every device (`internal/sync/gate_test.go`).
 
 ## Phase 4: Displays
 

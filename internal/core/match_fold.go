@@ -26,12 +26,47 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 			return err
 		}
 	}
+	if s.deviceRevoked(e.ID.Device, e.ID.Seq) {
+		reason := "Revoked station attempted match action"
+		s.recordInbox(e, ref.MatchID, m.CourtID, reason)
+		return fmt.Errorf("%s", reason)
+	}
+	ctxCheck, err := decode[boutContext](e)
+	if err != nil {
+		return err
+	}
+	court := s.Courts[m.CourtID]
+	isCourtOwner := court.DeviceID == e.ID.Device
+	isActiveMain := e.ID.Device == main && !s.mainCutOff(e.ID.Device, e.ID.Seq)
+	if isCourtOwner {
+		assignCheck := ctxCheck.Assignment
+		if !assignCheck.Valid() {
+			assignCheck = court.AssignmentEvent
+		}
+		if cutoff, ok := s.cutoffs.courtCutoffs[courtCutoffKey{courtID: m.CourtID, assignment: assignCheck, device: e.ID.Device}]; ok && e.ID.Seq > cutoff {
+			reason := "Court assignment changed; event exceeded handoff cutoff"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+	}
 	if e.Type == PaperVerified {
 		if m.Result == nil || !m.ResultEvent.Valid() {
 			return fmt.Errorf("paper verification requires a confirmed result")
 		}
-		if s.Courts[m.CourtID].DeviceID != e.ID.Device && e.ID.Device != main {
+		if !isCourtOwner && !isActiveMain {
+			if e.ID.Device == main && s.mainCutOff(e.ID.Device, e.ID.Seq) {
+				reason := "Main authority moved; paper verification exceeded handoff cutoff"
+				s.recordInbox(e, m.ID, m.CourtID, reason)
+				return fmt.Errorf("%s", reason)
+			}
 			return fmt.Errorf("paper verification requires the owning court or main table")
+		}
+		if isCourtOwner && !isActiveMain && s.Tournament.ProtocolVersion >= 2 {
+			if !s.isEnrolledActive(e.ID.Device) || !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
+				reason := "Stale court assignment on paper verification"
+				s.recordInbox(e, m.ID, m.CourtID, reason)
+				return fmt.Errorf("%s", reason)
+			}
 		}
 		p, err := decode[PaperVerification](e)
 		if err != nil {
@@ -50,8 +85,20 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 		if m.Result != nil || !m.Started {
 			return fmt.Errorf("cancel start requires an active unconfirmed bout")
 		}
-		if s.Courts[m.CourtID].DeviceID != e.ID.Device && e.ID.Device != main {
+		if !isCourtOwner && !isActiveMain {
+			if e.ID.Device == main && s.mainCutOff(e.ID.Device, e.ID.Seq) {
+				reason := "Main authority moved; cancel start exceeded handoff cutoff"
+				s.recordInbox(e, m.ID, m.CourtID, reason)
+				return fmt.Errorf("%s", reason)
+			}
 			return fmt.Errorf("cancel start requires the owning court or main table")
+		}
+		if isCourtOwner && !isActiveMain && s.Tournament.ProtocolVersion >= 2 {
+			if !s.isEnrolledActive(e.ID.Device) || !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
+				reason := "Stale court assignment on cancel start"
+				s.recordInbox(e, m.ID, m.CourtID, reason)
+				return fmt.Errorf("%s", reason)
+			}
 		}
 		if _, err := decode[BoutStartCancellation](e); err != nil {
 			return err
@@ -87,9 +134,33 @@ func (s *TournamentState) matchEvent(e Event, main DeviceID) error {
 	}
 	resultEdit := e.Supersedes != nil && m.Result != nil && *e.Supersedes == m.ResultEvent
 	liveEdit := e.Type == ScorecardCorrected && m.Result == nil
-	mainEdit := e.ID.Device == main && (resultEdit || liveEdit && m.ScorecardEvent.Valid())
-	if s.Courts[m.CourtID].DeviceID != e.ID.Device && !mainEdit {
-		return fmt.Errorf("result or action from a non-owning device for match %s", m.ID)
+	mainEdit := isActiveMain && (resultEdit || liveEdit && m.ScorecardEvent.Valid())
+	if !isCourtOwner && !mainEdit {
+		reason := fmt.Sprintf("result or action from a non-owning device for match %s", m.ID)
+		if e.ID.Device == main && s.mainCutOff(e.ID.Device, e.ID.Seq) {
+			reason = "Main authority moved; match correction exceeded handoff cutoff"
+		}
+		if isResultEvent(e.Type) || ctxCheck.Assignment.Valid() || (e.ID.Device == main && s.mainCutOff(e.ID.Device, e.ID.Seq)) {
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+		}
+		return fmt.Errorf("%s", reason)
+	}
+	if isCourtOwner && !mainEdit && s.Tournament.ProtocolVersion >= 2 {
+		role := s.deviceRole(e.ID.Device)
+		if !s.isEnrolledActive(e.ID.Device) || role == RoleDisplay || role == RoleSpare || s.roleCutOff(e.ID.Device, role, e.ID.Seq) {
+			reason := "Unenrolled, downgraded, display or spare station cannot score bouts"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+		if !ctxCheck.Assignment.Valid() || ctxCheck.Assignment != court.AssignmentEvent {
+			reason := fmt.Sprintf("Stale court assignment (%s != %s); routed to Main review", ctxCheck.Assignment, court.AssignmentEvent)
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+	} else if isCourtOwner && !mainEdit && ctxCheck.Assignment.Valid() && court.AssignmentEvent.Valid() && ctxCheck.Assignment != court.AssignmentEvent {
+		reason := fmt.Sprintf("Stale court assignment (%s != %s); routed to Main review", ctxCheck.Assignment, court.AssignmentEvent)
+		s.recordInbox(e, m.ID, m.CourtID, reason)
+		return fmt.Errorf("%s", reason)
 	}
 	if liveEdit {
 		var previous EventID

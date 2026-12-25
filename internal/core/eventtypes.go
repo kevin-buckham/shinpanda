@@ -1,5 +1,10 @@
 package core
 
+// ReducerVersion identifies the canonical event-replay semantics supported by
+// this build. Sync handshakes and packs refuse incompatible reducer versions
+// in plain language instead of silently diverging.
+const ReducerVersion = 2
+
 // EventType identifies the kind of change recorded in an event.
 type EventType string
 
@@ -39,6 +44,9 @@ const (
 	TeamDefined          EventType = "TeamDefined"
 	CourtDefined         EventType = "CourtDefined"
 	DeviceEnrolled       EventType = "DeviceEnrolled"
+	DeviceInviteIssued   EventType = "DeviceInviteIssued"
+	DeviceInviteClaimed  EventType = "DeviceInviteClaimed"
+	ResultAdopted        EventType = "ResultAdopted"
 
 	PoolsDrawn       EventType = "PoolsDrawn"
 	BracketGenerated EventType = "BracketGenerated"
@@ -77,7 +85,7 @@ const (
 func (t EventType) Known() bool {
 	switch t {
 	case TournamentSettingsChanged, CourtRenamed, WithdrawalRevised, PoolPlayoffRecorded, TeamForfeitsConfirmed, MedicalClearanceRecorded, TeamEncounterDefined, TeamRepresentativesSelected, LateArrivalPlaced, MainChanged, BackupMainDesignated, CourtDeviceChanged, ScorecardCorrected, ResultCorrected, ScheduledMatchDefined, ScheduleSlotChanged, TeamLineupDefined,
-		ClubCreated, ClubMemberDefined, ClubSessionLinked, DojoDefined, PoolDefined, StageDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged, TeamEdited, TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled,
+		ClubCreated, ClubMemberDefined, ClubSessionLinked, DojoDefined, PoolDefined, StageDefined, MatchDefined, DivisionRulesChanged, StageRulesChanged, TeamEdited, TournamentCreated, DivisionDefined, CompetitorRegistered, TeamDefined, CourtDefined, DeviceEnrolled, DeviceInviteIssued, DeviceInviteClaimed, ResultAdopted,
 		PoolsDrawn, BracketGenerated, SeedingOverride, FeedRuleDefined,
 		OwnershipTransferRequested, OwnershipTransferAcked, OwnershipForced,
 		MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided, MatchEnded, Fusen, Kiken,

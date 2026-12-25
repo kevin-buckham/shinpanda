@@ -14,6 +14,7 @@ type TeamForfeitConfirmation struct {
 	Winner               EntityID           `json:"winner,omitempty"`
 	NeedsRepresentatives bool               `json:"needs_representatives,omitempty"`
 	Bouts                []TeamForfeitEntry `json:"bouts"`
+	Assignment           EventID            `json:"assignment,omitzero"`
 }
 
 // TeamForfeitEntry records the expected and actual competitors, decision,
@@ -35,7 +36,12 @@ func (s TournamentState) PrepareTeamForfeitConfirmation(id EntityID) (TeamForfei
 		return TeamForfeitConfirmation{}, fmt.Errorf("no terminal team forfeits awaiting confirmation")
 	}
 	d := s.Encounters[id]
-	p := TeamForfeitConfirmation{EncounterID: id, Winner: current.Winner, NeedsRepresentatives: current.NeedsRepresentatives}
+	p := TeamForfeitConfirmation{
+		EncounterID:          id,
+		Winner:               current.Winner,
+		NeedsRepresentatives: current.NeedsRepresentatives,
+		Assignment:           s.Courts[d.CourtID].AssignmentEvent,
+	}
 	for _, b := range current.Bouts {
 		m := s.Matches[b.ID]
 		entry := TeamForfeitEntry{Bout: b, ResultEvent: m.ResultEvent, Pending: b.Forfeit && s.TeamForfeits[b.ID].ID == "" && m.Result == nil}
@@ -53,8 +59,30 @@ func (s *TournamentState) confirmTeamForfeits(e Event) error {
 		return err
 	}
 	d := s.Encounters[p.EncounterID]
-	if d.ID == "" || s.Courts[d.CourtID].DeviceID != e.ID.Device {
+	if s.deviceRevoked(e.ID.Device, e.ID.Seq) {
+		reason := "Revoked station attempted team forfeit confirmation"
+		s.recordInbox(e, "", d.CourtID, reason)
+		return fmt.Errorf("%s", reason)
+	}
+	role := s.deviceRole(e.ID.Device)
+	if d.ID == "" || s.Courts[d.CourtID].DeviceID != e.ID.Device ||
+		(s.Tournament.ProtocolVersion >= 2 && (!s.isEnrolledActive(e.ID.Device) || role == RoleDisplay || role == RoleSpare || s.roleCutOff(e.ID.Device, role, e.ID.Seq))) {
 		return fmt.Errorf("only the owning court can confirm team forfeits")
+	}
+	court := s.Courts[d.CourtID]
+	assignCheck := p.Assignment
+	if !assignCheck.Valid() {
+		assignCheck = court.AssignmentEvent
+	}
+	if cutoff, ok := s.cutoffs.courtCutoffs[courtCutoffKey{courtID: d.CourtID, assignment: assignCheck, device: e.ID.Device}]; ok && e.ID.Seq > cutoff {
+		reason := "Court assignment changed; team forfeit confirmation exceeded handoff cutoff"
+		s.recordInbox(e, "", d.CourtID, reason)
+		return fmt.Errorf("%s", reason)
+	}
+	if s.Tournament.ProtocolVersion >= 2 && (!p.Assignment.Valid() || p.Assignment != court.AssignmentEvent) {
+		reason := "Stale court assignment on team forfeit confirmation"
+		s.recordInbox(e, "", d.CourtID, reason)
+		return fmt.Errorf("%s", reason)
 	}
 	current, err := s.PrepareTeamForfeitConfirmation(p.EncounterID)
 	if err != nil {

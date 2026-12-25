@@ -13,14 +13,17 @@ import (
 	"github.com/kevin-buckham/shinpanda/internal/core"
 	"github.com/kevin-buckham/shinpanda/internal/storagecheck"
 	"github.com/kevin-buckham/shinpanda/internal/store"
+	shsync "github.com/kevin-buckham/shinpanda/internal/sync"
 )
 
 // Report contains the hardware readings and the outcome of the scoring rehearsal.
 type Report struct {
 	storagecheck.Report
 	// ScoreWrites measures a live point followed by a correction from paper.
-	ScoreWrites []time.Duration
-	Reopened    bool
+	ScoreWrites  []time.Duration
+	Reopened     bool
+	PackVerified bool
+	LANIPs       []string
 }
 
 // Check runs the rehearsal in a temporary subdirectory of the tournament data folder.
@@ -53,6 +56,7 @@ func check(dir string, deadline time.Time) (r Report) {
 	}()
 	if ctx.Err() == nil {
 		r.Report = storagecheck.Check(ctx, scratch)
+		r.LANIPs = shsync.LocalLANIPs()
 	}
 	path := filepath.Join(scratch, "practice.db")
 	err = ctx.Err()
@@ -150,6 +154,17 @@ func (r *Report) record(ctx context.Context, path string) (err error) {
 	_, err = write("correct", store.EventDraft{Type: core.ResultCorrected, Payload: outcome, Supersedes: &result.ID})
 	if err == nil {
 		r.ScoreWrites = append(r.ScoreWrites, time.Since(start))
+		if packRaw, _, perr := shsync.ExportPack(db, desk, key, "Self-test"); perr == nil {
+			verifyPath := filepath.Join(filepath.Dir(path), "pack-verify.db")
+			if vdb, verr := store.Open(verifyPath); verr == nil {
+				if vdb.Bootstrap(desk, pub) == nil {
+					if _, ierr := shsync.VerifyAndImportPack(vdb, packRaw); ierr == nil {
+						r.PackVerified = true
+					}
+				}
+				_ = vdb.Close()
+			}
+		}
 	}
 	return err
 }

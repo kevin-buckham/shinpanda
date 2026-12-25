@@ -22,7 +22,7 @@ type WriteReducer struct {
 
 // NewWriteReducer takes exclusive ownership of log and replays accepted events.
 func NewWriteReducer(log *Log, bootstrap DeviceID) *WriteReducer {
-	r := &WriteReducer{log: log, bootstrap: bootstrap, maximum: log.MaxHLC(), receipts: appliedRequests{}, edits: fieldHistory{}}
+	r := &WriteReducer{log: log, bootstrap: bootstrap, maximum: log.MaxAuthoringHLC(), receipts: appliedRequests{}, edits: fieldHistory{}}
 	if isClubHistory(log, bootstrap) {
 		state := replayClub(log, bootstrap, r.receipts)
 		r.club = &state
@@ -37,8 +37,21 @@ func (r *WriteReducer) MaxHLC() HLC { return r.maximum }
 
 // AppliedRequest returns an independent copy of the canonical applied receipt.
 func (r *WriteReducer) AppliedRequest(id string) (Event, bool) {
-	e, ok := r.receipts[id]
+	e, ok := r.receipts.lookup(id)
 	return cloneEvent(e), ok
+}
+
+// AppliedRequestFor returns an independent copy of the canonical applied receipt
+// scoped to device under Phase 3 (ProtocolVersion >= 2) so another writer cannot
+// suppress this device's local writes by reusing a request ID.
+func (r *WriteReducer) AppliedRequestFor(device DeviceID, id string) (Event, bool) {
+	if r.club == nil && r.tournament.Tournament.ProtocolVersion >= 2 {
+		if e, ok := r.receipts[string(device)+"\x00"+id]; ok {
+			return cloneEvent(e), true
+		}
+		return Event{}, false
+	}
+	return r.AppliedRequest(id)
 }
 
 // Prepare captures the current participants and effective rules before signing.
@@ -55,7 +68,8 @@ func (r *WriteReducer) Admit(e Event) error {
 	if err := validateLocalEnvelope(r.log, r.bootstrap, e, r.maximum); err != nil {
 		return err
 	}
-	if dup, err := r.receipts.duplicate(e); dup {
+	scoped := r.club == nil && r.tournament.Tournament.ProtocolVersion >= 2
+	if dup, err := r.receipts.duplicateScoped(e, scoped); dup {
 		if err != nil {
 			return err
 		}
@@ -87,8 +101,10 @@ func (r *WriteReducer) Admit(e Event) error {
 		}
 	}
 	r.log.accepted[e.ID] = e
-	r.maximum = e.HLC
-	r.receipts.record(e)
+	if e.HLC.Wall <= MaxImportedHLCWall && e.HLC.Compare(r.maximum) > 0 {
+		r.maximum = e.HLC
+	}
+	r.receipts.recordScoped(e, r.club == nil && r.tournament.Tournament.ProtocolVersion >= 2)
 	return nil
 }
 

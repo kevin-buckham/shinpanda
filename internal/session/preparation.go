@@ -354,7 +354,7 @@ func (l *local) editCompetitor(st core.TournamentState, req, name string, c Prep
 	if c.Status != "ready" && c.Status != "waiting" && c.Status != "withdrawn" {
 		return validationError("choose an attendance status")
 	}
-	applied, retry, err := l.db.AppliedRequest("preparation/" + req)
+	applied, retry, err := l.db.AppliedRequestFor(l.device, "preparation/"+req)
 	if err != nil {
 		return err
 	}
@@ -458,7 +458,7 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 	}
 
 	// Retry idempotency: inspect the canonical applied stage event if present.
-	appliedStage, retry, err := l.db.AppliedRequest("preparation/" + req + "/stage/0")
+	appliedStage, retry, err := l.db.AppliedRequestFor(l.device, "preparation/"+req+"/stage/0")
 	if err != nil {
 		return err
 	}
@@ -495,7 +495,7 @@ func (l *local) prepareDraw(st core.TournamentState, courtID core.EntityID, req 
 		if err := json.Unmarshal(appliedStage.Payload, &origStage); err != nil {
 			return err
 		}
-		_, hasSecondStage, err := l.db.AppliedRequest("preparation/" + req + "/stage/1")
+		_, hasSecondStage, err := l.db.AppliedRequestFor(l.device, "preparation/"+req+"/stage/1")
 		if err != nil {
 			return err
 		}
@@ -779,7 +779,7 @@ func (l *local) updateDivisionFormat(st core.TournamentState, courtID core.Entit
 	if c.Format != "round-robin" && c.Format != "opening-split" && c.Format != "single" {
 		return validationError("choose an individual draw format")
 	}
-	applied, retry, err := l.db.AppliedRequest("preparation/" + req)
+	applied, retry, err := l.db.AppliedRequestFor(l.device, "preparation/"+req)
 	if err != nil {
 		return err
 	}
@@ -816,7 +816,7 @@ func (l *local) upsertDivision(st core.TournamentState, courtID core.EntityID, r
 	if group == "" || group != c.Group || c.Minutes < 0 || c.Minutes > 1440 {
 		return validationError("enter a division name and valid duration")
 	}
-	applied, retry, err := l.db.AppliedRequest("preparation/" + req)
+	applied, retry, err := l.db.AppliedRequestFor(l.device, "preparation/"+req)
 	if err != nil {
 		return err
 	}
@@ -1165,7 +1165,7 @@ func (s *Service) PreviewDraw(id, group, format, orderMode string, seed uint64) 
 }
 
 func (l *local) placeLate(st core.TournamentState, req string, c PreparationCommand) error {
-	if applied, retry, err := l.db.AppliedRequest("preparation/" + req); err != nil {
+	if applied, retry, err := l.db.AppliedRequestFor(l.device, "preparation/"+req); err != nil {
 		return err
 	} else if retry && applied.Type == core.LateArrivalPlaced {
 		return nil

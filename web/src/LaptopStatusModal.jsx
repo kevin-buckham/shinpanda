@@ -183,6 +183,39 @@ export default function LaptopStatusModal({
             )}
 
             <section className="status-card">
+              <h3>Multi-court &amp; USB readiness</h3>
+              <p className="muted">
+                USB update pack self-test:{' '}
+                <strong>
+                  {status.pending
+                    ? 'Running…'
+                    : status.packVerified
+                      ? 'Passed (.ktpack sign & verify OK)'
+                      : 'Not yet verified'}
+                </strong>
+              </p>
+              <p className="muted">
+                Detected LAN IP(s):{' '}
+                {status.lanIPs && status.lanIPs.length > 0 ? (
+                  status.lanIPs.map((ip) => (
+                    <code key={ip} style={{ marginRight: '0.5rem' }}>
+                      {ip}
+                    </code>
+                  ))
+                ) : (
+                  <span>None detected (USB sync always works offline)</span>
+                )}
+              </p>
+              <p className="muted">
+                <small>
+                  For multi-court LAN sync, connect all laptops to your own travel router set as a{' '}
+                  <strong>Private network</strong> (Windows Firewall blocks inbound sync on Public
+                  Wi-Fi). Single-laptop mode stays loopback-only.
+                </small>
+              </p>
+            </section>
+
+            <section className="status-card">
               <div className="row spread">
                 <h3>Backups &amp; recovery</h3>
                 {activeSessionID && (

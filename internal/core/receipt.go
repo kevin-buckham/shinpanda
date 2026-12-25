@@ -7,13 +7,21 @@ import (
 
 type appliedRequests map[string]Event
 
-// duplicate checks only successfully projected requests. Invalid reports cannot
-// claim a receipt and suppress an authorized retry from a different writer.
-func (seen appliedRequests) duplicate(e Event) (bool, error) {
+func receiptKey(e Event, scopedByDevice bool) string {
+	if scopedByDevice {
+		return string(e.ID.Device) + "\x00" + e.Request.ID
+	}
+	return e.Request.ID
+}
+
+// duplicate checks only successfully projected requests. Under Phase 3
+// (scopedByDevice=true), receipts are scoped per authenticated writer so one
+// station can never reserve or hijack another station's request ID.
+func (seen appliedRequests) duplicateScoped(e Event, scopedByDevice bool) (bool, error) {
 	if e.Request == nil {
 		return false, nil
 	}
-	prior, ok := seen[e.Request.ID]
+	prior, ok := seen[receiptKey(e, scopedByDevice)]
 	if !ok {
 		return false, nil
 	}
@@ -28,10 +36,31 @@ func (seen appliedRequests) duplicate(e Event) (bool, error) {
 	return true, nil
 }
 
-func (seen appliedRequests) record(e Event) {
+func (seen appliedRequests) duplicate(e Event) (bool, error) {
+	return seen.duplicateScoped(e, false)
+}
+
+func (seen appliedRequests) recordScoped(e Event, scopedByDevice bool) {
 	if e.Request != nil {
-		seen[e.Request.ID] = e
+		seen[receiptKey(e, scopedByDevice)] = e
 	}
+}
+
+func (seen appliedRequests) record(e Event) {
+	seen.recordScoped(e, false)
+}
+
+func (seen appliedRequests) lookup(id string) (Event, bool) {
+	if e, ok := seen[id]; ok {
+		return e, true
+	}
+	suffix := "\x00" + id
+	for k, e := range seen {
+		if len(k) > len(suffix) && k[len(k)-len(suffix):] == suffix {
+			return e, true
+		}
+	}
+	return Event{}, false
 }
 
 // AppliedRequest finds a committed intent in canonical replay, including events
@@ -43,8 +72,7 @@ func AppliedRequest(log *Log, bootstrap DeviceID, id string) (Event, bool) {
 	} else {
 		replayTournament(log, bootstrap, seen, fieldHistory{})
 	}
-	e, ok := seen[id]
-	return e, ok
+	return seen.lookup(id)
 }
 
 // Only a valid bootstrap creation chooses the domain for local authoring.

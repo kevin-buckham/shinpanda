@@ -51,6 +51,56 @@ BEGIN UPDATE bout_projection SET revision=revision+1 WHERE id=1; END;
 PRAGMA user_version = 4;
 `
 
+// Version 5 separates unverified incoming events into a content-addressed
+// quarantine table so untrusted envelopes cannot poison (device, seq) IDs or
+// pollute Store.MaxHLC(), and records detected per-device log forks.
+const schemaV5 = `
+CREATE TABLE quarantine (
+	content_sha256 BLOB PRIMARY KEY,
+	device         TEXT    NOT NULL,
+	seq            INTEGER NOT NULL,
+	hlc_wall       INTEGER NOT NULL,
+	hlc_logical    INTEGER NOT NULL,
+	event_json     BLOB    NOT NULL,
+	byte_size      INTEGER NOT NULL
+);
+CREATE INDEX quarantine_device ON quarantine(device, seq);
+CREATE TABLE forks (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	device      TEXT    NOT NULL,
+	seq         INTEGER NOT NULL,
+	reason      TEXT    NOT NULL,
+	event_json  BLOB    NOT NULL,
+	detected_at INTEGER NOT NULL
+);
+PRAGMA user_version = 5;
+`
+
+// Version 6 scopes durable request receipts by (device, request_id) so a
+// replacement writer after backup restore never collides with an earlier
+// writer's cached receipt row.
+const schemaV6 = `
+CREATE TABLE requests_v6 (
+	device     TEXT    NOT NULL,
+	request_id TEXT    NOT NULL,
+	digest     BLOB    NOT NULL,
+	seq        INTEGER NOT NULL,
+	PRIMARY KEY (device, request_id)
+);
+INSERT OR IGNORE INTO requests_v6(device, request_id, digest, seq)
+	SELECT device, request_id, digest, seq FROM requests;
+DROP TABLE requests;
+ALTER TABLE requests_v6 RENAME TO requests;
+CREATE TABLE forked_devices (
+	device      TEXT    PRIMARY KEY,
+	first_seq   INTEGER NOT NULL,
+	detected_at INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO forked_devices(device, first_seq, detected_at)
+	SELECT device, MIN(seq), MIN(detected_at) FROM forks GROUP BY device;
+PRAGMA user_version = 6;
+`
+
 func initializeSchema(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -96,7 +146,17 @@ func initializeSchema(db *sql.DB) error {
 				}
 			}
 		}
+		fallthrough
 	case 4:
+		if _, err := tx.Exec(schemaV5); err != nil {
+			return fmt.Errorf("create quarantine and fork schema: %w", err)
+		}
+		fallthrough
+	case 5:
+		if _, err := tx.Exec(schemaV6); err != nil {
+			return fmt.Errorf("migrate scoped requests schema: %w", err)
+		}
+	case 6:
 	default:
 		return fmt.Errorf("unsupported schema version %d", version)
 	}

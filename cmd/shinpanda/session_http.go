@@ -407,7 +407,18 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		sendJSON(w, http.StatusOK, summary(sum))
 	})
 	mux.HandleFunc("GET /api/display/{id}", func(w http.ResponseWriter, r *http.Request) {
-		v, err := service.Get(r.PathValue("id"))
+		id := r.PathValue("id")
+		if raw, ok, err := service.RemoteDisplayProjection(id, r.URL.Query().Get("court")); ok {
+			if err != nil {
+				failure(w, http.StatusBadGateway, session.CodeInternal, "Could not reach Head Table display feed: "+err.Error())
+				return
+			}
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(raw)
+			return
+		}
+		v, err := service.Get(id)
 		if err != nil {
 			code, msg := session.ClassifyError(err)
 			if code == session.CodeInternal {
@@ -418,6 +429,7 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 		}
 		sendJSON(w, http.StatusOK, projectPublicDisplay(v, r.URL.Query().Get("court")))
 	})
+	registerSyncRoutes(mux, service)
 	mux.HandleFunc("GET /api/sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, err := service.Get(r.PathValue("id"))
 		finish(w, v, err)

@@ -15,6 +15,7 @@ import {
 } from './Court'
 import Glossary from './Glossary'
 import LaptopStatusModal from './LaptopStatusModal'
+import SyncPanel, { JoinTaikaiCard, SyncStatusFooter } from './SyncPanel'
 import { useBoutTimer } from './Timer'
 import { formatBoutContext } from './bout-label.mjs'
 import { formatClock, formatInitials } from './operator.mjs'
@@ -60,11 +61,29 @@ async function request(url, body) {
   return response.json()
 }
 
-function Welcome({ sessions, open, create, openPractice, openStatus }) {
+function Welcome({ sessions, open, create, openPractice, openStatus, onRemoved, onJoined }) {
   const [warnings, setWarnings] = useState([])
   const [planPreset, setPlanPreset] = useState('club')
   const [planName, setPlanName] = useState('Club practice')
+  const [confirmRemove, setConfirmRemove] = useState('')
+  const [removing, setRemoving] = useState(false)
   const planNameTouched = useRef(false)
+
+  async function removeSession(id) {
+    setRemoving(true)
+    try {
+      const res = await fetch('/api/sessions/' + encodeURIComponent(id), {
+        method: 'DELETE',
+      })
+      if (!res.ok) throw new Error('Could not remove session from laptop.')
+      setConfirmRemove('')
+      if (onRemoved) onRemoved()
+    } catch {
+      setConfirmRemove('')
+    } finally {
+      setRemoving(false)
+    }
+  }
 
   function selectPreset(next) {
     setPlanPreset(next)
@@ -134,13 +153,41 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
                     </p>
                   )}
                 </div>
-                <button
-                  disabled={Boolean(s.unavailable)}
-                  className={i === 0 ? 'primary' : ''}
-                  onClick={() => open(s.id)}
-                >
-                  Continue
-                </button>
+                <div className="buttons">
+                  <button
+                    disabled={Boolean(s.unavailable)}
+                    className={i === 0 ? 'primary' : ''}
+                    onClick={() => open(s.id)}
+                  >
+                    Continue
+                  </button>
+                  {confirmRemove === s.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="danger"
+                        disabled={removing}
+                        onClick={() => removeSession(s.id)}
+                      >
+                        Confirm remove
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRemove('')}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemove(s.id)}
+                      title="Delete this tournament from this laptop (e.g. after returning a borrowed laptop)"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
             </article>
           ))}
@@ -242,6 +289,8 @@ function Welcome({ sessions, open, create, openPractice, openStatus }) {
           </article>
         </div>
       </section>
+
+      <JoinTaikaiCard onJoined={onJoined} />
 
       <article className="practice-card">
         <div className="row spread">
@@ -1381,6 +1430,11 @@ function App() {
                 open={open}
                 openStatus={() => setStatusOpen(true)}
                 openPractice={handleOpenPractice}
+                onRemoved={() => list().catch(() => {})}
+                onJoined={(id) => {
+                  list().catch(() => {})
+                  if (id) open(id)
+                }}
                 create={(body) =>
                   save(endpoint, body)
                     .then(enter)
@@ -1439,6 +1493,15 @@ function App() {
                       title="Control the external TV from the scoring desk"
                     >
                       TV controls
+                    </button>
+                    <button
+                      className="session-settings"
+                      aria-current={
+                        view === 'Sync & Stations' ? 'page' : undefined
+                      }
+                      onClick={() => navigate('Sync & Stations')}
+                    >
+                      Sync &amp; Stations
                     </button>
                     <button
                       className="session-settings"
@@ -1574,6 +1637,17 @@ function App() {
                     onAddCompetitors={(g) => openGroup('Competitors', g)}
                     onStartBout={startQuickBout}
                     onViewDraw={(g) => openGroup('Draw', g)}
+                  />
+                )}
+                {view === 'Sync & Stations' && (
+                  <SyncPanel
+                    session={session}
+                    sessions={sessions || []}
+                    operatorName={operatorName}
+                    onSessionRefresh={() => {
+                      open(session.id)
+                      list().catch(() => {})
+                    }}
                   />
                 )}
                 {view === 'Session settings' && (
@@ -1809,6 +1883,10 @@ function App() {
                     <Tiebreak session={session} act={act} />
                   </>
                 )}
+                <SyncStatusFooter
+                  sessionID={session.id}
+                  onOpenSync={() => navigate('Sync & Stations')}
+                />
               </MarkNotation.Provider>
             </OperatorContext.Provider>
           )}

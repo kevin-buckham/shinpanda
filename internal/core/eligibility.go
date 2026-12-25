@@ -22,6 +22,7 @@ type MedicalClearance struct {
 	MatchID      EntityID `json:"match_id"`
 	CompetitorID EntityID `json:"competitor_id"`
 	InjuryEvent  EventID  `json:"injury_event"`
+	Assignment   EventID  `json:"assignment,omitzero"`
 }
 
 func (s *TournamentState) clearInjury(e Event, main DeviceID) error {
@@ -33,7 +34,32 @@ func (s *TournamentState) clearInjury(e Event, main DeviceID) error {
 	if m.Outcome == nil || m.Outcome.Kind != OutcomeKiken || m.Outcome.Affected != p.CompetitorID || !p.InjuryEvent.Valid() || m.InjuryEvent != p.InjuryEvent {
 		return fmt.Errorf("clearance requires the active injury and affected competitor")
 	}
-	if (e.ID.Device != main && e.ID.Device != s.Courts[m.CourtID].DeviceID) || strings.TrimSpace(e.Operator) == "" {
+	if s.deviceRevoked(e.ID.Device, e.ID.Seq) {
+		reason := "Revoked station attempted medical clearance"
+		s.recordInbox(e, m.ID, m.CourtID, reason)
+		return fmt.Errorf("%s", reason)
+	}
+	court := s.Courts[m.CourtID]
+	isActiveMain := e.ID.Device == main && !s.mainCutOff(e.ID.Device, e.ID.Seq)
+	role := s.deviceRole(e.ID.Device)
+	isCourtOwner := e.ID.Device == court.DeviceID && (s.Tournament.ProtocolVersion < 2 || (s.isEnrolledActive(e.ID.Device) && role != RoleDisplay && role != RoleSpare && !s.roleCutOff(e.ID.Device, role, e.ID.Seq)))
+	if isCourtOwner && !isActiveMain {
+		assignCheck := p.Assignment
+		if !assignCheck.Valid() {
+			assignCheck = court.AssignmentEvent
+		}
+		if cutoff, ok := s.cutoffs.courtCutoffs[courtCutoffKey{courtID: m.CourtID, assignment: assignCheck, device: e.ID.Device}]; ok && e.ID.Seq > cutoff {
+			reason := "Court assignment changed; medical clearance exceeded handoff cutoff"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+		if s.Tournament.ProtocolVersion >= 2 && (!p.Assignment.Valid() || p.Assignment != court.AssignmentEvent) {
+			reason := "Stale court assignment on medical clearance"
+			s.recordInbox(e, m.ID, m.CourtID, reason)
+			return fmt.Errorf("%s", reason)
+		}
+	}
+	if (!isActiveMain && !isCourtOwner) || strings.TrimSpace(e.Operator) == "" {
 		return fmt.Errorf("clearance requires owning court or main table and recorder initials")
 	}
 	if s.Clearances[m.ID] == p.InjuryEvent {

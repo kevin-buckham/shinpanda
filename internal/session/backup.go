@@ -2,6 +2,7 @@ package session
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -287,6 +288,39 @@ func (s *Service) RestoreBackup(filename string) (Summary, error) {
 	if err := os.MkdirAll(s.backupDir(), 0700); err != nil {
 		return Summary{}, err
 	}
+	// Detach active hub/client under lock, then stop them WITHOUT holding s.mu so
+	// callbacks never deadlock and all workers finish cleanly before replacing SQLite!
+	hub, hasHub := s.hubs[sessionID]
+	if hasHub {
+		delete(s.hubs, sessionID)
+	}
+	client, hasClient := s.clients[sessionID]
+	if hasClient {
+		delete(s.clients, sessionID)
+	}
+	if hasHub || hasClient {
+		s.mu.Unlock()
+		if hasClient {
+			client.Stop()
+		}
+		var stopErr error
+		if hasHub {
+			stopErr = hub.Stop()
+		}
+		s.mu.Lock()
+		if stopErr != nil {
+			return Summary{}, fmt.Errorf("could not quiesce LAN sync before restore: %w", stopErr)
+		}
+		if s.closed {
+			return Summary{}, errors.New("session service is closed")
+		}
+	}
+	// Fail closed on replication check: if we cannot read the flag, assume replicated!
+	var wasReplicated int
+	if err := s.catalog.QueryRow("SELECT COALESCE(replicated, 0) FROM sessions WHERE id=?", sessionID).Scan(&wasReplicated); err != nil {
+		wasReplicated = 1
+	}
+
 	safetyName := fmt.Sprintf("pre-restore-%s-%s.sqlite", safeBackupSlug(st.Tournament.Name), time.Now().UTC().Format("20060102-150405.000"))
 	safetyPath := filepath.Join(s.backupDir(), safetyName)
 	if l, ok := s.logs[sessionID]; ok {
@@ -317,15 +351,36 @@ func (s *Service) RestoreBackup(filename string) (Summary, error) {
 	_ = os.Remove(dest + "-wal")
 	_ = os.Remove(dest + "-shm")
 
-	// Re-open the restored database and re-enable local signing ONLY if the
-	// catalog's public key matches the trusted key already recorded in the log.
+	// Re-open the restored database. In single-laptop mode we resume the
+	// trusted writer if the catalog key matches; in multi-station tournaments
+	// (len(st.Devices) > 1), resuming an older backup with the same writer ID
+	// would fork (device, seq) against peers, so we activate a fresh derived
+	// writer identity and persist it in the catalog so Main can re-authorize it.
 	restoredDB, err := store.OpenExisting(dest)
 	if err != nil {
 		return Summary{}, err
 	}
-	if err := restoredDB.ResumeTrustedWriter(dev, pub); err != nil {
-		_ = restoredDB.Close()
-		return Summary{}, conflictError(err.Error())
+	multiStation := wasReplicated != 0 || len(st.Devices) > 1
+	var newSeed []byte
+	var newDev core.DeviceID
+	if multiStation {
+		newSeed = make([]byte, ed25519.SeedSize)
+		if _, rerr := rand.Read(newSeed); rerr != nil {
+			_ = restoredDB.Close()
+			return Summary{}, fmt.Errorf("generate fresh recovery key: %w", rerr)
+		}
+		newPriv := ed25519.NewKeyFromSeed(newSeed)
+		newPub := newPriv.Public().(ed25519.PublicKey)
+		newDev = core.DerivedDeviceID(newPub)
+		if err := restoredDB.ActivateWriter(newDev, newPub); err != nil {
+			_ = restoredDB.Close()
+			return Summary{}, conflictError(err.Error())
+		}
+	} else {
+		if err := restoredDB.ResumeTrustedWriter(dev, pub); err != nil {
+			_ = restoredDB.Close()
+			return Summary{}, conflictError(err.Error())
+		}
 	}
 	_ = restoredDB.Close()
 
@@ -334,6 +389,11 @@ func (s *Service) RestoreBackup(filename string) (Summary, error) {
 		return Summary{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if multiStation {
+		if _, err := tx.Exec("UPDATE sessions SET seed=?, device=? WHERE id=?", newSeed, string(newDev), sessionID); err != nil {
+			return Summary{}, fmt.Errorf("update recovered writer identity: %w", err)
+		}
+	}
 	// Clear cached summary revision so restoring an older revision always updates summaries.
 	if _, err := tx.Exec("DELETE FROM summaries WHERE id=?", sessionID); err != nil {
 		return Summary{}, err

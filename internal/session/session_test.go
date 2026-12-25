@@ -371,7 +371,7 @@ func TestMultiCourtActiveBoutsAndHLCOrderingAndDistinctDeviceID(t *testing.T) {
 		s.mu.Unlock()
 		t.Fatal(err)
 	}
-	devB := core.DeviceID("court-b-device")
+	devB := core.DerivedDeviceID(pubB)
 	if err := l.db.Enroll(devB, pubB); err != nil {
 		s.mu.Unlock()
 		t.Fatal(err)
@@ -379,11 +379,17 @@ func TestMultiCourtActiveBoutsAndHLCOrderingAndDistinctDeviceID(t *testing.T) {
 	courtB := stable(id, "court-b")
 	redB, whiteB, matchB := stable(id, "red-b"), stable(id, "white-b"), stable(id, "match-b")
 	if err := l.writeBatch([]store.WriteRequest{
+		{ID: "mc/enrollB", Draft: store.EventDraft{Type: core.DeviceEnrolled, Payload: core.DeviceEnrollmentPayload{DeviceID: devB, PublicKey: pubB, Name: "Court B Laptop", Role: core.RoleCourt}}},
 		{ID: "mc/courtB", Draft: store.EventDraft{Type: core.CourtDefined, Payload: core.Court{ID: courtB, Name: "Court B", DeviceID: devB}}},
 		{ID: "mc/redB", Draft: store.EventDraft{Type: core.CompetitorRegistered, Payload: core.Competitor{ID: redB, DivisionGroup: "Adults", Name: core.Name{Full: "Red B", Nafuda: "Red B"}}}},
 		{ID: "mc/whiteB", Draft: store.EventDraft{Type: core.CompetitorRegistered, Payload: core.Competitor{ID: whiteB, DivisionGroup: "Adults", Name: core.Name{Full: "White B", Nafuda: "White B"}}}},
 		{ID: "mc/matchB", Draft: store.EventDraft{Type: core.MatchDefined, Payload: core.MatchDefinition{ID: matchB, StageID: stable(id, "stage"), CourtID: courtB, Round: 1, RedID: redB, WhiteID: whiteB}}},
 	}); err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	stNow, err := l.state()
+	if err != nil {
 		s.mu.Unlock()
 		t.Fatal(err)
 	}
@@ -393,10 +399,15 @@ func TestMultiCourtActiveBoutsAndHLCOrderingAndDistinctDeviceID(t *testing.T) {
 		t.Fatal(err)
 	}
 	authorB := core.NewAuthor(devB, privB, 0, core.NewClock(maxHLC))
-	startedB, err := authorB.New(core.MatchStarted, struct {
+	startedPayload, err := stNow.PrepareMatchPayload(core.MatchStarted, struct {
 		core.MatchRef
 		core.BoutParticipants
-	}{core.MatchRef{MatchID: matchB}, core.BoutParticipants{RedID: redB, WhiteID: whiteB}}, "KB", nil, maxHLC.Wall+50)
+	}{core.MatchRef{MatchID: matchB}, core.BoutParticipants{RedID: redB, WhiteID: whiteB}}, "KB", nil)
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	startedB, err := authorB.New(core.MatchStarted, startedPayload, "KB", nil, maxHLC.Wall+50)
 	if err != nil {
 		s.mu.Unlock()
 		t.Fatal(err)
@@ -426,8 +437,18 @@ func TestMultiCourtActiveBoutsAndHLCOrderingAndDistinctDeviceID(t *testing.T) {
 		s.mu.Unlock()
 		t.Fatal(err)
 	}
+	stNow, err = l.state()
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
 	authorB = core.NewAuthor(devB, privB, 1, core.NewClock(maxHLC))
-	endedB, err := authorB.New(core.MatchEnded, core.ResultPayload{MatchID: matchB, Outcome: core.RecordedOutcome{Kind: core.OutcomePoints, Winner: redB}, Score: &core.BoutScore{RedIppon: 2}}, "BB", nil, maxHLC.Wall+50)
+	endedPayload, err := stNow.PrepareMatchPayload(core.MatchEnded, core.ResultPayload{MatchID: matchB, Outcome: core.RecordedOutcome{Kind: core.OutcomePoints, Winner: redB}, Score: &core.BoutScore{RedIppon: 2}}, "BB", nil)
+	if err != nil {
+		s.mu.Unlock()
+		t.Fatal(err)
+	}
+	endedB, err := authorB.New(core.MatchEnded, endedPayload, "BB", nil, maxHLC.Wall+50)
 	if err != nil {
 		s.mu.Unlock()
 		t.Fatal(err)

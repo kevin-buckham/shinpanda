@@ -147,6 +147,24 @@ func (l *Log) MaxHLC() HLC {
 	return latest
 }
 
+// MaxAuthoringHLC returns the greatest accepted timestamp within the sane
+// authoring bound (<= MaxImportedHLCWall) so an extreme-future remote event
+// can never poison or freeze subsequent local writes while still being preserved.
+func (l *Log) MaxAuthoringHLC() HLC {
+	var latest HLC
+	found := false
+	for _, event := range l.accepted {
+		if event.HLC.Wall > MaxImportedHLCWall {
+			continue
+		}
+		if !found || event.HLC.Compare(latest) > 0 {
+			latest = event.HLC
+			found = true
+		}
+	}
+	return latest
+}
+
 func orderedEvents(events map[EventID]Event) []Event {
 	result := make([]Event, 0, len(events))
 	for _, event := range events {

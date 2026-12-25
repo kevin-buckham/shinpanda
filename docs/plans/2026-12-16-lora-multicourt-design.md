@@ -87,7 +87,7 @@ Multiple **Timing & scoring** laptops can be enrolled for the same court (e.g. `
 ## 5. Security, Framing & Durable Sync Semantics
 
 - **Per-station directional session keys (no tournament-wide shared radio key):**
-  - Star topology makes this clean: Main establishes an authenticated link session with each station using fresh directional **ChaCha20-Poly1305** keys (12-byte RFC 8439 nonce derived from session-scoped monotonic counter, authenticated header AAD, rekey on restart or counter exhaustion — restored backups can never reuse a nonce).
+  - Star topology makes this clean: Main establishes an authenticated link session with each station using fresh directional **AES-256-GCM** keys (Go stdlib `crypto/aes` + `crypto/cipher`, full 16-byte tag, zero external crypto dependencies, `CGO_ENABLED=0` — chosen over ChaCha20-Poly1305 to avoid third-party dependencies while retaining all session lifecycle guarantees). Keys are derived per session via an Ed25519-authenticated ephemeral **X25519** (`crypto/ecdh`) handshake + **HKDF-SHA256** (`c2mKey`, `m2cKey`), with a 96-bit session-scoped monotonic nonce and full metadata AAD. Sessions are never persisted or resumed: every boot, restore, replacement, promotion, or counter exhaustion forces a fresh X25519 rekey so restored backups can never reuse a nonce.
   - Every tournament event keeps its **Ed25519 signature** end-to-end.
 - **Bounded replay window:** Track a sliding replay window per authenticated link session (authenticating before advancing window state) so out-of-order frames (`100 → 102 → 101`) are accepted instead of dropped.
 - **Serial & batch framing (fixing the 54 KB limit and stream boundaries):**

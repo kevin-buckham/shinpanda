@@ -95,6 +95,7 @@ const (
 // Tournament identifies a tournament or practice session and its optional club.
 type Tournament struct {
 	OfficialRecord    RecordOfAuthority  `json:"official_record,omitempty"`
+	ProtocolVersion   int                `json:"protocol_version,omitempty"`
 	ID                EntityID           `json:"id"`
 	Name              string             `json:"name"`
 	Date              string             `json:"date,omitempty"`
@@ -115,9 +116,10 @@ type Dojo struct {
 
 // Court binds a physical court to its authorized signing device.
 type Court struct {
-	ID       EntityID `json:"id"`
-	Name     string   `json:"name"`
-	DeviceID DeviceID `json:"device_id"`
+	ID              EntityID `json:"id"`
+	Name            string   `json:"name"`
+	DeviceID        DeviceID `json:"device_id"`
+	AssignmentEvent EventID  `json:"assignment_event,omitzero"`
 }
 
 // CourtRename updates a physical court's display name.
@@ -260,6 +262,12 @@ type TournamentState struct {
 	TeamCalls       map[EntityID]bool
 	LatePlacements  []LatePlacement
 	Authority       TableAuthority
+	Devices         map[DeviceID]DeviceEnrollment
+	Invites         map[EntityID]IssuedInvite
+	ReviewInbox     []InboxItem
+	AdoptedSources  map[string]EventID
+	cutoffs         authorityCutoffs
+	emittedCutoffs  *authorityCutoffs // Populated only during pre-pass to record valid cutoffs without retaining invalidated ones.
 	Schedule        map[EntityID]ScheduledMatch
 	Lineups         map[EntityID]TeamLineup
 	Pools           map[EntityID]Pool

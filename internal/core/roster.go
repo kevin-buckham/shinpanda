@@ -61,12 +61,14 @@ func (s *TournamentState) validCompetitor(c Competitor) bool {
 }
 
 func (s *TournamentState) roster(e Event, edits fieldHistory, main DeviceID) error {
+	isMainOrHelper := (e.ID.Device == main && !s.mainCutOff(e.ID.Device, e.ID.Seq)) ||
+		(s.isEnrolledActive(e.ID.Device) && (s.deviceRole(e.ID.Device) == RoleHelper || s.deviceRole(e.ID.Device) == RoleStandby))
 	// Only roster events reach this helper.
 	//exhaustive:ignore
 	switch e.Type {
 	case CompetitorRegistered:
-		if e.ID.Device != main {
-			return fmt.Errorf("registration requires main table")
+		if !isMainOrHelper {
+			return fmt.Errorf("registration requires main table, standby or helper")
 		}
 		p, err := decode[Competitor](e)
 		if err != nil {
@@ -84,8 +86,8 @@ func (s *TournamentState) roster(e Event, edits fieldHistory, main DeviceID) err
 		if err != nil {
 			return err
 		}
-		if e.ID.Device != main && (p.Rank != nil || p.ExternalIDs != nil || p.Withdrawn != nil) {
-			return fmt.Errorf("rank, withdrawal and external IDs require main table")
+		if !isMainOrHelper && (p.Rank != nil || p.ExternalIDs != nil || p.Withdrawn != nil) {
+			return fmt.Errorf("rank, withdrawal and external IDs require main table, standby or helper")
 		}
 		c, ok := s.Competitors[p.CompetitorID]
 		if !ok {
@@ -139,8 +141,8 @@ func (s *TournamentState) roster(e Event, edits fieldHistory, main DeviceID) err
 		s.Teams[v.ID] = v
 		edits.record(s, e, v.ID, p)
 	case CompetitorWithdrawn, CheckIn:
-		if e.Type == CompetitorWithdrawn && e.ID.Device != main {
-			return fmt.Errorf("withdrawal requires main table")
+		if e.Type == CompetitorWithdrawn && !isMainOrHelper {
+			return fmt.Errorf("withdrawal requires main table, standby or helper")
 		}
 		p, err := decode[CompetitorRef](e)
 		if err != nil {

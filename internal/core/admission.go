@@ -19,7 +19,8 @@ func needsMatchContext(t EventType) bool {
 	//exhaustive:ignore
 	switch t {
 	case MatchCalled, MatchStarted, PointAwarded, HansokuGiven, EnchoStarted, HanteiDecided,
-		MatchEnded, Fusen, Kiken, ResultVoided, ScorecardCorrected, ResultCorrected:
+		MatchEnded, Fusen, Kiken, ResultVoided, ScorecardCorrected, ResultCorrected,
+		PaperVerified, BoutStartCancelled, ParticipantCorrected, MedicalClearanceRecorded:
 		return true
 	default:
 		return false
@@ -30,7 +31,7 @@ func needsMatchContext(t EventType) bool {
 // Imports use Log.Add, retaining authentic out-of-authority reports for review.
 // A valid out-of-rules match decision applies and may produce advisory diagnostics.
 func AdmitTournamentEvent(log *Log, bootstrap DeviceID, e Event) error {
-	if err := validateLocalEnvelope(log, bootstrap, e, log.MaxHLC()); err != nil {
+	if err := validateLocalEnvelope(log, bootstrap, e, log.MaxAuthoringHLC()); err != nil {
 		return err
 	}
 	if isClubHistory(log, bootstrap) || (e.Type == ClubCreated && FoldTournament(log, bootstrap).Tournament.ID == "") {
@@ -44,6 +45,9 @@ func AdmitTournamentEvent(log *Log, bootstrap DeviceID, e Event) error {
 func validateLocalEnvelope(log *Log, bootstrap DeviceID, e Event, maximum HLC) error {
 	if bootstrap == "" || !e.ID.Valid() {
 		return errors.New("missing bootstrap identity or invalid proposed ID")
+	}
+	if !e.HLC.Valid() {
+		return errors.New("event timestamp exceeds maximum allowed HLC ceiling")
 	}
 	if err := Verify(e, log.keys[e.ID.Device]); err != nil {
 		return fmt.Errorf("verify proposed entry: %w", err)
