@@ -79,10 +79,10 @@ body {
 }
 .tv-restore {
   position: fixed;
-  top: 0.6rem;
+  bottom: 0.6rem;
   right: 0.75rem;
   z-index: 20;
-  opacity: 0.08;
+  opacity: 0;
   transition: opacity 0.2s;
   background: #1a253d;
   color: #f1f5fd;

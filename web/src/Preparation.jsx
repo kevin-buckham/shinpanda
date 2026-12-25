@@ -9,7 +9,11 @@ import {
 } from "./preparation-model.mjs";
 import "./preparation.css";
 
-import { hasListComma, previewPeople } from "./registration.mjs";
+import {
+  hasListComma,
+  parseRosterTable,
+  previewPeople,
+} from "./registration.mjs";
 
 const statuses = {
   ready: "Ready",
@@ -387,7 +391,7 @@ function NameParts({ values, change }) {
   );
 }
 
-function Register({ group, submit, onRegistered }) {
+function Register({ group, groups = [], roster = [], submit, onRegistered }) {
   const [mode, setMode] = useState("one");
   const [single, setSingle] = useState({});
   const [dojo, setDojo] = useState("");
@@ -397,12 +401,62 @@ function Register({ group, submit, onRegistered }) {
   const [feedback, setFeedback] = useState("");
   const input = useRef(null);
   const one = mode === "one";
-  const containsComma = hasListComma(paste);
-  const needsSeparator = !one && containsComma && !separator;
-  const people =
-    one || needsSeparator ? [] : previewPeople(paste, separator, order);
+
+  const autoTable = !one
+    ? parseRosterTable(paste)
+    : { isTable: false, people: [], skippedRows: 0, unterminatedQuote: false };
+  const isTable = !one && (autoTable.isTable || separator === "columns");
+  const tableResult = isTable
+    ? autoTable.isTable
+      ? autoTable
+      : parseRosterTable(paste, { forceColumns: true })
+    : null;
+  const hasTabs = !one && paste.includes("\t");
+  const containsComma = !isTable && hasListComma(paste);
+  const needsSeparator = !one && !isTable && containsComma && !separator;
+  const people = one
+    ? []
+    : isTable
+      ? tableResult.people
+      : needsSeparator
+        ? []
+        : previewPeople(paste, separator, order);
   const name = single.name?.trim();
   const count = one ? Number(Boolean(name)) : people.length;
+
+  // Detect duplicate names, case-insensitive division counts, and reserved Team 1/2 names.
+  const existingNames = new Set(
+    roster.map((p) => (p.name || "").trim().toLowerCase()).filter(Boolean),
+  );
+  const previewNameCounts = new Map();
+  for (const p of people) {
+    const k = (p.name || "").trim().toLowerCase();
+    if (k) previewNameCounts.set(k, (previewNameCounts.get(k) || 0) + 1);
+  }
+  const existingGroupMap = new Map(groups.map((g) => [g.toLowerCase(), g]));
+  const targetGroupMap = new Map();
+  const newDivisionMap = new Map();
+  const reservedRows = [];
+  people.forEach((p, idx) => {
+    const rawG = (p.group || group || "").trim();
+    if (!rawG) return;
+    const key = rawG.toLowerCase();
+    if (/^team [12]$/.test(key)) {
+      reservedRows.push(`Row ${idx + 1} (${p.name}): "${rawG}" is reserved for 5-a-side team training.`);
+      return;
+    }
+    const canon = existingGroupMap.get(key) || newDivisionMap.get(key) || rawG;
+    targetGroupMap.set(key, canon);
+    if (!existingGroupMap.has(key) && !newDivisionMap.has(key)) {
+      newDivisionMap.set(key, rawG);
+    }
+  });
+  const targetGroups = [...targetGroupMap.values()];
+  const newDivisionNames = [...newDivisionMap.values()];
+  const skippedRows = tableResult?.skippedRows || 0;
+  const unterminatedQuote = Boolean(tableResult?.unterminatedQuote);
+  const hasTableBlocker = reservedRows.length > 0 || unterminatedQuote;
+
   function selectMode(value) {
     setMode(value);
     setFeedback("");
@@ -410,9 +464,27 @@ function Register({ group, submit, onRegistered }) {
   function change(key, value) {
     setSingle((prev) => ({ ...prev, [key]: value }));
   }
+  function handleFileImport(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      setPaste(text);
+      const parsed = parseRosterTable(text);
+      if (!parsed.isTable && (hasListComma(text) || text.includes("\t"))) {
+        setSeparator("columns");
+      } else {
+        setSeparator("");
+      }
+      setFeedback("");
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
   async function add(e) {
     e.preventDefault();
-    if (!count) return;
+    if (!count || (!one && hasTableBlocker)) return;
     const entrants = one
       ? {
           names: [name],
@@ -427,9 +499,18 @@ function Register({ group, submit, onRegistered }) {
       ...entrants,
     });
     if (detail) {
-      setFeedback(
-        `Added ${one ? name : count + (count === 1 ? " competitor" : " competitors")} to ${group}.`,
-      );
+      if (one) {
+        setFeedback(`Added ${name} to ${group}.`);
+      } else if (targetGroups.length > 1) {
+        setFeedback(
+          `Added ${count} competitors across ${targetGroups.length} divisions.`,
+        );
+      } else {
+        const onlyGroup = targetGroups[0] || group;
+        setFeedback(
+          `Added ${count} ${count === 1 ? "competitor" : "competitors"} to ${onlyGroup}.`,
+        );
+      }
       if (onRegistered) onRegistered(detail);
       if (one) setSingle({});
       else {
@@ -507,88 +588,197 @@ function Register({ group, submit, onRegistered }) {
                 </>
               ) : (
                 <>
+                  <div className="import-row">
+                    <small className="muted">
+                      Paste names (one per line) or spreadsheet columns (Name,
+                      Dojo, Division).
+                    </small>
+                    <label className="import-file-btn">
+                      Import CSV / TSV
+                      <input
+                        type="file"
+                        accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+                        onChange={handleFileImport}
+                      />
+                    </label>
+                  </div>
                   <label>
                     One name per line
                     <textarea
                       ref={input}
                       rows={5}
-                      placeholder={"Hana Sato\nLeo Park\nMaya Chen"}
+                      placeholder={
+                        "Hana Sato\nLeo Park\nMaya Chen\n\nOr paste spreadsheet columns:\nName, Dojo, Division\nKenji Takahashi, UVIC, Adults"
+                      }
                       value={paste}
                       onChange={(e) => setPaste(e.target.value)}
                     />
                   </label>
-                  {containsComma && (
+                  {(containsComma || hasTabs || separator === "columns") && !autoTable.isTable && (
                     <label>
-                      Commas detected
+                      {containsComma ? "Commas detected" : "Spreadsheet columns detected"}
                       <select
                         value={separator}
                         onChange={(e) => setSeparator(e.target.value)}
                       >
-                        <option value="">Choose how to read commas</option>
+                        <option value="">
+                          {containsComma
+                            ? "Choose how to read commas"
+                            : "Keep as plain names"}
+                        </option>
+                        <option value="columns">
+                          Columns: Name, Dojo, Division
+                        </option>
                         <option value="lines">
                           Keep inside names (“Family, Given”)
                         </option>
-                        <option value="commas">
-                          Split names on commas &amp; lines
-                        </option>
+                        {containsComma && (
+                          <option value="commas">
+                            Split names on commas &amp; lines
+                          </option>
+                        )}
                       </select>
                     </label>
                   )}
-                  <details className="name-parts">
-                    <summary>Name order (optional)</summary>
-                    <label>
-                      Order in list
-                      <select
-                        value={order}
-                        onChange={(e) => setOrder(e.target.value)}
-                      >
-                        <option value="as-written">Full names only</option>
-                        <option value="family-first">Family name first</option>
-                        <option value="given-first">Given name first</option>
-                      </select>
-                    </label>
-                    <p className="entry-hint muted">
-                      Paste two spreadsheet columns for multi-word parts.
-                    </p>
-                  </details>
+                  {!isTable && (
+                    <details className="name-parts">
+                      <summary>Name order (optional)</summary>
+                      <label>
+                        Order in list
+                        <select
+                          value={order}
+                          onChange={(e) => setOrder(e.target.value)}
+                        >
+                          <option value="as-written">Full names only</option>
+                          <option value="family-first">Family name first</option>
+                          <option value="given-first">Given name first</option>
+                        </select>
+                      </label>
+                      <p className="entry-hint muted">
+                        Paste two spreadsheet columns for multi-word parts.
+                      </p>
+                    </details>
+                  )}
                   {paste.trim() !== "" && (
                     <>
                       <h3>
                         Preview · {count}{" "}
                         {count === 1 ? "competitor" : "competitors"}
+                        {isTable && targetGroups.length > 1
+                          ? ` · ${targetGroups.length} divisions`
+                          : ""}
                       </h3>
                       {needsSeparator && (
                         <p>Choose how to read commas above to see the preview.</p>
                       )}
-                      {count > 0 && (
-                        <ol className="entry-preview">
-                          {people.map((person, i) => (
-                            <li key={i}>
-                              {person.name}
-                              {person.family && person.given && (
-                                <small>
-                                  {" "}
-                                  · Family: {person.family} · Given:{" "}
-                                  {person.given}
-                                </small>
-                              )}
-                            </li>
-                          ))}
-                        </ol>
+                      {unterminatedQuote && (
+                        <p role="alert">
+                          Unclosed quotation mark in pasted CSV — check quotes
+                          before adding.
+                        </p>
+                      )}
+                      {skippedRows > 0 && (
+                        <p role="status" className="flag-notice">
+                          Skipped {skippedRows}{" "}
+                          {skippedRows === 1 ? "row" : "rows"} with a missing
+                          competitor name.
+                        </p>
+                      )}
+                      {reservedRows.map((msg) => (
+                        <p key={msg} role="alert">
+                          {msg}
+                        </p>
+                      ))}
+                      {newDivisionNames.length > 0 && (
+                        <p className="muted">
+                          <small>
+                            Will also create{" "}
+                            {newDivisionNames.length === 1
+                              ? "division"
+                              : "divisions"}
+                            : <strong>{newDivisionNames.join(", ")}</strong>.
+                          </small>
+                        </p>
+                      )}
+                      {count > 0 && isTable ? (
+                        <table className="import-preview-table">
+                          <thead>
+                            <tr>
+                              <th>Name</th>
+                              <th>Dojo</th>
+                              <th>Division</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {people.map((person, i) => {
+                              const key = person.name.trim().toLowerCase();
+                              const isDup =
+                                existingNames.has(key) ||
+                                (previewNameCounts.get(key) || 0) > 1;
+                              return (
+                                <tr key={i}>
+                                  <td>
+                                    {person.name}
+                                    {isDup && (
+                                      <span className="dup-warn-pill">
+                                        Duplicate name
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td>{person.dojo || dojo.trim() || "—"}</td>
+                                  <td>{person.group || group}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      ) : (
+                        count > 0 && (
+                          <ol className="entry-preview">
+                            {people.map((person, i) => {
+                              const key = person.name.trim().toLowerCase();
+                              const isDup =
+                                existingNames.has(key) ||
+                                (previewNameCounts.get(key) || 0) > 1;
+                              return (
+                                <li key={i}>
+                                  {person.name}
+                                  {isDup && (
+                                    <span className="dup-warn-pill">
+                                      Duplicate name
+                                    </span>
+                                  )}
+                                  {person.family && person.given && (
+                                    <small>
+                                      {" "}
+                                      · Family: {person.family} · Given:{" "}
+                                      {person.given}
+                                    </small>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        )
                       )}
                     </>
                   )}
                 </>
               )}
               <label>
-                Dojo (optional)
+                {isTable ? "Default dojo (for blank rows)" : "Dojo (optional)"}
                 <input value={dojo} onChange={(e) => setDojo(e.target.value)} />
               </label>
-              <button className="primary" disabled={!count}>
+              <button
+                className="primary"
+                disabled={!count || (!one && hasTableBlocker)}
+              >
                 {one
                   ? "Add competitor"
                   : count > 0
-                    ? `Add ${count} to ${group}`
+                    ? targetGroups.length > 1
+                      ? `Add ${count} competitors (${targetGroups.length} divisions)`
+                      : `Add ${count} to ${targetGroups[0] || group}`
                     : `Add competitors to ${group}`}
               </button>
             </form>
@@ -676,6 +866,8 @@ export default function Preparation({
         ))}
         <Register
           group={group}
+          groups={groups}
+          roster={roster}
           submit={submit}
           onRegistered={handleRegistered}
         />

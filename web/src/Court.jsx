@@ -331,6 +331,46 @@ export function ResultForm({
           : 'red'
       : ''
 
+  // Mirror core/outcome.go so the volunteer sees the exact official score before saving.
+  const kikenPreview = (() => {
+    if (!isKiken || !kikenWinnerSide) return null
+    const kikenAward = b.kikenIppon ?? b.ipponToWin ?? 2
+    const winTarget = b.ipponToWin || 2
+    let preRed = rawRed
+    let preWhite = rawWhite
+    let known = true
+    if (correct || paper) {
+      if (paperMode === 'winner') {
+        known = false
+      } else if (paperMode === 'marks') {
+        const line = projectScoreline(marks)
+        preRed = line.red.points.length
+        preWhite = line.white.points.length
+      } else {
+        preRed = Math.max(0, Number(redPts) || 0)
+        preWhite = Math.max(0, Number(whitePts) || 0)
+      }
+    }
+    if (!known) return { known: false }
+    let finalRed = preRed
+    let finalWhite = preWhite
+    if (kikenCause !== 'opponent_foul') {
+      if (kikenWinnerSide === 'red') finalRed = Math.max(finalRed, kikenAward)
+      else finalWhite = Math.max(finalWhite, kikenAward)
+    }
+    const loserSide = kikenWinnerSide === 'red' ? 'white' : 'red'
+    const loserPts = loserSide === 'red' ? finalRed : finalWhite
+    const bothAtTarget = finalRed >= winTarget && finalWhite >= winTarget
+    return {
+      known: true,
+      finalRed,
+      finalWhite,
+      loserSide,
+      loserPts,
+      bothAtTarget,
+    }
+  })()
+
   function submit(e) {
     e.preventDefault()
     let finalWinner = outcome
@@ -568,14 +608,40 @@ export function ResultForm({
             </label>
           </div>
           {kikenWinnerSide ? (
-            <p className="kiken-summary" role="status">
-              <strong>
-                Winner: {b[kikenWinnerSide]} (
-                {kikenWinnerSide === 'red' ? 'Red' : 'White'})
-              </strong>{' '}
-              · <strong>Injury hold:</strong> {b[kikenSide]} (cannot fight
-              again until a medic clears them).
-            </p>
+            <div className="kiken-summary" role="status">
+              <p style={{ margin: 0 }}>
+                <strong>
+                  Winner: {b[kikenWinnerSide]} (
+                  {kikenWinnerSide === 'red' ? 'Red' : 'White'})
+                </strong>
+                {kikenPreview && (
+                  <>
+                    {' · '}
+                    <strong>
+                      Final score:{' '}
+                      {kikenPreview.known
+                        ? `${kikenPreview.finalRed}–${kikenPreview.finalWhite}`
+                        : 'Score unreported'}
+                    </strong>
+                  </>
+                )}
+                {' · '}
+                <strong>Injury hold:</strong> {b[kikenSide]} (cannot fight again
+                until a medic clears them).
+              </p>
+              {kikenPreview?.bothAtTarget && (
+                <p style={{ margin: '0.35rem 0 0' }}>
+                  <strong>Check pre-stoppage score:</strong>{' '}
+                  {b[kikenPreview.loserSide]} still has {kikenPreview.loserPts}{' '}
+                  points —{' '}
+                  {compactLive
+                    ? 'undo any mark above if they weren’t scored before the injury.'
+                    : paperMode === 'marks'
+                      ? 'remove marks below if they weren’t scored before the injury.'
+                      : 'set their points to 0 below if they weren’t scored before the injury.'}
+                </p>
+              )}
+            </div>
           ) : (
             <p className="muted">
               Choose both who was injured and the cause before confirming.

@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasListComma, pasteNames, previewPeople } from "./registration.mjs";
+import {
+  hasListComma,
+  parseRosterTable,
+  pasteNames,
+  previewPeople,
+} from "./registration.mjs";
 
 test("batch order applies to explicit columns or two-part names, preserving the source", () => {
   const names = "山田　太郎\n森花\nde la Cruz\tAna María\nOne Two Three";
@@ -52,4 +57,64 @@ test("preview preserves punctuation and order unless comma separation is chosen"
     "Fern",
     "Rowan",
   ]);
+});
+
+test("parseRosterTable parses CSV and TSV with headers, quotes, BOM, and 3-column pastes", () => {
+  const csv =
+    '\uFEFFName,Dojo,Division\n"Yamada, Taro",UVIC,Adults\n田中 健太,SFU,Juniors\nHannah Park,VKC,Kyu Open';
+  const parsed = parseRosterTable(csv);
+  assert.equal(parsed.isTable, true);
+  assert.equal(parsed.hasHeader, true);
+  assert.deepEqual(parsed.people, [
+    { name: "Yamada, Taro", dojo: "UVIC", group: "Adults" },
+    { name: "田中 健太", dojo: "SFU", group: "Juniors" },
+    { name: "Hannah Park", dojo: "VKC", group: "Kyu Open" },
+  ]);
+
+  // Headerless 3-column tab paste (copy-paste from Excel / Google Sheets).
+  const tsv = "Owen Reid\tSFU\tAdults\nMaya Chen\tUVIC\tJuniors";
+  const parsedTSV = parseRosterTable(tsv);
+  assert.equal(parsedTSV.isTable, true);
+  assert.equal(parsedTSV.hasHeader, false);
+  assert.deepEqual(parsedTSV.people, [
+    { name: "Owen Reid", dojo: "SFU", group: "Adults" },
+    { name: "Maya Chen", dojo: "UVIC", group: "Juniors" },
+  ]);
+
+  // Plain 2-column TSV ("Family\tGiven") stays a plain name list unless forced.
+  assert.equal(parseRosterTable("de la Cruz\tAna María").isTable, false);
+
+  // Forced CSV columns without header.
+  const forced = parseRosterTable("Owen Reid,SFU,Adults\nMaya Chen,UVIC", {
+    forceColumns: true,
+  });
+  assert.equal(forced.isTable, true);
+  assert.deepEqual(forced.people, [
+    { name: "Owen Reid", dojo: "SFU", group: "Adults" },
+    { name: "Maya Chen", dojo: "UVIC" },
+  ]);
+
+  // Blank trailing cell in headerless TSV must NOT break table detection.
+  const blankTrail = "Owen Reid\tSFU\tAdults\nMaya Chen\tUVIC\t";
+  const parsedBlankTrail = parseRosterTable(blankTrail);
+  assert.equal(parsedBlankTrail.isTable, true);
+  assert.deepEqual(parsedBlankTrail.people, [
+    { name: "Owen Reid", dojo: "SFU", group: "Adults" },
+    { name: "Maya Chen", dojo: "UVIC" },
+  ]);
+
+  // Multiline quoted CSV field stays one competitor; Nafuda does not overwrite Name; missing-name row counted.
+  const complexCSV =
+    'Participant,Dojo,Division,Nafuda\n"Kenji\nTakahashi",UVIC,Adults,TAKAHASHI\n,SFU,Adults,NOBODY';
+  const parsedComplex = parseRosterTable(complexCSV);
+  assert.equal(parsedComplex.isTable, true);
+  assert.equal(parsedComplex.skippedRows, 1);
+  assert.equal(parsedComplex.unterminatedQuote, false);
+  assert.deepEqual(parsedComplex.people, [
+    { name: "Kenji Takahashi", dojo: "UVIC", group: "Adults" },
+  ]);
+
+  // Unterminated quote is explicitly flagged.
+  const badQuote = 'Name,Dojo\n"Kenji,UVIC';
+  assert.equal(parseRosterTable(badQuote).unterminatedQuote, true);
 });

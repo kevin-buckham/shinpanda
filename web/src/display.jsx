@@ -726,7 +726,7 @@ function DisplayApp() {
   // When idle (no active bout), the hero panel already highlights REPORT NOW, so list the next rows below it.
   const visibleOrder =
     prefs.layout === 'call'
-      ? reportingOrder.slice(0, 6)
+      ? reportingOrder.slice(0, 4)
       : displayBout
         ? reportingOrder.filter((r) => r.state !== 'awaiting').slice(0, 2)
         : reportingOrder

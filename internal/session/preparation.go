@@ -14,11 +14,14 @@ import (
 	"github.com/kevin-buckham/shinpanda/internal/store"
 )
 
-// RegistrationPerson preserves one reviewed display name and its optional parts.
+// RegistrationPerson preserves one reviewed display name, optional name parts,
+// and optional per-row dojo and division (used for multi-column spreadsheet/CSV imports).
 type RegistrationPerson struct {
 	Name   string  `json:"name"`
 	Given  *string `json:"given,omitempty"`
 	Family *string `json:"family,omitempty"`
+	Dojo   string  `json:"dojo,omitempty"`
+	Group  string  `json:"group,omitempty"`
 }
 
 // SettingsSnapshot mirrors the editable settings displayed together on the Session settings form
@@ -157,11 +160,28 @@ func (s *Service) Prepare(id, action, req, name string, c PreparationCommand) (V
 	})
 }
 
-func (l *local) registerCompetitors(st core.TournamentState, req, name string, c PreparationCommand) error {
-	group := strings.TrimSpace(c.Group)
-	if group == "" {
-		return validationError("choose a division")
+func resolveExistingDojo(st core.TournamentState, raw string) (string, core.EntityID, bool) {
+	if raw == "" {
+		return "", "", false
 	}
+	ids := slices.Sorted(maps.Keys(st.Dojos))
+	for _, id := range ids {
+		d := st.Dojos[id]
+		if d.Name == raw {
+			return d.Name, id, true
+		}
+	}
+	for _, id := range ids {
+		d := st.Dojos[id]
+		if strings.EqualFold(d.Name, raw) {
+			return d.Name, id, true
+		}
+	}
+	return "", "", false
+}
+
+func (l *local) registerCompetitors(st core.TournamentState, req, name string, c PreparationCommand) error {
+	defaultGroup := strings.TrimSpace(c.Group)
 	people := c.People
 	if people != nil {
 		if c.Names != nil || name != "" || c.Given != nil || c.Family != nil {
@@ -179,50 +199,136 @@ func (l *local) registerCompetitors(st core.TournamentState, req, name string, c
 	if len(people) == 0 {
 		return validationError("enter at least one name")
 	}
+
+	// Build case-insensitive lookups for existing divisions and dojos so
+	// CSV/spreadsheet imports ("juniors", "uvic") reuse canonical names cleanly.
+	existingDivisions := map[string]string{}
+	for _, d := range st.Divisions {
+		if !isFreeMatchesDivision(st, d) {
+			existingDivisions[strings.ToLower(d.Name)] = d.Name
+		}
+	}
+	for _, comp := range st.Competitors {
+		if comp.DivisionGroup != "" {
+			key := strings.ToLower(comp.DivisionGroup)
+			if _, ok := existingDivisions[key]; !ok {
+				existingDivisions[key] = comp.DivisionGroup
+			}
+		}
+	}
+	defaultDojo := strings.TrimSpace(c.Dojo)
+	type resolvedPerson struct {
+		person RegistrationPerson
+		full   string
+		group  string
+		dojo   string
+		dojoID core.EntityID
+	}
+	resolved := make([]resolvedPerson, 0, len(people))
+	newDivisions := map[string]string{} // lowercase -> canonical name in batch
+	var newDivisionOrder []string
+	batchDojos := map[string]string{} // lowercase -> canonical dojo name in batch
+	newDojos := map[string]core.EntityID{}
+	var newDojoOrder []string
+
 	for _, person := range people {
-		if strings.TrimSpace(person.Name) == "" {
+		full := strings.TrimSpace(person.Name)
+		if full == "" {
 			return validationError("enter a name for every competitor")
 		}
-	}
-	var writes []store.WriteRequest
-	dojo := strings.TrimSpace(c.Dojo)
-	var dojoID core.EntityID
-	if dojo != "" {
-		dojoID = stable(l.id, "dojo", dojo)
-		if st.Dojos[dojoID].ID == "" {
-			writes = append(writes, store.WriteRequest{
-				ID:    "preparation/" + req + "/dojo",
-				Draft: store.EventDraft{Type: core.DojoDefined, Payload: core.Dojo{ID: dojoID, Name: dojo}},
-			})
+		rawGroup := strings.TrimSpace(person.Group)
+		if rawGroup == "" {
+			rawGroup = defaultGroup
 		}
+		if rawGroup == "" {
+			return validationError("choose a division")
+		}
+		lowerGroup := strings.ToLower(rawGroup)
+		if strings.EqualFold(rawGroup, "Team 1") || strings.EqualFold(rawGroup, "Team 2") {
+			return validationError("this name is reserved for team training")
+		}
+		canonGroup := rawGroup
+		if existing, ok := existingDivisions[lowerGroup]; ok {
+			canonGroup = existing
+		} else if pending, ok := newDivisions[lowerGroup]; ok {
+			canonGroup = pending
+		} else {
+			if _, ok := findDivisionByName(st, rawGroup); !ok {
+				if err := divisionNameCollides(st, rawGroup, true); err != nil {
+					return err
+				}
+			}
+			newDivisions[lowerGroup] = rawGroup
+			newDivisionOrder = append(newDivisionOrder, rawGroup)
+		}
+
+		rawDojo := strings.TrimSpace(person.Dojo)
+		if rawDojo == "" {
+			rawDojo = defaultDojo
+		}
+		dojo := rawDojo
+		var dojoID core.EntityID
+		if rawDojo != "" {
+			lowerDojo := strings.ToLower(rawDojo)
+			if existingName, existingID, ok := resolveExistingDojo(st, rawDojo); ok {
+				dojo = existingName
+				dojoID = existingID
+			} else if pending, ok := batchDojos[lowerDojo]; ok {
+				dojo = pending
+				dojoID = newDojos[pending]
+			} else {
+				batchDojos[lowerDojo] = rawDojo
+				dojoID = stable(l.id, "dojo", dojo)
+				newDojos[dojo] = dojoID
+				newDojoOrder = append(newDojoOrder, dojo)
+			}
+		}
+		resolved = append(resolved, resolvedPerson{
+			person: person,
+			full:   full,
+			group:  canonGroup,
+			dojo:   dojo,
+			dojoID: dojoID,
+		})
 	}
-	// Ensure the target division exists as a canonical Division if the organizer
-	// registered directly into a new group name.
-	if _, ok := findDivisionByName(st, group); !ok {
-		if err := divisionNameCollides(st, group, true); err != nil {
-			return err
+
+	var writes []store.WriteRequest
+	for i, dojo := range newDojoOrder {
+		dojoID := newDojos[dojo]
+		reqKey := "preparation/" + req + "/dojo"
+		if i > 0 {
+			reqKey = fmt.Sprintf("preparation/%s/dojo/%d", req, i)
 		}
 		writes = append(writes, store.WriteRequest{
-			ID: "preparation/" + req + "/division",
+			ID:    reqKey,
+			Draft: store.EventDraft{Type: core.DojoDefined, Payload: core.Dojo{ID: dojoID, Name: dojo}},
+		})
+	}
+	for i, divName := range newDivisionOrder {
+		reqKey := "preparation/" + req + "/division"
+		if i > 0 {
+			reqKey = fmt.Sprintf("preparation/%s/division/%d", req, i)
+		}
+		writes = append(writes, store.WriteRequest{
+			ID: reqKey,
 			Draft: store.EventDraft{
 				Type:    core.DivisionDefined,
-				Payload: core.Division{ID: divisionID(l.id, group), CourtID: l.courtID(st), Name: group},
+				Payload: core.Division{ID: divisionID(l.id, divName), CourtID: l.courtID(st), Name: divName},
 			},
 		})
 	}
-	for i, person := range people {
-		full := strings.TrimSpace(person.Name)
+	for i, item := range resolved {
 		comp := core.Competitor{
 			ID:            stable(l.id, req, "person", fmt.Sprint(i)),
-			DivisionGroup: group,
-			DojoID:        dojoID,
-			Name:          core.Name{Full: full, Nafuda: full},
+			DivisionGroup: item.group,
+			DojoID:        item.dojoID,
+			Name:          core.Name{Full: item.full, Nafuda: item.full},
 		}
-		if person.Given != nil {
-			comp.Name.Given = strings.TrimSpace(*person.Given)
+		if item.person.Given != nil {
+			comp.Name.Given = strings.TrimSpace(*item.person.Given)
 		}
-		if person.Family != nil {
-			comp.Name.Family = strings.TrimSpace(*person.Family)
+		if item.person.Family != nil {
+			comp.Name.Family = strings.TrimSpace(*item.person.Family)
 		}
 		writes = append(writes, store.WriteRequest{
 			ID:    fmt.Sprintf("preparation/%s/person/%d", req, i),
@@ -256,12 +362,17 @@ func (l *local) editCompetitor(st core.TournamentState, req, name string, c Prep
 	dojo := strings.TrimSpace(c.Dojo)
 	var dojoID core.EntityID
 	if dojo != "" {
-		dojoID = stable(l.id, "dojo", dojo)
-		if st.Dojos[dojoID].ID == "" {
-			writes = append(writes, store.WriteRequest{
-				ID:    "preparation/" + req + "/dojo",
-				Draft: store.EventDraft{Type: core.DojoDefined, Payload: core.Dojo{ID: dojoID, Name: dojo}},
-			})
+		if existingName, existingID, ok := resolveExistingDojo(st, dojo); ok {
+			dojo = existingName
+			dojoID = existingID
+		} else {
+			dojoID = stable(l.id, "dojo", dojo)
+			if st.Dojos[dojoID].ID == "" {
+				writes = append(writes, store.WriteRequest{
+					ID:    "preparation/" + req + "/dojo",
+					Draft: store.EventDraft{Type: core.DojoDefined, Payload: core.Dojo{ID: dojoID, Name: dojo}},
+				})
+			}
 		}
 	}
 	if _, divExists := findDivisionByName(st, group); !divExists {

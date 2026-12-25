@@ -30,26 +30,33 @@ Real kendo tournaments (*taikai*) run in noisy gyms with flaky Wi-Fi, volunteer 
 
 ## Screen Tour
 
-> **[Try the interactive UI preview in your browser →](https://kevin-buckham.github.io/shinpanda/)** (no install required; fictional competitors and scores). The embedded single-laptop club desk runs on the verified SQLite event store today, with the court UX refresh and multi-court sync next on the [roadmap](docs/ROADMAP.md).
+> **[Try the interactive UI preview in your browser →](https://kevin-buckham.github.io/shinpanda/)** (no install required; fictional competitors and scores). Screenshots below are captured directly from the live embedded Shinpanda binary (`go run ./cmd/shinpanda`).
 
-### On the Court TV
-Designed to be read in a two-second glance from the waiting area—with nafuda names large, dojo codes beside every competitor, circled first ippon, `△` hansoku underneath, `×` reserved strictly for confirmed draws, and the bout countdown kept at the timekeeper's desk (never shown to spectators).
+### External Court TV (`/display`)
+Designed to be read in a two-second glance from across a gym—with nafuda names large, compact duplicate disambiguators (`#1` / dojo), circled opening ippon (`◯`), `△` hansoku, `BOUT COMPLETE` hold, persistent Standby privacy screen, and the bout countdown kept at the desk (locked off in formal tournaments).
 
-| [Score-first Court TV](https://kevin-buckham.github.io/shinpanda/court-tv.html?layout=score) | [Call-first Court TV](https://kevin-buckham.github.io/shinpanda/court-tv.html?layout=call) |
+| Score-first Court TV (`Big score`) | Call-first Court TV (`Big call list`) |
 | :---: | :---: |
-| ![Court TV score-first layout showing Mara Chen (UVIC) vs Emi Kato (RNB) with circled Men mark, white hansoku triangle, and three on-deck pairings](docs/design-drafts/tv-score.png) | ![Court TV call-first layout highlighting the next three on-deck pairings with red and white tasuki headers above the live bout](docs/design-drafts/tv-call.png) |
-| *Traditional horizontal score strip + On deck queue* | *High-contrast queue lead for busy waiting areas* |
+| ![Live Court TV in Big score mode showing a 1–1 live bout with circled M, D, hansoku triangle, and compact two-row On deck strip](docs/screenshots/tv-score-live.png) | ![Live Court TV in Big call list mode showing REPORT NOW, ON DECK, and Consolation reporting order above the live scoreboard](docs/screenshots/tv-call-list.png) |
+| *Unobstructed 720p/1080p scoreboard + compact On deck* | *High-contrast reporting order for busy waiting areas* |
 
-### At the Court Table & Head Table
-| [Court Desk](https://kevin-buckham.github.io/shinpanda/court-first.html) | [Paper-Style Scoresheet](https://kevin-buckham.github.io/shinpanda/scoresheet.html) |
-| :---: | :---: |
-| ![Court desk showing high-contrast red and white scoring panels, Men/Kote/Do/Tsuki and Hansoku buttons, and live reporting order](docs/design-drafts/court-first.png) | ![Court scoresheet showing one bout per row with chronological marks, live clock, and paper reconciliation controls](docs/design-drafts/scoresheet.png) |
-| *High-contrast Red/White scoring + live Reporting Order* | *One bout per row for live scoring & paper-sheet checks* |
+### At the Court Desk (Aizome Dark & Washi Light)
+During a live bout, Shinpanda automatically switches to compact **Court focus mode** so the clock (`Space` to start/stop), both competitors, all four ippon targets, hansoku, clickable mark chips (`torikeshi` / target edit), and Undo fit on a 13" laptop screen with zero scrolling.
 
-| [Multi-Court Floor Board](https://kevin-buckham.github.io/shinpanda/board-first.html) | [Club Practice Whiteboard](https://kevin-buckham.github.io/shinpanda/whiteboard.html) |
+| Live Court Desk (Aizome Dark) | Live Court Desk (Washi & Aizome Light) |
 | :---: | :---: |
-| ![Head table floor board displaying four courts side by side with active divisions, on-deck pairs, and bout-moving controls](docs/design-drafts/board-first.png) | ![Club practice whiteboard comparing round robin, single elimination, opening-split consolation, pools, and double elimination against a 120-minute gym budget](docs/design-drafts/whiteboard.png) |
-| *Head table oversight across courts with live bout moves* | *One-court club planner comparing formats & gym time* |
+| ![Live Court desk in Aizome dark mode showing 1–1 score, timer, Men/Kote/Do/Tsuki and Hansoku buttons, and recorded mark chips](docs/screenshots/court-live-dark.png) | ![Live Court desk in Washi light mode showing high-contrast Red and White scoring panels, timer bar, and one-click Undo](docs/screenshots/court-live-light.png) |
+| *Compact 13" laptop focus layout — zero scrolling* | *High-contrast light mode for bright gym floors* |
+
+### Organizer Setup & Official Paper Loop
+Paste a full spreadsheet (`Name, Dojo, Division`) or import a `.csv`/`.tsv` file in one click—Shinpanda previews every division and flags duplicate names before creating draws—then print blank court scoresheets with immutable match codes (`J-1`, `A-1`, `K-1`) that match the desk and TV.
+
+| Multi-Column Spreadsheet / CSV Import | Printable Blank Court Scoresheet |
+| :---: | :---: |
+| ![Multi-column roster paste and CSV import showing live Name/Dojo/Division preview table and duplicate-name alerts](docs/screenshots/roster-csv-import.png) | ![Printable blank court scoresheet with immutable match codes J-1 to J-6, mark legend, draw revision stamp, and referee sign-off lines](docs/screenshots/blank-court-sheet.png) |
+| *One-click multi-dojo, multi-division paste & CSV import* | *Official paper record with shared match codes & draw rev* |
+
+*Interactive design prototypes for future multi-court views are also hosted in the [browser gallery](https://kevin-buckham.github.io/shinpanda/): [Floor Board](https://kevin-buckham.github.io/shinpanda/board-first.html) · [Paper-Style Scoresheet](https://kevin-buckham.github.io/shinpanda/scoresheet.html) · [Club Practice Whiteboard](https://kevin-buckham.github.io/shinpanda/whiteboard.html).*
 
 ---
 

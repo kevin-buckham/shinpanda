@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kevin-buckham/shinpanda/internal/core"
 	"github.com/kevin-buckham/shinpanda/internal/session"
 )
 
@@ -453,5 +454,21 @@ func TestKikenAndFusenScoreIntegrity(t *testing.T) {
 				t.Fatalf("paper kiken with 1 earned point for injured side expected red 2-1 (raw 0-1), got %+v", m)
 			}
 		}
+	}
+
+	// 5. Explicit zero KikenIppon rule must serialize as "kikenIppon":0 (never omitted).
+	zeroRules := core.MatchRules{DurationSeconds: 180, IpponToWin: 2, KikenIppon: 0}
+	dto := projectBout(session.Bout{
+		ID:    "m-zero-kiken",
+		Red:   "A",
+		White: "B",
+		Match: core.Match{ID: "m-zero-kiken", Rules: &zeroRules},
+	})
+	rawZero, err := json.Marshal(dto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawZero), `"kikenIppon":0`) {
+		t.Fatalf("expected explicit kikenIppon:0 in JSON, got %s", string(rawZero))
 	}
 }

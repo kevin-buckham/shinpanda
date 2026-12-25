@@ -3,6 +3,8 @@ package session
 import (
 	"reflect"
 	"testing"
+
+	"github.com/kevin-buckham/shinpanda/internal/core"
 )
 
 func TestRegistrationKeepsDisplayOrderAndOptionalParts(t *testing.T) {
@@ -103,5 +105,89 @@ func TestRegistrationBatchPersistsReviewedRows(t *testing.T) {
 		if got.Name != want.Name || part(got.Given) != part(want.Given) || part(got.Family) != part(want.Family) {
 			t.Fatalf("row %d = %+v", i, got)
 		}
+	}
+}
+
+func TestRegistrationBatchMultiDojoAndDivision(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	v, err := s.Create("create", "Regional Taikai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := PreparationCommand{
+		Group: "Adults",
+		Dojo:  "UVIC",
+		People: []RegistrationPerson{
+			{Name: "田中 健太", Dojo: "UVIC", Group: "juniors"}, // matches canonical "Juniors"
+			{Name: "Owen Reid", Dojo: "SFU", Group: "Adults"},
+			{Name: "Hannah Park", Dojo: "VKC", Group: "Kyu Open"}, // creates new division
+			{Name: "Maya Chen", Dojo: "uvic"},                     // case-insensitive match to "UVIC", fallback Group
+		},
+	}
+	got, err := s.Prepare(v.ID, "register", "csv-1", "", batch)
+	if err != nil {
+		t.Fatalf("multi-division register failed: %v", err)
+	}
+	if len(got.Roster) != 4 {
+		t.Fatalf("expected 4 entrants, got %d", len(got.Roster))
+	}
+	want := []struct {
+		name, dojo, group string
+	}{
+		{"田中 健太", "UVIC", "Juniors"},
+		{"Owen Reid", "SFU", "Adults"},
+		{"Hannah Park", "VKC", "Kyu Open"},
+		{"Maya Chen", "UVIC", "Adults"},
+	}
+	for i, w := range want {
+		r := got.Roster[i]
+		if r.Name != w.name || r.Dojo != w.dojo || r.Group != w.group {
+			t.Fatalf("row %d = {%q, %q, %q}, want %+v", i, r.Name, r.Dojo, r.Group, w)
+		}
+	}
+	// Verify idempotent retry returns identical roster.
+	retry, err := s.Prepare(v.ID, "register", "csv-1", "", batch)
+	if err != nil {
+		t.Fatalf("retry failed: %v", err)
+	}
+	if !reflect.DeepEqual(got.Roster, retry.Roster) {
+		t.Fatalf("retry roster mismatch: %+v vs %+v", retry.Roster, got.Roster)
+	}
+	// Editing a competitor's dojo to "uvic" must deterministically reuse existing "UVIC" dojo ID.
+	edited, err := s.Prepare(v.ID, "edit", "edit-dojo-case", "Owen Reid", PreparationCommand{
+		EntrantID: got.Roster[1].ID,
+		Group:     "Adults",
+		Dojo:      "uvic",
+		Status:    "ready",
+	})
+	if err != nil {
+		t.Fatalf("edit dojo failed: %v", err)
+	}
+	if edited.Roster[1].Dojo != "UVIC" || edited.Roster[1].DojoID != got.Roster[0].DojoID {
+		t.Fatalf("expected edit to reuse canonical UVIC dojo ID %q, got %+v", got.Roster[0].DojoID, edited.Roster[1])
+	}
+	// Deterministic exact-match preference when two spellings already exist in state.
+	st := core.TournamentState{
+		Dojos: map[core.EntityID]core.Dojo{
+			"d-a": {ID: "d-a", Name: "uvic"},
+			"d-b": {ID: "d-b", Name: "UVIC"},
+		},
+	}
+	if name, id, ok := resolveExistingDojo(st, "UVIC"); !ok || name != "UVIC" || id != "d-b" {
+		t.Fatalf("exact match failed: ok=%v name=%q id=%q", ok, name, id)
+	}
+	if name, id, ok := resolveExistingDojo(st, "Uvic"); !ok || name != "uvic" || id != "d-a" {
+		t.Fatalf("deterministic case-insensitive tie-break failed: ok=%v name=%q id=%q", ok, name, id)
+	}
+	// Reserved team name in row group must be rejected.
+	if _, err := s.Prepare(v.ID, "register", "csv-bad", "", PreparationCommand{
+		People: []RegistrationPerson{{Name: "Bad", Group: "Team 1"}},
+	}); err == nil {
+		t.Fatal("expected Team 1 division in batch to be rejected")
 	}
 }

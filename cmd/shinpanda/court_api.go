@@ -62,6 +62,7 @@ type boutDTO struct {
 	EnchoSeconds    int              `json:"enchoSeconds"`
 	EnchoLimit      int              `json:"enchoLimit"`
 	IpponToWin      int              `json:"ipponToWin"`
+	KikenIppon      *int             `json:"kikenIppon,omitempty"`
 	OutcomeKind     core.OutcomeKind `json:"outcomeKind,omitempty"`
 	KikenCause      core.KikenCause  `json:"kikenCause,omitempty"`
 	AffectedSide    string           `json:"affectedSide,omitempty"`
@@ -212,6 +213,8 @@ func projectBout(b session.Bout) boutDTO {
 		row.EnchoSeconds = m.Rules.Tie.EnchoSeconds
 		row.EnchoLimit = m.Rules.Tie.EnchoLimit
 		row.IpponToWin = m.Rules.IpponToWin
+		kikenAward := m.Rules.KikenIppon
+		row.KikenIppon = &kikenAward
 	}
 	if m.Outcome != nil {
 		row.KikenCause = m.Outcome.Cause
