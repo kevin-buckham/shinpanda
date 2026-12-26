@@ -24,7 +24,10 @@ function clockKeyFor(bout) {
   return (
     'shinpanda.clock.' +
     bout.id +
-    (bout.startEvent ? '.' + bout.startEvent : '')
+    (bout.startEvent ? '.' + bout.startEvent : '') +
+    (bout.interruptedTakeover
+      ? '.takeover.' + (bout.ownerGeneration || bout.interruptedFromCourt || '1')
+      : '')
   )
 }
 
@@ -62,18 +65,19 @@ function loadSavedClock(bout) {
       }
     }
   } catch {}
-  // If this bout already has encho recorded on the server but no local clock
-  // was found (e.g., after a restart on a new port), flag remaining time as uncertain.
-  if ((bout.encho || 0) > 0) {
-    const enchoDur = bout.enchoSeconds || 180
+  // If this bout was transferred mid-bout from another court (or already has
+  // encho recorded on the server) and no local clock exists on this laptop,
+  // start paused and flag remaining time so the volunteer confirms with the timekeeper.
+  if (bout.interruptedTakeover || (bout.encho || 0) > 0) {
+    const periodDur = (bout.encho || 0) > 0 ? (bout.enchoSeconds || 180) : dur
     return {
       boutID: bout.id,
       startEvent: bout.startEvent || '',
-      duration: enchoDur,
-      remainingMs: enchoDur * 1000,
-      remaining: enchoDur,
+      duration: periodDur,
+      remainingMs: periodDur * 1000,
+      remaining: periodDur,
       end: 0,
-      period: bout.encho,
+      period: bout.encho || 0,
       uncertain: true,
     }
   }

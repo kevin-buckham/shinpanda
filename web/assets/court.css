@@ -1512,14 +1512,56 @@ small {
   border-color: #cbd5e8;
 }
 [data-theme='dark'] [role='alert'] {
-  background: #2e171d;
-  border-left-color: #ef4444;
-  color: #fecaca;
-}
-[data-theme='dark'] [role='alert'] {
   background: #3b1c17;
   border-left-color: #e0614c;
   color: #ffdcd6;
+}
+
+/* Floor Board & multi-court cards, notice boxes, and court badges */
+.floor-board .card,
+section.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  margin-top: 0.75rem;
+}
+
+.notice-box {
+  background: var(--surface-alt, rgba(27, 54, 93, 0.06));
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 0.65rem 0.9rem;
+  margin: 0.65rem 0;
+}
+
+[data-theme='dark'] .notice-box {
+  background: #162238;
+  border-color: #2b3c5e;
+  border-left-color: #5b93f0;
+}
+
+.court-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(27, 54, 93, 0.12);
+  color: var(--accent);
+  border: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+[data-theme='dark'] .court-badge {
+  background: rgba(91, 147, 240, 0.18);
+  color: #a9c7ff;
+  border-color: #36507d;
+}
+
+.pair-form-row {
+  align-items: flex-end;
 }
 
 /* Post-audit stabilization badges, cards, mini-bar, and recovery list */

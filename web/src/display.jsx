@@ -270,14 +270,25 @@ function PrivacyScreen({ court, sessionName }) {
 }
 
 function AnnouncementBanner({ announcements }) {
-  if (!announcements || announcements.length === 0) return null
+  const [idx, setIdx] = useState(0)
+  const count = announcements?.length || 0
+  useEffect(() => {
+    if (count <= 1) {
+      setIdx(0)
+      return
+    }
+    const id = setInterval(() => setIdx((i) => (i + 1) % count), 8000)
+    return () => clearInterval(id)
+  }, [count])
+  if (!announcements || count === 0) return null
+  const current = announcements[idx % count]
   return (
     <section className="tv-announcement-banner" role="status" aria-label="Tournament notice">
-      <span className="tv-announcement-tag">Notice</span>
+      <span className="tv-announcement-tag">
+        Notice{count > 1 ? ` ${(idx % count) + 1}/${count}` : ''}
+      </span>
       <span>
-        {announcements
-          .map((a) => (a.courtName ? `${a.courtName}: ${a.text}` : a.text))
-          .join('  ·  ')}
+        {current.courtName ? `${current.courtName}: ${current.text}` : current.text}
       </span>
     </section>
   )
@@ -358,13 +369,19 @@ function HallOverviewView({ courts, leftSide, feedOutage }) {
                   ON COURT{active.matchCode ? ` · ${active.matchCode}` : ''}
                 </span>
                 <div className="tv-hall-pair">
-                  <span>{leftName}</span>
+                  <span>
+                    <span className={'tv-hall-dot ' + leftSide} aria-hidden="true" />
+                    {leftName}
+                  </span>
                   <span className="tv-hall-score">
                     {active.scoreKnown
                       ? `${active[leftSide + 'Points'] || 0}–${active[rightSide + 'Points'] || 0}`
                       : 'Live'}
                   </span>
-                  <span style={{ textAlign: 'right' }}>{rightName}</span>
+                  <span style={{ textAlign: 'right' }}>
+                    {rightName}
+                    <span className={'tv-hall-dot ' + rightSide} aria-hidden="true" />
+                  </span>
                 </div>
               </div>
             ) : c.reportNow ? (
@@ -375,26 +392,34 @@ function HallOverviewView({ courts, leftSide, feedOutage }) {
                 </span>
                 <div className="tv-hall-pair">
                   <span>
+                    <span className={'tv-hall-dot ' + leftSide} aria-hidden="true" />
                     {compactCompetitorName(c.reportNow[leftSide], c.reportNow.group).name}
                   </span>
                   <span className="tv-hall-score">vs</span>
                   <span style={{ textAlign: 'right' }}>
                     {compactCompetitorName(c.reportNow[rightSide], c.reportNow.group).name}
+                    <span className={'tv-hall-dot ' + rightSide} aria-hidden="true" />
                   </span>
                 </div>
               </div>
             ) : (
               <p className="tv-deck-empty">Standby</p>
             )}
-            {!stale && c.onDeck && (
-              <div className="tv-hall-next">
-                <span>
-                  <strong>On deck:</strong>{' '}
-                  {compactCompetitorName(c.onDeck.red, c.onDeck.group).name} vs{' '}
-                  {compactCompetitorName(c.onDeck.white, c.onDeck.group).name}
-                </span>
-              </div>
-            )}
+            {(() => {
+              // When a court has a live bout, reportNow is the actual next pairing up;
+              // when idle, reportNow is already shown above so onDeck is the following pairing.
+              const nextPair = active ? c.reportNow : c.onDeck
+              if (stale || !nextPair) return null
+              return (
+                <div className="tv-hall-next">
+                  <span>
+                    <strong>On deck{nextPair.matchCode ? ` (${nextPair.matchCode})` : ''}:</strong>{' '}
+                    {compactCompetitorName(nextPair[leftSide], nextPair.group).name} vs{' '}
+                    {compactCompetitorName(nextPair[rightSide], nextPair.group).name}
+                  </span>
+                </div>
+              )
+            })()}
             {c.recentMoves?.length > 0 && (
               <div className="tv-hall-next">
                 {c.recentMoves.map((m, i) => (
@@ -619,8 +644,9 @@ function DisplayPairingScreen({ code, error, onRefresh }) {
         <>
           <div className="tv-pair-code">{code}</div>
           <p>
-            At the Head Table, open <strong>Floor Board → Displays</strong> and
-            enter code <strong>{code}</strong> to assign this screen.
+            At the Head Table, open{' '}
+            <strong>Floor Board → Displays &amp; Notices</strong> and enter code{' '}
+            <strong>{code}</strong> to assign this screen.
           </p>
         </>
       ) : (
@@ -1107,6 +1133,24 @@ function DisplayApp() {
           msg.type === 'tv-control' &&
           (!msg.sessionID || msg.sessionID === sessionIDRef.current)
         ) {
+          // Scope court desk controls to matching court TVs (don't hijack open Hall/Bracket/Results windows
+          // unless the desk explicitly switched layout on its own popup).
+          const isCourtTV =
+            layoutRef.current === 'score' || layoutRef.current === 'call'
+          if (
+            msg.targetCourtID &&
+            requestedCourt &&
+            msg.targetCourtID !== requestedCourt
+          ) {
+            return
+          }
+          if (
+            !isCourtTV &&
+            initialQuery.get('layout') &&
+            msg.command !== 'layout'
+          ) {
+            return
+          }
           if (msg.command === 'layout') {
             const nextLayout = VALID_LAYOUTS.includes(msg.value)
               ? msg.value
@@ -1305,11 +1349,11 @@ function DisplayApp() {
 
   const metaHeading =
     prefs.layout === 'hall'
-      ? 'Hall Overview · ' + (view?.sessionName || 'Shinpanda')
+      ? 'Hall Overview' + (view?.assigned?.name && view?.sessionName ? ' · ' + view.sessionName : '')
       : prefs.layout === 'bracket'
-        ? 'Brackets & Pools · ' + (view?.sessionName || 'Shinpanda')
+        ? 'Brackets & Pools' + (view?.assigned?.name && view?.sessionName ? ' · ' + view.sessionName : '')
         : prefs.layout === 'results'
-          ? 'Results & Awards · ' + (view?.sessionName || 'Shinpanda')
+          ? 'Results & Awards' + (view?.assigned?.name && view?.sessionName ? ' · ' + view.sessionName : '')
           : displayBout
             ? formatBoutContext(displayBout) || view?.sessionName || 'Shinpanda'
             : view?.sessionName || 'Shinpanda'

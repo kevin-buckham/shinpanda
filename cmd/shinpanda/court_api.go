@@ -70,6 +70,8 @@ type boutDTO struct {
 	LatestInitials       string           `json:"latestInitials,omitempty"`
 	Flags                []string         `json:"flags,omitempty"`
 	ID                   string           `json:"id"`
+	CourtID              string           `json:"courtID,omitempty"`
+	CourtName            string           `json:"courtName,omitempty"`
 	StartEvent           string           `json:"startEvent,omitempty"`
 	MatchCode            string           `json:"matchCode,omitempty"`
 	RedID                string           `json:"redID,omitempty"`
@@ -93,6 +95,7 @@ type boutDTO struct {
 	PaperNote            string           `json:"paperNote,omitempty"`
 	InterruptedTakeover  bool             `json:"interruptedTakeover,omitempty"`
 	InterruptedFromCourt string           `json:"interruptedFromCourt,omitempty"`
+	OwnerGeneration      string           `json:"ownerGeneration,omitempty"`
 	History              []historyDTO     `json:"history"`
 }
 
@@ -209,6 +212,7 @@ func projectBout(b session.Bout) boutDTO {
 		PaperVerifiedBy:     m.PaperVerifiedBy,
 		PaperNote:           m.PaperVerifiedNote,
 		InterruptedTakeover: m.InterruptedTakeover,
+		OwnerGeneration:     eventRef(m.OwnerGeneration),
 	}
 	if m.Rules != nil {
 		row.AllowDraw = m.Rules.Tie.AllowHikiwake
@@ -274,16 +278,46 @@ func projectBout(b session.Bout) boutDTO {
 }
 
 func courtBouts(v session.View) []boutDTO {
-	out := make([]boutDTO, 0, len(v.History)+1)
-	if v.Active != nil {
-		dto := projectBout(*v.Active)
-		if v.Active.Match.InterruptedFromCourt != "" {
-			dto.InterruptedFromCourt = v.Courts[v.Active.Match.InterruptedFromCourt]
+	out := make([]boutDTO, 0, len(v.History)+len(v.ActiveBouts)+1)
+	seen := make(map[string]bool)
+	owned := make(map[core.EntityID]bool, len(v.Summary.Courts))
+	for _, c := range v.Summary.Courts {
+		if c.IsMine {
+			owned[c.CourtID] = true
+		}
+	}
+	if v.Summary.CourtID != "" {
+		owned[v.Summary.CourtID] = true
+	}
+	addActive := func(b session.Bout) {
+		if seen[b.ID] {
+			return
+		}
+		seen[b.ID] = true
+		dto := projectBout(b)
+		dto.CourtID = string(b.Match.CourtID)
+		dto.CourtName = v.Courts[b.Match.CourtID]
+		if b.Match.InterruptedFromCourt != "" {
+			dto.InterruptedFromCourt = v.Courts[b.Match.InterruptedFromCourt]
 		}
 		out = append(out, dto)
 	}
+	if v.Active != nil {
+		addActive(*v.Active)
+	}
+	for _, c := range v.Summary.Courts {
+		if !owned[c.CourtID] {
+			continue
+		}
+		if b := v.ActiveBouts[c.CourtID]; b != nil {
+			addActive(*b)
+		}
+	}
 	for _, b := range v.History {
-		out = append(out, projectBout(b))
+		dto := projectBout(b)
+		dto.CourtID = string(b.Match.CourtID)
+		dto.CourtName = v.Courts[b.Match.CourtID]
+		out = append(out, dto)
 	}
 	return out
 }

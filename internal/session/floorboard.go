@@ -100,6 +100,7 @@ type DivisionAwardSummary struct {
 type PaperCheckRow struct {
 	MatchID         core.EntityID `json:"matchID"`
 	MatchCode       string        `json:"matchCode,omitempty"`
+	ResultRevision  string        `json:"resultRevision,omitempty"`
 	Label           string        `json:"label"`
 	CourtName       string        `json:"courtName"`
 	Red             string        `json:"red"`
@@ -183,6 +184,7 @@ func (s *Service) CourtFreshness(sessionID string) map[core.EntityID]CourtFreshn
 		return nil
 	}
 	hub := s.hubs[sessionID]
+	client := s.ensureRestoredClient(sessionID, l)
 	s.mu.Unlock()
 
 	st, err := l.state()
@@ -193,6 +195,12 @@ func (s *Service) CourtFreshness(sessionID string) map[core.EntityID]CourtFreshn
 	if hub != nil {
 		seenMap = hub.StationsSeen()
 	}
+	var clientLastSync int64
+	if client != nil {
+		if stCli := client.Status(); stCli.LastSyncedAt > 0 {
+			clientLastSync = stCli.LastSyncedAt
+		}
+	}
 	nowMs := time.Now().UnixMilli()
 	out := make(map[core.EntityID]CourtFreshnessSnapshot, len(st.Courts))
 	for cid, c := range st.Courts {
@@ -200,15 +208,21 @@ func (s *Service) CourtFreshness(sessionID string) map[core.EntityID]CourtFreshn
 			out[cid] = CourtFreshnessSnapshot{Status: "local", LastSeenAt: nowMs}
 			continue
 		}
+		var lastAt int64
 		if seen, ok := seenMap[c.DeviceID]; ok && seen.LastExchangeAt > 0 {
-			ageMs := nowMs - seen.LastExchangeAt
+			lastAt = seen.LastExchangeAt
+		} else if hub == nil && clientLastSync > 0 && c.DeviceID == st.Authority.Main {
+			lastAt = clientLastSync
+		}
+		if lastAt > 0 {
+			ageMs := nowMs - lastAt
 			switch {
 			case ageMs <= 20_000:
-				out[cid] = CourtFreshnessSnapshot{Status: "online", LastSeenAt: seen.LastExchangeAt}
+				out[cid] = CourtFreshnessSnapshot{Status: "online", LastSeenAt: lastAt}
 			case ageMs <= 60_000:
-				out[cid] = CourtFreshnessSnapshot{Status: "delayed", LastSeenAt: seen.LastExchangeAt}
+				out[cid] = CourtFreshnessSnapshot{Status: "delayed", LastSeenAt: lastAt}
 			default:
-				out[cid] = CourtFreshnessSnapshot{Status: "stale", LastSeenAt: seen.LastExchangeAt}
+				out[cid] = CourtFreshnessSnapshot{Status: "stale", LastSeenAt: lastAt}
 			}
 			continue
 		}
@@ -236,6 +250,7 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 		return FloorBoardView{}, err
 	}
 	hub := s.hubs[sessionID]
+	client := s.ensureRestoredClient(sessionID, l)
 	s.mu.Unlock()
 
 	st, err := l.state()
@@ -248,6 +263,12 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 	var seenMap map[core.DeviceID]shsync.StationSeen
 	if hub != nil {
 		seenMap = hub.StationsSeen()
+	}
+	var clientLastSync int64
+	if client != nil {
+		if stCli := client.Status(); stCli.LastSyncedAt > 0 {
+			clientLastSync = stCli.LastSyncedAt
+		}
 	}
 	nowMs := time.Now().UnixMilli()
 
@@ -328,16 +349,22 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 		if c.DeviceID == l.device {
 			onlineStatus = "local"
 			lastSeen = nowMs
-		} else if seen, ok := seenMap[c.DeviceID]; ok && seen.LastExchangeAt > 0 {
-			lastSeen = seen.LastExchangeAt
-			ageMs := nowMs - seen.LastExchangeAt
-			switch {
-			case ageMs <= 20_000:
-				onlineStatus = "online"
-			case ageMs <= 60_000:
-				onlineStatus = "delayed"
-			default:
-				onlineStatus = "offline"
+		} else {
+			if seen, ok := seenMap[c.DeviceID]; ok && seen.LastExchangeAt > 0 {
+				lastSeen = seen.LastExchangeAt
+			} else if hub == nil && clientLastSync > 0 && c.DeviceID == st.Authority.Main {
+				lastSeen = clientLastSync
+			}
+			if lastSeen > 0 {
+				ageMs := nowMs - lastSeen
+				switch {
+				case ageMs <= 20_000:
+					onlineStatus = "online"
+				case ageMs <= 60_000:
+					onlineStatus = "delayed"
+				default:
+					onlineStatus = "offline"
+				}
 			}
 		}
 
@@ -564,6 +591,7 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 		paperByGroup[grp] = append(paperByGroup[grp], PaperCheckRow{
 			MatchID:         m.ID,
 			MatchCode:       code,
+			ResultRevision:  m.ResultEvent.String(),
 			Label:           q.Label,
 			CourtName:       st.Courts[m.CourtID].Name,
 			Red:             labels[m.RedID],
@@ -657,6 +685,21 @@ func buildDivisionAwards(st core.TournamentState, board Board, labels map[core.E
 			}
 		}
 	}
+	// Count distinct pools per division so multi-pool divisions never promote
+	// the first pool's 1st place to an arbitrary overall champion.
+	poolsByDiv := map[core.EntityID]int{}
+	hasElimByDiv := map[core.EntityID]bool{}
+	for _, stage := range st.Stages {
+		if stage.Kind == core.Elimination {
+			hasElimByDiv[stage.DivisionID] = true
+		}
+	}
+	for _, pool := range st.Pools {
+		if stage, ok := st.Stages[pool.StageID]; ok {
+			poolsByDiv[stage.DivisionID]++
+		}
+	}
+
 	for _, pl := range board.Placements {
 		entry, ok := byGroup[pl.Group]
 		if !ok {
@@ -679,17 +722,24 @@ func buildDivisionAwards(st core.TournamentState, board Board, labels map[core.E
 			}
 			continue
 		}
-		isRR := entry.Format == "round-robin"
+		isSinglePoolRR := entry.Format == "round-robin" && poolsByDiv[entry.DivisionID] <= 1 && !hasElimByDiv[entry.DivisionID]
+		if entry.Format == "round-robin" && poolsByDiv[entry.DivisionID] > 1 && !hasElimByDiv[entry.DivisionID] {
+			note := "Multiple pools — overall podium requires playoff or final"
+			if !slices.Contains(entry.PendingNotes, note) {
+				entry.PendingNotes = append(entry.PendingNotes, note)
+			}
+			continue
+		}
 		switch {
-		case (isRR && (lbl == "pool place 1" || strings.HasSuffix(lbl, " place 1"))) || strings.Contains(lbl, "first") || strings.Contains(lbl, "1st") || strings.Contains(lbl, "champion"):
+		case (isSinglePoolRR && (lbl == "pool place 1" || strings.HasSuffix(lbl, " place 1"))) || strings.Contains(lbl, "first") || strings.Contains(lbl, "1st") || strings.Contains(lbl, "champion"):
 			if entry.First == "" {
 				entry.First = pl.Name
 			}
-		case (isRR && (lbl == "pool place 2" || strings.HasSuffix(lbl, " place 2"))) || strings.Contains(lbl, "second") || strings.Contains(lbl, "2nd") || strings.Contains(lbl, "runner"):
+		case (isSinglePoolRR && (lbl == "pool place 2" || strings.HasSuffix(lbl, " place 2"))) || strings.Contains(lbl, "second") || strings.Contains(lbl, "2nd") || strings.Contains(lbl, "runner"):
 			if entry.Second == "" {
 				entry.Second = pl.Name
 			}
-		case (isRR && (lbl == "pool place 3" || strings.HasSuffix(lbl, " place 3"))) || strings.Contains(lbl, "third") || strings.Contains(lbl, "3rd") || strings.Contains(lbl, "bronze"):
+		case (isSinglePoolRR && (lbl == "pool place 3" || strings.HasSuffix(lbl, " place 3"))) || strings.Contains(lbl, "third") || strings.Contains(lbl, "3rd") || strings.Contains(lbl, "bronze"):
 			if pl.Name != "" && !slices.Contains(entry.Third, pl.Name) {
 				entry.Third = append(entry.Third, pl.Name)
 			}

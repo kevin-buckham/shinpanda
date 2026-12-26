@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
@@ -244,8 +245,15 @@ func projectPublicDisplayWithScope(
 			courtNotFound = true
 		}
 	}
+	includeCourtFields := effectiveLayout == "" || effectiveLayout == "score" || effectiveLayout == "call"
 	courtName := v.Court
-	if courtNotFound {
+	if !includeCourtFields {
+		if assigned != nil && strings.TrimSpace(assigned.Name) != "" {
+			courtName = assigned.Name
+		} else if v.Name != "" {
+			courtName = v.Name
+		}
+	} else if courtNotFound {
 		courtName = "Court not found"
 	} else if name, ok := v.Courts[targetCourt]; ok && name != "" {
 		courtName = name
@@ -292,8 +300,6 @@ func projectPublicDisplayWithScope(
 		courtFreshStatus = f.Status
 		courtLastSeen = f.LastSeenAt
 	}
-
-	includeCourtFields := effectiveLayout == "" || effectiveLayout == "score" || effectiveLayout == "call"
 
 	var active *displayBoutDTO
 	var activeID core.EntityID
@@ -343,10 +349,11 @@ func projectPublicDisplayWithScope(
 		}
 	}
 
-	// Strictly public announcements targeting all courts or this court.
+	// Strictly public announcements targeting all courts or this specific court.
+	// Court-only notices stay on that court's TV rather than hijacking Hall TVs.
 	var announcements []displayAnnouncementDTO
 	for _, a := range v.Announcements {
-		if a.TargetCourtID == "" || (includeCourtFields && a.TargetCourtID == targetCourt) || effectiveLayout == "hall" {
+		if a.TargetCourtID == "" || (includeCourtFields && a.TargetCourtID == targetCourt) {
 			announcements = append(announcements, displayAnnouncementDTO{
 				ID:        string(a.ID),
 				Text:      a.Text,

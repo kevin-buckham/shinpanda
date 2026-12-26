@@ -2,10 +2,14 @@ package sync
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -503,6 +507,55 @@ func NewDisplayLANServer(registry *DisplayRegistry, assetsFS fs.FS, projectFn Br
 	}
 }
 
+// newBrowserDisplayCertificate generates a self-signed ECDSA P-256 TLS
+// certificate for browser/TV HTTPS connections. Mainstream browsers (Chrome,
+// Safari, Edge, Firefox) reject Ed25519 server certificates with
+// ERR_SSL_VERSION_OR_CIPHER_MISMATCH, whereas ECDSA P-256 works universally.
+func newBrowserDisplayCertificate() (tls.Certificate, error) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("generate display TLS key: %w", err)
+	}
+	serialBytes := make([]byte, 16)
+	_, _ = rand.Read(serialBytes)
+	serial := new(big.Int).SetBytes(serialBytes)
+	now := time.Now().UTC()
+
+	ips := []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}
+	for _, raw := range LocalLANIPs() {
+		if ip := net.ParseIP(raw); ip != nil {
+			ips = append(ips, ip)
+		}
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			CommonName:   "Shinpanda Local TV Display",
+			Organization: []string{"Shinpanda"},
+		},
+		NotBefore:             now.Add(-24 * time.Hour),
+		NotAfter:              now.Add(365 * 24 * time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		DNSNames:              []string{"localhost"},
+		IPAddresses:           ips,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	if err != nil {
+		return tls.Certificate{}, fmt.Errorf("create display TLS certificate: %w", err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  priv,
+		Leaf:        leaf,
+	}, nil
+}
+
 // Start opens the TLS 1.3 display server on addr (e.g. ":41908" or "127.0.0.1:0").
 func (d *DisplayLANServer) Start(sessionID, addr string, device core.DeviceID, priv ed25519.PrivateKey) (string, error) {
 	if strings.TrimSpace(addr) == "" {
@@ -514,7 +567,10 @@ func (d *DisplayLANServer) Start(sessionID, addr string, device core.DeviceID, p
 		d.sessionID = sessionID
 		return d.listenAddr, nil
 	}
-	cert, err := NewStationCertificate(device, priv)
+	if device == "" || len(priv) != ed25519.PrivateKeySize {
+		return "", errors.New("invalid station identity for display TLS server")
+	}
+	cert, err := newBrowserDisplayCertificate()
 	if err != nil {
 		return "", err
 	}

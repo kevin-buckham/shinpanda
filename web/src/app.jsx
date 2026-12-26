@@ -419,25 +419,42 @@ function Order({
   onPlan,
 }) {
   const queue = session.queue || []
+  const courts = session.courts || []
+  const multiCourt = courts.length > 1 || session.isMain === false
+  const courtNameByID = new Map(courts.map((c) => [c.courtID, c.name]))
+  const myCourtIDs = new Set(
+    courts.filter((c) => c.isMine).map((c) => c.courtID),
+  )
+  if (session.courtID) myCourtIDs.add(session.courtID)
+  const ownsRow = (q) => {
+    if (!multiCourt) return true
+    if (myCourtIDs.size === 0) return false
+    return !q.courtID || myCourtIDs.has(q.courtID)
+  }
   const boutByID = new Map((session.bouts || []).map((b) => [b.id, b]))
   const firstReadyByRound = new Map()
   for (const q of queue) {
-    const key = `${q.stageID}:${q.round}`
+    const key = `${q.courtID || ''}:${q.stageID}:${q.round}`
     if (q.ready && !firstReadyByRound.has(key)) {
       firstReadyByRound.set(key, q.id)
     }
   }
   function card(q) {
-    const roundKey = `${q.stageID}:${q.round}`
+    const roundKey = `${q.courtID || ''}:${q.stageID}:${q.round}`
     const isLaterInRound =
       q.ready &&
       firstReadyByRound.has(roundKey) &&
       firstReadyByRound.get(roundKey) !== q.id
     const finished = q.done ? boutByID.get(q.id) : null
+    const mine = ownsRow(q)
+    const rowCourtName = courtNameByID.get(q.courtID) || ''
     return (
       <article key={q.id} className={q.ready || q.done ? '' : 'waiting'}>
         <small>
           {q.matchCode && <span className="code-badge">{q.matchCode}</span>}{' '}
+          {multiCourt && rowCourtName && (
+            <span className="court-badge">{rowCourtName}</span>
+          )}{' '}
           {formatBoutContext(q, { includeCode: false })}
         </small>
         <h3>
@@ -463,6 +480,12 @@ function Order({
             )}
             <button onClick={() => inspect(q.id)}>View scorecard</button>
           </div>
+        ) : !mine ? (
+          <p className="muted">
+            {q.started
+              ? `On ${rowCourtName || 'another court'}`
+              : `Assigned to ${rowCourtName || 'another court'}`}
+          </p>
         ) : q.ready ? (
           <div className="buttons">
             {!session.activeBout && (
@@ -893,6 +916,7 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [paper, setPaper] = useState(null)
   const [review, setReview] = useState('')
+  const [selectedActiveID, setSelectedActiveID] = useState('')
   const [group, setGroup] = useState('Juniors')
   const [drawGroup, setDrawGroup] = useState('')
   const [quickBout, setQuickBout] = useState(false)
@@ -1081,14 +1105,23 @@ function App() {
     setSession(s)
     setPaper(null)
     setReview('')
+    setSelectedActiveID('')
     setGroup(s.divisions?.[0]?.group || 'Juniors')
     setDrawGroup('')
-    setQuickBout(s.mode === 'whiteboard' && !(s.bouts || []).length)
-    if (s.mode === 'whiteboard' || s.practice || (s.bouts || []).length) {
+    const nonMain = s.isMain === false
+    setQuickBout(!nonMain && s.mode === 'whiteboard' && !(s.bouts || []).length)
+    if (
+      nonMain ||
+      s.mode === 'whiteboard' ||
+      s.practice ||
+      (s.bouts || []).length ||
+      (s.queue || []).length
+    ) {
       setView('Court')
     } else {
       setView('Divisions')
     }
+    window.scrollTo(0, 0)
   }
 
   function navigate(next) {
@@ -1097,6 +1130,7 @@ function App() {
     setPaper(null)
     setQuickBout(false)
     if (next === 'Draw') setDrawGroup('')
+    window.scrollTo(0, 0)
   }
 
   function openGroup(next, selected) {
@@ -1105,6 +1139,8 @@ function App() {
     else if (session.divisions?.some((d) => d.group === selected))
       setGroup(selected)
   }
+
+  const refreshSeqRef = useRef(0)
 
   async function open(id) {
     try {
@@ -1116,11 +1152,41 @@ function App() {
   }
 
   async function refreshSession(id) {
+    const seq = ++refreshSeqRef.current
     try {
       const detail = await request(endpoint + '/' + encodeURIComponent(id))
-      if (detail.id === sessionIDRef.current) setSession(detail)
+      if (seq !== refreshSeqRef.current || detail.id !== sessionIDRef.current)
+        return
+      setSession((cur) => {
+        if (cur && cur.id === detail.id && (detail.revision || 0) < (cur.revision || 0)) {
+          return cur
+        }
+        return detail
+      })
     } catch {}
   }
+
+  // Automatic monotonic background refresh so Court B sees moved bouts and
+  // Head Table sees Court B results live without reloading the page.
+  const activeSessionID = session?.id || ''
+  useEffect(() => {
+    if (!activeSessionID) return
+    let active = true
+    const poll = () => {
+      if (!active || document.hidden || lock.current) return
+      refreshSession(activeSessionID)
+    }
+    const timer = setInterval(poll, 3000)
+    const onVis = () => {
+      if (!document.hidden && !lock.current) refreshSession(activeSessionID)
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      active = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [activeSessionID])
 
   async function save(url, body) {
     if (lock.current) throw new Error('Another save is in progress')
@@ -1180,22 +1246,47 @@ function App() {
       })
       .catch(() => false)
 
+  const isMainStation = session?.isMain !== false
+  const isMultiCourt = (session?.courts || []).length > 1 || !isMainStation
+  const myCourtID = session?.courtID || ''
+  const myCourtIDs = new Set(
+    (session?.courts || []).filter((c) => c.isMine).map((c) => c.courtID),
+  )
+  if (myCourtID) myCourtIDs.add(myCourtID)
+  const ownsQueueRow = (q) => {
+    if (!isMultiCourt) return true
+    if (myCourtIDs.size === 0) return false
+    return !q.courtID || myCourtIDs.has(q.courtID)
+  }
+  const ownsBout = (b) => {
+    if (!isMultiCourt) return true
+    if (myCourtIDs.size === 0) return false
+    return !b.courtID || myCourtIDs.has(b.courtID)
+  }
+
   const bouts = session?.bouts || []
-  const active = bouts.find((b) => b.id === session?.activeBout)
+  const localActiveBouts = bouts.filter((b) => !b.winner && ownsBout(b))
+  const active =
+    localActiveBouts.find((b) => b.id === selectedActiveID) ||
+    bouts.find((b) => b.id === session?.activeBout) ||
+    localActiveBouts[0] ||
+    null
   const completedBouts = bouts.filter((b) => b.winner)
+  const myCompletedBouts = completedBouts.filter(ownsBout)
   const completedCount = completedBouts.length
-  const lastCompleted = completedBouts[completedBouts.length - 1] || null
+  const lastCompleted = myCompletedBouts[myCompletedBouts.length - 1] || null
   const lastLiveCompleted =
-    [...completedBouts].reverse().find((b) => Boolean(b.startEvent)) || null
+    [...myCompletedBouts].reverse().find((b) => Boolean(b.startEvent)) || null
   const hasDraw = (session?.activities || []).length > 0
   const isSimpleWhiteboard = session?.mode === 'whiteboard' && !hasDraw
 
-  const startQuickBout = active
-    ? undefined
-    : () => {
-        navigate('Court')
-        setQuickBout(true)
-      }
+  const startQuickBout =
+    active || !isMainStation
+      ? undefined
+      : () => {
+          navigate('Court')
+          setQuickBout(true)
+        }
 
   const activeBoutTimer = useBoutTimer(active || null, {
     keyboardEnabled: view === 'Court' && !paper,
@@ -1211,11 +1302,11 @@ function App() {
   })
 
   const activeDivName =
-    (session?.activities || []).length >= 2
+    isMainStation && (session?.activities || []).length >= 2
       ? session?.activeDivisionName || ''
       : ''
   const readyQueue = (session?.queue || []).filter(
-    (q) => q.ready && !q.done && q.id !== active?.id,
+    (q) => q.ready && !q.done && q.id !== active?.id && ownsQueueRow(q),
   )
   const focusedQueue = activeDivName
     ? readyQueue.filter((q) => q.group === activeDivName)
@@ -1267,6 +1358,7 @@ function App() {
       ch.postMessage({
         type: 'tv-control',
         sessionID: session?.id || '',
+        targetCourtID: session?.courtID || '',
         command,
         ...extra,
       })
@@ -1334,7 +1426,8 @@ function App() {
       .catch(() => {})
   }
 
-  // Progressive disclosure of session tabs: Whiteboard starts uncluttered until a draw exists.
+  // Progressive disclosure of session tabs: Whiteboard starts uncluttered until a draw exists,
+  // and pure Court stations focus on Court, Reporting order, Draw, and Results.
   const visibleTabs = isSimpleWhiteboard
     ? [
         'Court',
@@ -1342,13 +1435,20 @@ function App() {
         'Divisions',
         ...(completedCount > 0 ? ['Results'] : []),
       ]
-    : [
-        'Divisions',
-        'Competitors',
-        'Court',
-        ...(hasDraw ? ['Reporting order', 'Draw'] : []),
-        ...(hasDraw || completedCount > 0 ? ['Results'] : []),
-      ]
+    : !isMainStation && session?.stationRole === 'court'
+      ? [
+          'Court',
+          ...(hasDraw ? ['Reporting order', 'Draw'] : []),
+          ...(hasDraw || completedCount > 0 ? ['Results'] : []),
+          'Competitors',
+        ]
+      : [
+          'Divisions',
+          'Competitors',
+          'Court',
+          ...(hasDraw ? ['Reporting order', 'Draw'] : []),
+          ...(hasDraw || completedCount > 0 ? ['Results'] : []),
+        ]
 
   const attrPolicy = session?.attributionPolicy || 'none'
   const liveFocus = Boolean(session && view === 'Court' && active && !paper)
@@ -1532,15 +1632,17 @@ function App() {
                     >
                       TV controls
                     </button>
-                    <button
-                      className="session-settings"
-                      aria-current={
-                        view === 'Floor Board' ? 'page' : undefined
-                      }
-                      onClick={() => navigate('Floor Board')}
-                    >
-                      Floor Board
-                    </button>
+                    {(isMainStation || session?.stationRole === 'standby') && (
+                      <button
+                        className="session-settings"
+                        aria-current={
+                          view === 'Floor Board' ? 'page' : undefined
+                        }
+                        onClick={() => navigate('Floor Board')}
+                      >
+                        Floor Board
+                      </button>
+                    )}
                     <button
                       className="session-settings"
                       aria-current={
@@ -1550,19 +1652,23 @@ function App() {
                     >
                       Sync &amp; Stations
                     </button>
-                    <button
-                      className="session-settings"
-                      aria-current={
-                        view === 'Session settings' ? 'page' : undefined
-                      }
-                      onClick={() => navigate('Session settings')}
-                    >
-                      Session settings
-                    </button>
+                    {isMainStation && (
+                      <button
+                        className="session-settings"
+                        aria-current={
+                          view === 'Session settings' ? 'page' : undefined
+                        }
+                        onClick={() => navigate('Session settings')}
+                      >
+                        Session settings
+                      </button>
+                    )}
                   </div>
                 </div>
                 <p className="eyebrow">
-                  {session.court || 'Court A'} · {dateLabel(session.date)}
+                  {session.court ||
+                    (isMainStation ? 'Head Table' : 'Unassigned station')}{' '}
+                  · {dateLabel(session.date)}
                   {session.practice && ' · Practice Mode'}
                 </p>
                 {tvRemoteOpen && (
@@ -1719,11 +1825,11 @@ function App() {
                       setView('Results')
                     }}
                     onOpenSync={() => navigate('Sync & Stations')}
-                    onVerifyPaper={(bout) =>
+                    onVerifyPaper={(bout, exactRevision) =>
                       act({
                         action: 'verify-paper',
                         boutID: bout.id,
-                        resultEvent: bout.revision,
+                        resultEvent: exactRevision || bout.revision,
                         initials: operatorName || '',
                       })
                     }
@@ -1738,6 +1844,17 @@ function App() {
                     session={session}
                     sessions={sessions || []}
                     operatorName={operatorName}
+                    onInspectBout={(matchID) => {
+                      const done = (session.bouts || []).some(
+                        (b) => b.id === matchID && b.winner,
+                      )
+                      if (done) {
+                        setReview(matchID)
+                        setView('Results')
+                      } else {
+                        navigate('Reporting order')
+                      }
+                    }}
                     onSessionRefresh={() => {
                       refreshSession(session.id)
                       list().catch(() => {})
@@ -1760,20 +1877,43 @@ function App() {
                 )}
                 {view === 'Court' && (
                   <>
-                    {(session.moveNotices || []).length > 0 && (
-                      <div className="notice-box" role="status">
-                        <small>
-                          <strong>Recent court moves:</strong>{' '}
-                          {session.moveNotices
-                            .slice(0, 2)
-                            .map(
-                              (m) =>
-                                `${m.matchCode || 'Bout'} moved ${m.fromCourtName} → ${m.toCourtName}${m.operator ? ` (${m.operator})` : ''}`,
-                            )
-                            .join(' · ')}
-                        </small>
-                      </div>
-                    )}
+                    {(() => {
+                      const notices = (session.moveNotices || []).filter(
+                        (m) =>
+                          !myCourtID ||
+                          m.fromCourtID === myCourtID ||
+                          m.toCourtID === myCourtID,
+                      )
+                      if (notices.length === 0) return null
+                      const grouped = []
+                      const byRoute = new Map()
+                      for (const m of notices.slice(0, 8)) {
+                        const key = `${m.fromCourtName}→${m.toCourtName}`
+                        if (!byRoute.has(key)) {
+                          const entry = {
+                            from: m.fromCourtName,
+                            to: m.toCourtName,
+                            codes: [],
+                          }
+                          byRoute.set(key, entry)
+                          grouped.push(entry)
+                        }
+                        byRoute.get(key).codes.push(m.matchCode || 'Bout')
+                      }
+                      return (
+                        <div className="notice-box" role="status">
+                          <small>
+                            <strong>Recent court moves:</strong>{' '}
+                            {grouped
+                              .map(
+                                (g) =>
+                                  `${g.codes.join(', ')} moved ${g.from} → ${g.to}`,
+                              )
+                              .join(' · ')}
+                          </small>
+                        </div>
+                      )
+                    })()}
                     {paper ? (
                       <article className="paper-entry-card">
                         <span className="paper-mode-pill">
@@ -1820,17 +1960,84 @@ function App() {
                         />
                       </article>
                     ) : active ? (
-                      <Court
-                        key={active.id}
-                        bout={active}
-                        assignment={session.queue?.find(
-                          (q) => q.id === active.id,
+                      <>
+                        {localActiveBouts.length > 1 && (
+                          <div
+                            className="running-now-bar row"
+                            role="region"
+                            aria-label="Active bouts on this laptop"
+                            style={{ marginBottom: '0.65rem' }}
+                          >
+                            <small className="confirm-label">
+                              Active bouts on this laptop:
+                            </small>
+                            <div className="buttons">
+                              {localActiveBouts.map((ab) => (
+                                <button
+                                  key={ab.id}
+                                  type="button"
+                                  className={
+                                    ab.id === active.id ? 'primary' : undefined
+                                  }
+                                  onClick={() => setSelectedActiveID(ab.id)}
+                                >
+                                  {ab.courtName || 'Court'} ·{' '}
+                                  {ab.matchCode || `${ab.red} vs ${ab.white}`}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
                         )}
-                        roster={session.roster || []}
-                        circleRule={session.circleRule || 'match-first'}
-                        timer={activeBoutTimer}
-                        send={send}
-                      />
+                        <Court
+                          key={active.id}
+                          bout={active}
+                          assignment={session.queue?.find(
+                            (q) => q.id === active.id,
+                          )}
+                          roster={session.roster || []}
+                          circleRule={session.circleRule || 'match-first'}
+                          timer={activeBoutTimer}
+                          send={send}
+                        />
+                      </>
+                    ) : !isMainStation && !myCourtID ? (
+                      <article className="session-card">
+                        <h2>Waiting for court assignment</h2>
+                        <p className="muted">
+                          This laptop is connected to <strong>{session.name}</strong>. Ask Head
+                          Table to assign it to a court (e.g. Court B) in{' '}
+                          <strong>Sync &amp; Stations</strong>.
+                        </p>
+                        <div className="buttons">
+                          <button type="button" onClick={() => navigate('Sync & Stations')}>
+                            Open Sync &amp; Stations
+                          </button>
+                          {hasDraw && (
+                            <button type="button" onClick={() => navigate('Reporting order')}>
+                              View reporting order
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    ) : !isMainStation && !upcoming.length ? (
+                      <article className="session-card">
+                        <h2>{session.court || 'Court'} · Ready</h2>
+                        <p className="muted">
+                          No bouts are assigned to <strong>{session.court || 'this court'}</strong>{' '}
+                          yet. New bouts will appear here automatically as soon as Head Table moves
+                          them over.
+                        </p>
+                        <div className="buttons">
+                          <button type="button" onClick={openTVWindow}>
+                            Open Court TV
+                          </button>
+                          {hasDraw && (
+                            <button type="button" onClick={() => navigate('Reporting order')}>
+                              View reporting order
+                            </button>
+                          )}
+                        </div>
+                      </article>
                     ) : quickBout || !upcoming.length ? (
                       <Pair
                         send={send}
@@ -1838,7 +2045,7 @@ function App() {
                         lastBout={lastCompleted}
                       />
                     ) : null}
-                    {(session.activities || []).length >= 2 && (
+                    {isMainStation && (session.activities || []).length >= 2 && (
                       <div
                         className="running-now-bar row"
                         role="region"
@@ -1931,7 +2138,7 @@ function App() {
                         ))}
                       </section>
                     )}
-                    {!active && !paper && !quickBout && upcoming.length > 0 && (
+                    {isMainStation && !active && !paper && !quickBout && upcoming.length > 0 && (
                       <details>
                         <summary>Start an unscheduled bout</summary>
                         <Pair
@@ -1943,11 +2150,9 @@ function App() {
                     )}
                     <Previous
                       hideEmpty
-                      bouts={bouts
-                        .filter((b) => b.winner)
-                        .slice(-3)
-                        .reverse()}
+                      bouts={myCompletedBouts.slice(-3).reverse()}
                       send={send}
+                      canEditBout={(b) => isMainStation || ownsBout(b)}
                     />
                   </>
                 )}
@@ -1976,6 +2181,8 @@ function App() {
                     <Previous
                       opened={review}
                       showPaperFilter={!review}
+                      showCourtBadge={isMultiCourt}
+                      canEditBout={(b) => isMainStation || ownsBout(b)}
                       bouts={bouts
                         .filter(
                           (b) => b.winner && (!review || b.id === review),

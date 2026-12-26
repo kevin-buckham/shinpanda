@@ -498,14 +498,20 @@ export function SyncStatusFooter({ sessionID, onOpenSync }) {
           </span>
         ) : ov.clientStatus ? (
           <span>
-            <strong>{ov.role}</strong> ·{' '}
+            <strong>
+              {ov.stations?.find((s) => s.isSelf)?.courtName ||
+                (ov.role === 'court'
+                  ? 'Court station'
+                  : ov.role === 'standby'
+                    ? 'Standby Head Table'
+                    : ov.role)}
+            </strong>{' '}
+            ·{' '}
             {ov.clientStatus.connected
-              ? `Synced ${formatAge(ov.clientStatus.last_synced_at)}`
-              : 'Offline — keep scoring'}{' '}
-            · Saved here: #{ov.clientStatus.last_local_seq} · Received by Main: #
-            {ov.clientStatus.last_acked_seq}
-            {ov.clientStatus.pending_count > 0 &&
-              ` · ${ov.clientStatus.pending_count} waiting to send`}
+              ? ov.clientStatus.pending_count > 0
+                ? `Connected · ${ov.clientStatus.pending_count} update(s) sending`
+                : `Connected · All scores synced (${formatAge(ov.clientStatus.last_synced_at)})`
+              : `Offline — keep scoring${ov.clientStatus.pending_count > 0 ? ` (${ov.clientStatus.pending_count} waiting to send)` : ''}`}
           </span>
         ) : (
           <span>
@@ -520,7 +526,13 @@ export function SyncStatusFooter({ sessionID, onOpenSync }) {
   )
 }
 
-export default function SyncPanel({ session, sessions, operatorName, onSessionRefresh }) {
+export default function SyncPanel({
+  session,
+  sessions,
+  operatorName,
+  onSessionRefresh,
+  onInspectBout,
+}) {
   const [ov, setOv] = useState(null)
   const [usbDrives, setUsbDrives] = useState([])
   const [busy, setBusy] = useState(false)
@@ -539,6 +551,7 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
 
   // Standby promotion & station revoke confirms
   const [confirmPromote, setConfirmPromote] = useState(false)
+  const [confirmReassign, setConfirmReassign] = useState(null) // { courtID, courtName, deviceID, stationName }
   const [confirmRevoke, setConfirmRevoke] = useState('')
 
   // Add court form (Head Table)
@@ -655,9 +668,19 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
     <section aria-label="Sync and Stations">
       <h2>Sync &amp; Stations</h2>
       <p className="muted">
-        Station ID: <code>{ov.deviceID}</code> · Role: <strong>{ov.role}</strong> · Head Table
-        fingerprint: <code>{ov.bootstrapFingerprint || '—'}</code>
+        This laptop: <strong>{ov.isMain ? 'Head Table (Main)' : ov.isStandby ? 'Standby Head Table' : session.court || ov.role}</strong>
+        {ov.bootstrapFingerprint ? (
+          <>
+            {' '}· Tournament fingerprint: <code>{ov.bootstrapFingerprint}</code>
+          </>
+        ) : null}
       </p>
+      <details style={{ marginBottom: '0.75rem' }}>
+        <summary>Technical station details</summary>
+        <p className="muted" style={{ marginTop: '0.35rem' }}>
+          Device ID: <code>{ov.deviceID}</code> · Role: <code>{ov.role}</code>
+        </p>
+      </details>
 
       {error && <p role="alert">{error}</p>}
       {notice && (
@@ -701,8 +724,8 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
               <h3>LAN Multi-Court Sync (Head Table)</h3>
               <p className="muted">
                 {ov.hubRunning
-                  ? `Listening on ${ov.hubAddr} · TLS 1.3 mutual authentication`
-                  : 'Off in single-laptop mode (keeps laptop loopback-only until enabled).'}
+                  ? `Ready for court laptops on ${ov.hubAddr} (encrypted local link)`
+                  : 'Off in single-laptop mode (stays private to this laptop until turned on).'}
               </p>
             </div>
             <div className="buttons">
@@ -791,11 +814,27 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
                   <h4>Stations waiting for approval</h4>
                   {ov.pendingPairings.map((p) => {
                     const chosenRole = roleInputs[p.pair_id] || p.requested_role
-                    const chosenCourt = courtInputs[p.pair_id] || ''
+                    // Smart default: pre-select a court matching the laptop's requested name or an unassigned court.
+                    const suggestedCourt =
+                      (ov.courts || []).find(
+                        (c) =>
+                          c.name.toLowerCase() ===
+                          (p.station_name || '').trim().toLowerCase(),
+                      )?.courtID ||
+                      (ov.courts || []).find(
+                        (c) =>
+                          c.deviceID === ov.authorityMain &&
+                          c.name.toLowerCase() !== 'court a',
+                      )?.courtID ||
+                      ''
+                    const chosenCourt =
+                      courtInputs[p.pair_id] !== undefined
+                        ? courtInputs[p.pair_id]
+                        : suggestedCourt
                     return (
                       <div key={p.pair_id} style={{ padding: '0.5rem 0', borderTop: '1px solid var(--border, #ccc)' }}>
                         <p>
-                          <strong>{p.station_name}</strong> ({p.device_id}) requested{' '}
+                          <strong>{p.station_name}</strong> requested{' '}
                           <strong>{p.requested_role}</strong>
                         </p>
                         <div className="columns">
@@ -826,7 +865,7 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
                           </label>
                           {chosenRole === 'court' && (
                             <label>
-                              Assign court (optional)
+                              Which court will this laptop run?
                               <select
                                 value={chosenCourt}
                                 onChange={(e) =>
@@ -920,7 +959,7 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
             </p>
           )}
           <div className="buttons">
-            {ov.clientStatus && (
+            {ov.clientStatus && session.courtID && (
               <button
                 type="button"
                 disabled={busy}
@@ -933,7 +972,7 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
-                            courtID: session.courtID || '',
+                            courtID: session.courtID,
                             cancel: Boolean(ov.clientStatus.handoff_pending),
                           }),
                         },
@@ -1092,36 +1131,64 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
                 {st.role !== 'display' &&
                   (ov.courts || []).map(
                     (c) =>
-                      c.deviceID !== st.deviceID && (
+                      c.deviceID !== st.deviceID &&
+                      (confirmReassign &&
+                      confirmReassign.courtID === c.courtID &&
+                      confirmReassign.deviceID === st.deviceID ? (
+                        <React.Fragment key={c.courtID}>
+                          <button
+                            type="button"
+                            className="danger"
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirmReassign(null)
+                              runAction(
+                                () =>
+                                  apiJSON(
+                                    '/api/sessions/' +
+                                      encodeURIComponent(session.id) +
+                                      '/sync/reassign-court',
+                                    {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        requestID: newReqID('reassign'),
+                                        courtID: c.courtID,
+                                        deviceID: st.deviceID,
+                                        operator: operatorName || '',
+                                      }),
+                                    },
+                                  ),
+                                `Assigned ${c.name} to ${st.name}.`,
+                              )
+                            }}
+                          >
+                            Confirm move {c.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmReassign(null)}
+                          >
+                            Cancel
+                          </button>
+                        </React.Fragment>
+                      ) : (
                         <button
                           key={c.courtID}
                           type="button"
                           disabled={busy}
                           onClick={() =>
-                            runAction(
-                              () =>
-                                apiJSON(
-                                  '/api/sessions/' +
-                                    encodeURIComponent(session.id) +
-                                    '/sync/reassign-court',
-                                  {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                      requestID: newReqID('reassign'),
-                                      courtID: c.courtID,
-                                      deviceID: st.deviceID,
-                                      operator: operatorName || '',
-                                    }),
-                                  },
-                                ),
-                              `Assigned ${c.name} to ${st.name}.`,
-                            )
+                            setConfirmReassign({
+                              courtID: c.courtID,
+                              courtName: c.name,
+                              deviceID: st.deviceID,
+                              stationName: st.name,
+                            })
                           }
                         >
                           Assign {c.name}
                         </button>
-                      ),
+                      )),
                   )}
                 {confirmRevoke === st.deviceID ? (
                   <>
@@ -1178,7 +1245,7 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
           </div>
           <div className="buttons">
             <a
-              className="button"
+              className="btn-link"
               href={'/api/sessions/' + encodeURIComponent(session.id) + '/ktpack'}
               download
             >
@@ -1392,8 +1459,21 @@ export default function SyncPanel({ session, sessions, operatorName, onSessionRe
           </p>
           <ul>
             {ov.reviewInbox.map((item, i) => (
-              <li key={i}>
-                <strong>{item.summary}</strong> from <code>{item.device}</code>: {item.reason}
+              <li key={i} style={{ marginBottom: '0.5rem' }}>
+                <div className="row spread" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span>
+                    <strong>{item.summary}</strong>: {item.reason}
+                  </span>
+                  {ov.isMain && item.match_id && onInspectBout && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onInspectBout(item.match_id)}
+                    >
+                      Check paper &amp; review bout
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

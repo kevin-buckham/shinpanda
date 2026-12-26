@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
@@ -125,6 +126,26 @@ func (s *Service) StartScheduledWithOptions(id, req, boutID, expectedRedID, expe
 	})
 }
 
+func checkNotFightingElsewhere(st core.TournamentState, matchID core.EntityID, who core.EntityID) error {
+	for _, m := range st.Matches {
+		if m.ID == matchID || !m.Started || m.Result != nil {
+			continue
+		}
+		if m.RedID == who || m.WhiteID == who {
+			name := st.Competitors[who].Name.Full
+			if name == "" {
+				name = "This competitor"
+			}
+			cName := st.Courts[m.CourtID].Name
+			if cName == "" {
+				cName = "another court"
+			}
+			return conflictError(fmt.Sprintf("%s is currently fighting on %s. Finish that bout first.", name, cName))
+		}
+	}
+	return nil
+}
+
 func (l *local) start(req string, id, red, white core.EntityID, rotate bool) error {
 	if !red.Valid() || !white.Valid() || red == white {
 		return validationError("two different entrants are required")
@@ -138,11 +159,33 @@ func (l *local) start(req string, id, red, white core.EntityID, rotate bool) err
 		if err != nil {
 			return err
 		}
-		if err := freeCourt(st, l.courtID(st)); err != nil {
+		// Check ownership & court availability against the match's ACTUAL assigned court.
+		targetCourt := l.courtID(st)
+		if m, ok := st.Matches[id]; ok && m.CourtID != "" {
+			targetCourt = m.CourtID
+		} else if p, ok := st.Schedule[id]; ok && p.CourtID != "" {
+			targetCourt = p.CourtID
+		}
+		if targetCourt == "" {
+			return conflictError("This laptop is not assigned to a court yet. Ask Head Table to assign a court first.")
+		}
+		if c, ok := st.Courts[targetCourt]; ok && c.DeviceID != "" && c.DeviceID != l.device {
+			cName := c.Name
+			if cName == "" {
+				cName = "another court"
+			}
+			return conflictError(fmt.Sprintf("This bout is assigned to %s. Ask Head Table to move it to your court first.", cName))
+		}
+		if err := freeCourt(st, targetCourt); err != nil {
 			return err
 		}
 		if err := readyPair(st, id, red, white, false); err != nil {
 			return err
+		}
+		for _, who := range []core.EntityID{red, white} {
+			if err := checkNotFightingElsewhere(st, id, who); err != nil {
+				return err
+			}
 		}
 	}
 	return l.writeBatch(callAndStartWithOrder(req, id, red, white, !rotate))

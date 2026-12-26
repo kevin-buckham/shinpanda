@@ -288,12 +288,21 @@ func (s *Service) SyncOverview(sessionID string) (SyncOverview, error) {
 		seenMap = hub.StationsSeen()
 	}
 
-	// Map device -> court(s) from Court.DeviceID (single source of truth).
-	courtByDev := map[core.DeviceID]core.Court{}
+	// Map device -> courts deterministically sorted by court name (single source of truth).
+	courtsByDev := map[core.DeviceID][]core.Court{}
 	courts := make([]CourtAssignmentInfo, 0, len(st.Courts))
-	for _, cid := range slices.Sorted(maps.Keys(st.Courts)) {
+	courtIDs := slices.SortedFunc(maps.Keys(st.Courts), func(a, b core.EntityID) int {
+		if st.Courts[a].Name != st.Courts[b].Name {
+			if st.Courts[a].Name < st.Courts[b].Name {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(string(a), string(b))
+	})
+	for _, cid := range courtIDs {
 		c := st.Courts[cid]
-		courtByDev[c.DeviceID] = c
+		courtsByDev[c.DeviceID] = append(courtsByDev[c.DeviceID], c)
 		sName := string(c.DeviceID)
 		if enr, ok := st.Devices[c.DeviceID]; ok && enr.Name != "" {
 			sName = enr.Name
@@ -319,9 +328,13 @@ func (s *Service) SyncOverview(sessionID string) (SyncOverview, error) {
 			IsMain:    devID == st.Authority.Main,
 			IsStandby: devID == st.Authority.Backup,
 		}
-		if c, ok := courtByDev[devID]; ok {
-			info.CourtID = c.ID
-			info.CourtName = c.Name
+		if assigned := courtsByDev[devID]; len(assigned) > 0 {
+			info.CourtID = assigned[0].ID
+			names := make([]string, 0, len(assigned))
+			for _, c := range assigned {
+				names = append(names, c.Name)
+			}
+			info.CourtName = strings.Join(names, ", ")
 		}
 		if lastSeq, serr := l.db.LastSeq(devID); serr == nil {
 			info.LastSeq = lastSeq
@@ -525,7 +538,12 @@ func (s *Service) StartLANJoin(hostAddr, code, stationName string, role core.Sta
 	defer cancel()
 	ps, err := shsync.StartLANPairing(ctx, hostAddr, code, stationName, role)
 	if err != nil {
-		return LANJoinStatus{}, "", validationError(err.Error())
+		msg := err.Error()
+		lower := strings.ToLower(msg)
+		if strings.Contains(lower, "connection refused") || strings.Contains(lower, "no such host") || strings.Contains(lower, "i/o timeout") || strings.Contains(lower, "context deadline") || strings.Contains(lower, "network is unreachable") {
+			msg = fmt.Sprintf("Could not reach Head Table at %s. Check that multi-court sync is turned on at Head Table and both laptops are on the same network.", hostAddr)
+		}
+		return LANJoinStatus{}, "", validationError(msg)
 	}
 	s.mu.Lock()
 	s.pendingPairs[ps.PairID] = ps

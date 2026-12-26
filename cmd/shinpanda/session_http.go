@@ -19,20 +19,24 @@ import (
 )
 
 type sessionSummary struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	Date               string `json:"date"`
-	Court              string `json:"court"`
-	Mode               string `json:"mode,omitempty"`
-	Practice           bool   `json:"practice,omitempty"`
-	AttributionPolicy  string `json:"attributionPolicy,omitempty"`
-	ActiveDivision     string `json:"activeDivision,omitempty"`
-	ActiveDivisionName string `json:"activeDivisionName,omitempty"`
-	Revision           int64  `json:"revision"`
-	Completed          int    `json:"completed"`
-	Total              int    `json:"total"`
-	ActiveBout         string `json:"activeBout"`
-	Unavailable        string `json:"unavailable,omitempty"`
+	ID                 string                 `json:"id"`
+	Name               string                 `json:"name"`
+	Date               string                 `json:"date"`
+	Court              string                 `json:"court"`
+	CourtID            string                 `json:"courtID,omitempty"`
+	StationRole        string                 `json:"stationRole,omitempty"`
+	IsMain             bool                   `json:"isMain"`
+	Courts             []session.CourtSummary `json:"courts,omitempty"`
+	Mode               string                 `json:"mode,omitempty"`
+	Practice           bool                   `json:"practice,omitempty"`
+	AttributionPolicy  string                 `json:"attributionPolicy,omitempty"`
+	ActiveDivision     string                 `json:"activeDivision,omitempty"`
+	ActiveDivisionName string                 `json:"activeDivisionName,omitempty"`
+	Revision           int64                  `json:"revision"`
+	Completed          int                    `json:"completed"`
+	Total              int                    `json:"total"`
+	ActiveBout         string                 `json:"activeBout"`
+	Unavailable        string                 `json:"unavailable,omitempty"`
 }
 
 func summary(v session.Summary) sessionSummary {
@@ -41,6 +45,10 @@ func summary(v session.Summary) sessionSummary {
 		Name:               v.Name,
 		Date:               v.Date,
 		Court:              v.Court,
+		CourtID:            string(v.CourtID),
+		StationRole:        v.StationRole,
+		IsMain:             v.IsMain,
+		Courts:             v.Courts,
 		Mode:               v.Mode,
 		Practice:           v.Practice,
 		AttributionPolicy:  v.AttributionPolicy,

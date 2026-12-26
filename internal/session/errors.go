@@ -3,6 +3,7 @@ package session
 import (
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 // ErrorCode classifies session failures so HTTP callers can return accurate
@@ -57,13 +58,29 @@ func wrapCode(code ErrorCode, msg string, err error) error {
 }
 
 // ClassifyError extracts the structured code and safe user-facing message from err.
+func friendlyErrorMessage(msg string) string {
+	lower := strings.ToLower(msg)
+	switch {
+	case strings.Contains(lower, "result or action from a non-owning device"):
+		return "This bout is assigned to another court. Ask Head Table to move it here before scoring."
+	case strings.Contains(lower, "main table required for "):
+		return "Only Head Table can make this change."
+	case strings.Contains(lower, "registration requires main table"):
+		return "Only Head Table or a check-in helper can register new competitors."
+	case strings.Contains(lower, "stale match ownership generation"):
+		return "This bout was moved to another court. Refresh and check with Head Table."
+	default:
+		return msg
+	}
+}
+
 func ClassifyError(err error) (ErrorCode, string) {
 	if err == nil {
 		return "", ""
 	}
 	var se *Error
 	if errors.As(err, &se) {
-		return se.Code, se.Error()
+		return se.Code, friendlyErrorMessage(se.Error())
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return CodeNotFound, "The requested session or record was not found."

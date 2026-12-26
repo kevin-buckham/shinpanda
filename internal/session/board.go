@@ -125,6 +125,7 @@ type QueueRow struct {
 	WhiteFeed       string        `json:"whiteFeed,omitempty"`
 	Ready           bool          `json:"ready"`
 	Done            bool          `json:"done"`
+	Called          bool          `json:"called,omitempty"`
 	Started         bool          `json:"started"`
 	Conflict        bool          `json:"conflict"`
 	PaperVerified   bool          `json:"paperVerified,omitempty"`
@@ -552,7 +553,7 @@ func activityQueue(st core.TournamentState, div core.Division, format string, na
 			ID: p.ID, StageID: p.StageID, CourtID: rowCourt, MatchCode: code,
 			Group: div.Name, Stage: stage.Name, Label: label, Position: pos, Round: p.Round,
 			RedID: red, WhiteID: white, Red: names[red], White: names[white],
-			Ready: ready, Done: m.Result != nil, Started: m.Started, Conflict: p.ParticipantConflict,
+			Ready: ready, Done: m.Result != nil, Called: m.Called, Started: m.Started, Conflict: p.ParticipantConflict,
 			PaperVerified: verified, PaperVerifiedBy: m.PaperVerifiedBy, PaperNote: m.PaperVerifiedNote,
 		})
 		labels[p.ID] = stage.Name + " " + label
@@ -604,25 +605,46 @@ func activityQueue(st core.TournamentState, div core.Division, format string, na
 		for end < len(rows) && rows[end].StageID == rows[start].StageID && rows[end].Round == rows[start].Round {
 			end++
 		}
-		var lastHLC core.HLC
-		var lastID core.EventID
-		hasStarted := false
-		split := start
+		// Scope rotation per court so rotating Court B never reorders Court A's bouts.
+		courtIndices := map[core.EntityID][]int{}
+		var courtOrder []core.EntityID
 		for i := start; i < end; i++ {
-			m := st.Matches[rows[i].ID]
-			if !m.StartEvent.Valid() || m.KeepOrder {
+			cid := rows[i].CourtID
+			if _, seen := courtIndices[cid]; !seen {
+				courtOrder = append(courtOrder, cid)
+			}
+			courtIndices[cid] = append(courtIndices[cid], i)
+		}
+		for _, cid := range courtOrder {
+			idxs := courtIndices[cid]
+			if len(idxs) <= 1 {
 				continue
 			}
-			if !hasStarted || core.CompareEventOrder(m.StartHLC, m.StartEvent, lastHLC, lastID) > 0 {
-				hasStarted = true
-				lastHLC = m.StartHLC
-				lastID = m.StartEvent
-				split = i + 1
+			var lastHLC core.HLC
+			var lastID core.EventID
+			hasStarted := false
+			splitPos := 0
+			for pos, idx := range idxs {
+				m := st.Matches[rows[idx].ID]
+				if !m.StartEvent.Valid() || m.KeepOrder {
+					continue
+				}
+				if !hasStarted || core.CompareEventOrder(m.StartHLC, m.StartEvent, lastHLC, lastID) > 0 {
+					hasStarted = true
+					lastHLC = m.StartHLC
+					lastID = m.StartEvent
+					splitPos = pos + 1
+				}
 			}
-		}
-		if split > start && split < end {
-			rotated := slices.Concat(rows[split:end], rows[start:split])
-			copy(rows[start:end], rotated)
+			if splitPos > 0 && splitPos < len(idxs) {
+				rotated := make([]QueueRow, len(idxs))
+				for k := range idxs {
+					rotated[k] = rows[idxs[(splitPos+k)%len(idxs)]]
+				}
+				for k, idx := range idxs {
+					rows[idx] = rotated[k]
+				}
+			}
 		}
 		start = end
 	}

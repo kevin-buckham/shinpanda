@@ -1058,8 +1058,8 @@ export function Court({
             Moved here mid-bout from{' '}
             {b.interruptedFromCourt || 'another court'}
           </strong>{' '}
-          — existing marks and score were preserved. Confirm the score matches
-          the floor before recording new marks.
+          — existing marks and score were preserved. Confirm the score and
+          remaining clock time with the timekeeper before resuming.
         </div>
       )}
       <div className="row spread court-header">
@@ -1589,6 +1589,8 @@ export function Previous({
   opened,
   hideEmpty = false,
   showPaperFilter = false,
+  canEditBout,
+  showCourtBadge = false,
 }) {
   const notation = useContext(MarkNotation)
   const { operatorName } = useContext(OperatorContext)
@@ -1642,10 +1644,15 @@ export function Previous({
             : 'No completed bouts match this filter.'}
         </p>
       )}
-      {filtered.map((b) => (
+      {filtered.map((b) => {
+        const editable = typeof canEditBout === 'function' ? canEditBout(b) : true
+        return (
         <details key={b.id} open={opened === b.id || undefined}>
           <summary>
             {b.matchCode && <span className="code-badge">{b.matchCode}</span>}{' '}
+            {showCourtBadge && b.courtName && (
+              <span className="court-badge">{b.courtName}</span>
+            )}{' '}
             <strong>
               {b.red} / {b.white}
             </strong>{' '}
@@ -1688,7 +1695,7 @@ export function Previous({
                   ✓ Matches paper
                   {b.paperVerifiedBy ? ` · checked by ${b.paperVerifiedBy}` : ''}
                 </small>
-              ) : (
+              ) : editable ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -1702,6 +1709,10 @@ export function Previous({
                 >
                   Mark as matching paper
                 </button>
+              ) : (
+                <small className="muted">
+                  Recorded on {b.courtName || 'another court'}
+                </small>
               )}
             </div>
           </div>
@@ -1750,12 +1761,20 @@ export function Previous({
               </ol>
             </>
           )}
-          <details>
-            <summary>Correct result</summary>
-            <ResultForm key={b.revision} correct bout={b} send={send} />
-          </details>
+          {editable ? (
+            <details>
+              <summary>Correct result</summary>
+              <ResultForm key={b.revision} correct bout={b} send={send} />
+            </details>
+          ) : (
+            <p className="muted">
+              Corrections for {b.courtName || 'other courts'} are handled on that
+              court or at Head Table.
+            </p>
+          )}
         </details>
-      ))}
+        )
+      })}
     </section>
   )
 }

@@ -2,6 +2,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -30,10 +31,20 @@ import (
 // so listing or switching across many historical sessions never leaks FDs.
 const maxCachedLogs = 8
 
+// CourtSummary identifies one physical court and whether this laptop runs it.
+type CourtSummary struct {
+	CourtID core.EntityID `json:"courtID"`
+	Name    string        `json:"name"`
+	IsMine  bool          `json:"isMine,omitempty"`
+}
+
 // Summary describes a session on the Welcome screen.
 type Summary struct {
 	ID, Name, Date, Court string
 	CourtID               core.EntityID
+	StationRole           string
+	IsMain                bool
+	Courts                []CourtSummary
 	Mode                  string
 	Practice              bool
 	AttributionPolicy     string
@@ -673,10 +684,23 @@ func (l *local) courtID(st core.TournamentState) core.EntityID {
 	if c, ok := st.Courts[defaultCourt]; ok && c.DeviceID == l.device {
 		return defaultCourt
 	}
-	for _, id := range slices.Sorted(maps.Keys(st.Courts)) {
-		if st.Courts[id].DeviceID == l.device {
-			return id
+	var owned []core.Court
+	for _, c := range st.Courts {
+		if c.DeviceID == l.device {
+			owned = append(owned, c)
 		}
+	}
+	if len(owned) > 0 {
+		slices.SortFunc(owned, func(a, b core.Court) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+		})
+		return owned[0].ID
+	}
+	// If courts already exist in this tournament and none is assigned to this
+	// station (e.g. freshly joined Court B approved with "Assign later", or a
+	// Standby/Helper/Spare laptop), do NOT impersonate Court A.
+	if len(st.Courts) > 0 {
+		return ""
 	}
 	return defaultCourt
 }
@@ -805,9 +829,25 @@ func (l *local) view() (View, error) {
 		}
 	}
 	courtsMap := make(map[core.EntityID]string, len(st.Courts))
-	for cid, c := range st.Courts {
+	courtSummaries := make([]CourtSummary, 0, len(st.Courts))
+	for _, cid := range slices.SortedFunc(maps.Keys(st.Courts), func(a, b core.EntityID) int {
+		return cmp.Or(cmp.Compare(st.Courts[a].Name, st.Courts[b].Name), cmp.Compare(a, b))
+	}) {
+		c := st.Courts[cid]
 		courtsMap[cid] = c.Name
+		courtSummaries = append(courtSummaries, CourtSummary{
+			CourtID: cid,
+			Name:    c.Name,
+			IsMine:  c.DeviceID == l.device,
+		})
 	}
+	stationRole := string(core.RoleCourt)
+	if enr, ok := st.Devices[l.device]; ok && enr.Role != "" {
+		stationRole = string(enr.Role)
+	} else if st.Authority.Main == l.device {
+		stationRole = string(core.RoleMain)
+	}
+	isMain := st.Authority.Main == l.device
 	v := View{
 		Summary: Summary{
 			ID:                 l.id,
@@ -815,6 +855,9 @@ func (l *local) view() (View, error) {
 			Date:               date,
 			Court:              st.Courts[courtID].Name,
 			CourtID:            courtID,
+			StationRole:        stationRole,
+			IsMain:             isMain,
+			Courts:             courtSummaries,
 			Mode:               st.Tournament.Mode,
 			Practice:           st.Tournament.Practice,
 			AttributionPolicy:  string(st.Attribution()),
@@ -848,8 +891,22 @@ func (l *local) view() (View, error) {
 			queueCodes[q.ID] = q.MatchCode
 		}
 	}
+	seenMoveMatch := make(map[core.EntityID]bool)
+	nowMs := time.Now().UnixMilli()
+	const moveNoticeTTLMs = 30 * 60 * 1000
 	for i := len(st.MoveNotices) - 1; i >= 0 && len(v.MoveNotices) < 20; i-- {
 		mn := st.MoveNotices[i]
+		if seenMoveMatch[mn.MatchID] {
+			continue
+		}
+		seenMoveMatch[mn.MatchID] = true
+		// Suppress notices for already-completed bouts or moves older than 30 min.
+		if m, ok := st.Matches[mn.MatchID]; ok && m.Result != nil {
+			continue
+		}
+		if mn.HLC.Wall > 0 && nowMs > mn.HLC.Wall && nowMs-mn.HLC.Wall > moveNoticeTTLMs {
+			continue
+		}
 		code := mn.MatchCode
 		if code == "" {
 			code = queueCodes[mn.MatchID]
@@ -870,6 +927,15 @@ func (l *local) view() (View, error) {
 	}
 	v.Total = len(v.Queue)
 	freeStage := stable(l.id, "stage")
+	ownedCourts := make(map[core.EntityID]bool, len(st.Courts))
+	for cid, c := range st.Courts {
+		if c.DeviceID == l.device {
+			ownedCourts[cid] = true
+		}
+	}
+	if courtID != "" {
+		ownedCourts[courtID] = true
+	}
 	for id, m := range st.Matches {
 		if st.OmittedMatches[id] {
 			continue
@@ -894,9 +960,9 @@ func (l *local) view() (View, error) {
 			if existing := v.ActiveBouts[m.CourtID]; existing == nil || core.CompareEventOrder(m.StartHLC, m.StartEvent, existing.Match.StartHLC, existing.Match.StartEvent) > 0 {
 				v.ActiveBouts[m.CourtID] = &boutCopy
 			}
-			// Only track active bouts owned by this desk's court so multi-court
-			// logs with concurrent bouts on other courts never fail to open.
-			if m.CourtID != courtID {
+			// Only track active bouts owned by any court assigned to this laptop so
+			// secondary locally-owned courts remain scorable while remote courts stay isolated.
+			if !ownedCourts[m.CourtID] {
 				continue
 			}
 			// Use the exact same deterministic selection rule as ActiveBouts.

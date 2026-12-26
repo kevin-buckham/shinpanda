@@ -997,16 +997,18 @@ body {
 /* Phase 4: Announcements, Move Notices, Hall Overview, Brackets/Pools, Results & 4-Digit Pairing */
 .tv-announcement-banner {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.65rem 1.1rem;
+  padding: 0.6rem 1.1rem;
   border-radius: 10px;
-  background: linear-gradient(90deg, #b8892c, #8c651c);
+  background: linear-gradient(90deg, #9a6c14, #734e0d);
   color: #ffffff;
-  font-size: clamp(1rem, 1.8vw, 1.65rem);
+  font-size: clamp(1rem, 1.75vw, 1.55rem);
   font-weight: 800;
   letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tv-announcement-tag {
   font-size: 0.72em;
@@ -1080,14 +1082,34 @@ body {
 .tv-hall-live {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.tv-hall-live .tv-pair-wrap,
+.tv-hall-pair {
+  width: 100%;
+}
+.tv-hall-dot {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  border-radius: 50%;
+  vertical-align: middle;
+  margin: 0 0.35em;
+}
+.tv-hall-dot.red {
+  background: #e13b3b;
+}
+.tv-hall-dot.white {
+  background: #f8fafc;
+  border: 1.5px solid #94a3b8;
 }
 .tv-hall-pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.5rem;
-  font-size: clamp(1rem, 1.6vw, 1.45rem);
+  font-size: clamp(1.05rem, 1.65vw, 1.5rem);
   font-weight: 800;
 }
 .tv-hall-score {
@@ -1101,8 +1123,9 @@ body {
   background: #f0ebe0;
 }
 .tv-hall-next {
-  font-size: clamp(0.86rem, 1.25vw, 1.1rem);
-  opacity: 0.9;
+  font-size: clamp(0.95rem, 1.35vw, 1.2rem);
+  font-weight: 600;
+  opacity: 0.96;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;

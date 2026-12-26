@@ -70,6 +70,10 @@ export default function FloorBoard({
   const [moveInstructedBy, setMoveInstructedBy] = useState('')
   const [moveNote, setMoveNote] = useState('')
   const [confirmForceID, setConfirmForceID] = useState('')
+  const [newCourtName, setNewCourtName] = useState('')
+  const [recoverTarget, setRecoverTarget] = useState(null) // { fromCourtID, fromCourtName, matchID, matchCode, red, white, score }
+  const [recoverTo, setRecoverTo] = useState('')
+  const [recoverConfirmed, setRecoverConfirmed] = useState(false)
 
   // Paper code lookup
   const [codeQuery, setCodeQuery] = useState('')
@@ -77,7 +81,9 @@ export default function FloorBoard({
 
   // Spirit award form state
   const [spiritDivID, setSpiritDivID] = useState('')
+  const [spiritDivName, setSpiritDivName] = useState('')
   const [spiritCompID, setSpiritCompID] = useState('')
+  const [spiritAllDivs, setSpiritAllDivs] = useState(false)
   const [spiritBy, setSpiritBy] = useState('')
   const [spiritNote, setSpiritNote] = useState('')
 
@@ -125,19 +131,98 @@ export default function FloorBoard({
     return () => clearInterval(id)
   }, [refresh])
 
+  // Keep matchedPaper revision-safe: if the bout's result changed on a court
+  // while the organizer had it open in Paper check, invalidate and alert cleanly.
+  useEffect(() => {
+    if (!matchedPaper || !fb?.paperGrid) return
+    for (const div of fb.paperGrid) {
+      for (const row of div.rows || []) {
+        if (row.matchID === matchedPaper.matchID) {
+          if (
+            matchedPaper.resultRevision &&
+            row.resultRevision &&
+            row.resultRevision !== matchedPaper.resultRevision
+          ) {
+            setMatchedPaper({ ...row, group: div.group, staleChanged: true })
+            setError(
+              `Result for ${row.matchCode || row.label} changed while open — check the paper sheet again before verifying.`,
+            )
+          }
+          return
+        }
+      }
+    }
+  }, [fb?.paperGrid, matchedPaper])
+
   const courts = fb?.courts || []
 
-  // Movable pending bouts on the selected source court
+  // Movable pending bouts on the selected source court (exclude called & started).
   const movableQueue = useMemo(() => {
     if (!moveFrom) return []
     return (session.queue || []).filter(
       (q) =>
         !q.done &&
         !q.started &&
+        !q.called &&
         (q.courtID === moveFrom || (!q.courtID && moveFrom === session.courtID)) &&
         (!moveDivFilter || q.group === moveDivFilter),
     )
   }, [session.queue, session.courtID, moveFrom, moveDivFilter])
+
+  async function addCourtFromFloorBoard(e) {
+    e.preventDefault()
+    const name = newCourtName.trim()
+    if (!name) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await fbFetch(`${base}/sync/courts`, {
+        requestID: crypto.randomUUID(),
+        name,
+        operator: operatorName || '',
+      })
+      setNewCourtName('')
+      await refresh()
+      setNotice(`Added ${name}.`)
+      onSessionRefresh?.()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitRecoverLive(e) {
+    e.preventDefault()
+    if (!recoverTarget || !recoverTo || !recoverConfirmed) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const next = await fbFetch(`${base}/transfers/force`, {
+        requestID: crypto.randomUUID(),
+        operator: operatorName || '',
+        fromCourtID: recoverTarget.fromCourtID,
+        toCourtID: recoverTo,
+        matchIDs: [recoverTarget.matchID],
+        note: 'Deliberate live takeover from Head Table',
+      })
+      setFb(next)
+      const destName = courts.find((c) => c.courtID === recoverTo)?.name || 'destination court'
+      setNotice(
+        `Live bout ${recoverTarget.matchCode || ''} transferred to ${destName}. Confirm remaining clock time with the timekeeper.`,
+      )
+      setRecoverTarget(null)
+      setRecoverTo('')
+      setRecoverConfirmed(false)
+      onSessionRefresh?.()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   function openMoveFrom(courtID) {
     const other = courts.find((c) => c.courtID !== courtID)
@@ -180,7 +265,7 @@ export default function FloorBoard({
       setMoveNote('')
       setMoveInstructedBy('')
       setNotice(
-        `Move requested for ${ids.length} bout${ids.length === 1 ? '' : 's'}. Online courts auto-acknowledge unstarted bouts automatically.`,
+        `Move requested for ${ids.length} bout${ids.length === 1 ? '' : 's'}. Waiting for ${courts.find((c) => c.courtID === moveFrom)?.name || 'source court'} to confirm.`,
       )
       onSessionRefresh?.()
     } catch (err) {
@@ -241,11 +326,13 @@ export default function FloorBoard({
     setBusy(true)
     setError('')
     try {
-      await onVerifyPaper(bout)
+      await onVerifyPaper(bout, row.resultRevision || bout.revision)
       await refresh()
       setNotice(`Marked ${row.matchCode || row.label} as matching paper.`)
       if (matchedPaper?.matchID === row.matchID) {
-        setMatchedPaper((cur) => (cur ? { ...cur, paperVerified: true } : null))
+        setMatchedPaper((cur) =>
+          cur ? { ...cur, paperVerified: true, staleChanged: false } : null,
+        )
       }
     } catch (err) {
       setError(err.message)
@@ -339,8 +426,8 @@ export default function FloorBoard({
       setDisplays(next)
       setNotice(
         action === 'start'
-          ? 'Opt-in TLS LAN TV server started.'
-          : 'LAN TV server stopped.',
+          ? 'Venue TV sharing turned on.'
+          : 'Venue TV sharing turned off.',
       )
     } catch (err) {
       setError(err.message)
@@ -625,7 +712,10 @@ export default function FloorBoard({
                   Division filter
                   <select
                     value={moveDivFilter}
-                    onChange={(e) => setMoveDivFilter(e.target.value)}
+                    onChange={(e) => {
+                      setMoveDivFilter(e.target.value)
+                      setMoveSelected({})
+                    }}
                   >
                     <option value="">All divisions</option>
                     {(session.activities || []).map((a) => (
@@ -708,14 +798,127 @@ export default function FloorBoard({
                 </label>
               </div>
               <div className="buttons" style={{ marginTop: '0.75rem' }}>
-                <button
-                  className="primary"
-                  disabled={busy || movableQueue.length === 0}
-                >
-                  Move selected bouts
-                </button>
+                {(() => {
+                  const chosen = movableQueue.filter((q) => moveSelected[q.id])
+                  const destName =
+                    courts.find((c) => c.courtID === moveTo)?.name || 'destination'
+                  const codePreview = chosen
+                    .slice(0, 4)
+                    .map((q) => q.matchCode || q.label)
+                    .join(', ')
+                  const extra = chosen.length > 4 ? ` +${chosen.length - 4}` : ''
+                  return (
+                    <button
+                      className="primary"
+                      disabled={busy || chosen.length === 0 || !moveTo}
+                    >
+                      {chosen.length > 0
+                        ? `Move ${chosen.length} bout${chosen.length === 1 ? '' : 's'} (${codePreview}${extra}) to ${destName}`
+                        : 'Select bouts to move'}
+                    </button>
+                  )
+                })()}
                 <button type="button" onClick={() => setMoveOpen(false)}>
                   Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {recoverTarget && (
+            <form className="card" onSubmit={submitRecoverLive}>
+              <div className="row spread">
+                <h3>
+                  Recover live bout {recoverTarget.matchCode || ''} from{' '}
+                  {recoverTarget.fromCourtName}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoverTarget(null)
+                    setRecoverConfirmed(false)
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+              <p>
+                <strong>
+                  {recoverTarget.red} {recoverTarget.score} {recoverTarget.white}
+                </strong>{' '}
+                — existing marks and score will be preserved. The receiving court
+                must confirm remaining clock time with the timekeeper.
+              </p>
+              <label>
+                Move active bout to
+                <select
+                  value={recoverTo}
+                  onChange={(e) => setRecoverTo(e.target.value)}
+                  required
+                >
+                  <option value="">Choose destination court</option>
+                  {courts
+                    .filter((c) => c.courtID !== recoverTarget.fromCourtID)
+                    .map((c) => (
+                      <option key={c.courtID} value={c.courtID}>
+                        {c.name}
+                        {c.activeBout ? ' (currently busy)' : ' (idle)'}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="check" style={{ marginTop: '0.6rem' }}>
+                <input
+                  type="checkbox"
+                  checked={recoverConfirmed}
+                  onChange={(e) => setRecoverConfirmed(e.target.checked)}
+                />
+                I confirmed {recoverTarget.fromCourtName} has stopped scoring
+                this bout.
+              </label>
+              <div className="buttons" style={{ marginTop: '0.7rem' }}>
+                <button
+                  className="danger"
+                  disabled={busy || !recoverTo || !recoverConfirmed}
+                >
+                  Confirm live takeover
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecoverTarget(null)
+                    setRecoverConfirmed(false)
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+
+          {fb?.isMain && (
+            <form
+              className="row spread"
+              style={{ marginTop: '0.65rem', gap: '0.5rem', flexWrap: 'wrap' }}
+              onSubmit={addCourtFromFloorBoard}
+            >
+              <small className="muted">
+                {courts.length === 1
+                  ? 'Running more than one court? Add Court B here, then connect its laptop in Sync & Stations.'
+                  : `${courts.length} courts configured.`}
+              </small>
+              <div className="row" style={{ gap: '0.4rem' }}>
+                <input
+                  value={newCourtName}
+                  onChange={(e) => setNewCourtName(e.target.value)}
+                  placeholder={`Add court (e.g. Court ${String.fromCharCode(65 + Math.min(courts.length, 25))})`}
+                  aria-label="New court name"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !newCourtName.trim()}
+                >
+                  + Add court
                 </button>
               </div>
             </form>
@@ -775,12 +978,35 @@ export default function FloorBoard({
                   </p>
                 )}
                 <div className="buttons" style={{ marginTop: '0.7rem' }}>
-                  {courts.length >= 2 && (
+                  {fb?.isMain && courts.length >= 2 && (
                     <button
                       type="button"
                       onClick={() => openMoveFrom(c.courtID)}
                     >
                       Move bouts
+                    </button>
+                  )}
+                  {fb?.isMain && courts.length >= 2 && c.activeBout && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const other = courts.find(
+                          (x) => x.courtID !== c.courtID && !x.activeBout,
+                        )
+                        setRecoverTarget({
+                          fromCourtID: c.courtID,
+                          fromCourtName: c.name,
+                          matchID: c.activeBout.id,
+                          matchCode: c.activeBout.matchCode || c.activeBout.label,
+                          red: c.activeBout.red,
+                          white: c.activeBout.white,
+                          score: `${c.activeBout.redPoints}–${c.activeBout.whitePoints}`,
+                        })
+                        setRecoverTo(other ? other.courtID : '')
+                        setRecoverConfirmed(false)
+                      }}
+                    >
+                      Recover live bout
                     </button>
                   )}
                   <a
@@ -882,36 +1108,48 @@ export default function FloorBoard({
               No completed bouts to check yet.
             </p>
           ) : (
-            (fb.paperGrid || []).map((div) => (
-              <div key={div.group} style={{ marginTop: '1rem' }}>
-                <h4>
-                  {div.group}{' '}
-                  <small className="muted">
-                    ({div.checkedCount}/{div.totalCount} checked against paper)
-                  </small>
-                </h4>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                  {div.rows.map((r) => (
-                    <button
-                      key={r.matchID}
-                      type="button"
-                      className={
-                        r.paperVerified
-                          ? ''
-                          : r.needsReview
-                            ? 'danger'
-                            : 'primary'
-                      }
-                      title={`${r.red} vs ${r.white}: ${r.summary}`}
-                      onClick={() => setMatchedPaper({ ...r, group: div.group })}
-                    >
-                      {r.paperVerified ? '✓ ' : r.needsReview ? '! ' : !r.scoreKnown ? '? ' : '○ '}
-                      {r.matchCode || r.label}
-                    </button>
-                  ))}
+            <>
+              <p className="muted" style={{ marginTop: '0.65rem', marginBottom: 0 }}>
+                <small>
+                  Legend: <strong>✓</strong> Matches paper · <strong>○</strong>{' '}
+                  Not checked yet · <strong>?</strong> Winner only (no score) ·{' '}
+                  <strong>!</strong> Needs review
+                </small>
+              </p>
+              {(fb.paperGrid || []).map((div) => (
+                <div key={div.group} style={{ marginTop: '1rem' }}>
+                  <h4>
+                    {div.group}{' '}
+                    <small className="muted">
+                      ({div.checkedCount}/{div.totalCount} checked against paper)
+                    </small>
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                    {div.rows.map((r) => (
+                      <button
+                        key={r.matchID}
+                        type="button"
+                        className={
+                          r.paperVerified
+                            ? ''
+                            : r.needsReview
+                              ? 'danger'
+                              : 'primary'
+                        }
+                        title={`${r.red} vs ${r.white}: ${r.summary}`}
+                        onClick={() => {
+                          setError('')
+                          setMatchedPaper({ ...r, group: div.group })
+                        }}
+                      >
+                        {r.paperVerified ? '✓ ' : r.needsReview ? '! ' : !r.scoreKnown ? '? ' : '○ '}
+                        {r.matchCode || r.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))
+              ))}
+            </>
           )}
         </section>
       )}
@@ -966,6 +1204,11 @@ export default function FloorBoard({
                         : a.status === 'needs_review'
                           ? 'Needs review'
                           : 'In progress'}
+                      {a.status !== 'confirmed' && a.pendingNotes?.length > 0 && (
+                        <div>
+                          <small className="muted">{a.pendingNotes[0]}</small>
+                        </div>
+                      )}
                     </td>
                     <td>{a.first || '—'}</td>
                     <td>{a.second || '—'}</td>
@@ -993,6 +1236,8 @@ export default function FloorBoard({
                           type="button"
                           onClick={() => {
                             setSpiritDivID(a.divisionID)
+                            setSpiritDivName(a.group)
+                            setSpiritAllDivs(false)
                             setSpiritCompID(a.spiritAward?.competitorID || '')
                             setSpiritBy(a.spiritAward?.selectedBy || '')
                             setSpiritNote(a.spiritAward?.note || '')
@@ -1014,7 +1259,10 @@ export default function FloorBoard({
               style={{ marginTop: '0.85rem' }}
               onSubmit={saveSpirit}
             >
-              <h4>Record Spirit Award (Kantosho)</h4>
+              <h4>
+                Record Spirit Award (Kantosho)
+                {spiritDivName ? ` — ${spiritDivName}` : ''}
+              </h4>
               <div className="row" style={{ gap: '0.75rem', flexWrap: 'wrap' }}>
                 <label>
                   Competitor
@@ -1023,12 +1271,21 @@ export default function FloorBoard({
                     onChange={(e) => setSpiritCompID(e.target.value)}
                   >
                     <option value="">(Clear Spirit award)</option>
-                    {(session.roster || []).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.displayName || p.name} ({p.group}
-                        {p.dojo ? ` · ${p.dojo}` : ''})
-                      </option>
-                    ))}
+                    {(session.roster || [])
+                      .filter(
+                        (p) =>
+                          p.status !== 'withdrawn' &&
+                          (spiritAllDivs ||
+                            !spiritDivName ||
+                            p.group === spiritDivName),
+                      )
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.displayName || p.name}
+                          {spiritAllDivs ? ` (${p.group})` : ''}
+                          {p.dojo ? ` · ${p.dojo}` : ''}
+                        </option>
+                      ))}
                   </select>
                 </label>
                 <label>
@@ -1048,6 +1305,14 @@ export default function FloorBoard({
                   />
                 </label>
               </div>
+              <label className="check" style={{ marginTop: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={spiritAllDivs}
+                  onChange={(e) => setSpiritAllDivs(e.target.checked)}
+                />
+                Include competitors from other divisions
+              </label>
               <div className="buttons" style={{ marginTop: '0.6rem' }}>
                 <button className="primary" disabled={busy}>
                   Save Spirit award
@@ -1151,25 +1416,47 @@ export default function FloorBoard({
               <div className="notice-box" style={{ marginTop: '0.6rem' }}>
                 <p style={{ margin: 0 }}>
                   <strong>Open on any hall TV browser:</strong>{' '}
-                  {(displays.lanIPs || []).length > 0
-                    ? displays.lanIPs
-                        .map((ip) => {
-                          const port =
-                            (displays.lanDisplayAddr || ':41908')
-                              .split(':')
-                              .pop() || '41908'
-                          return `https://${ip}:${port}/display?remote=1`
-                        })
-                        .join(' · ')
-                    : `https://localhost${displays.lanDisplayAddr}/display?remote=1`}
+                  {(displays.lanIPs || []).length > 0 ? (
+                    displays.lanIPs.map((ip, idx) => {
+                      const port =
+                        (displays.lanDisplayAddr || ':41908')
+                          .split(':')
+                          .pop() || '41908'
+                      const url = `https://${ip}:${port}/display?remote=1`
+                      return (
+                        <React.Fragment key={ip}>
+                          {idx > 0 && ' · '}
+                          <code>{url}</code>
+                        </React.Fragment>
+                      )
+                    })
+                  ) : (
+                    <span>
+                      Connect this laptop to venue Wi-Fi or Ethernet to get a
+                      shareable address.
+                    </span>
+                  )}
+                </p>
+                <p style={{ margin: '0.35rem 0 0' }}>
+                  <small className="muted">
+                    First time opening on a TV browser, choose{' '}
+                    <strong>Advanced → Proceed</strong> once to accept this
+                    tournament’s local security certificate.
+                  </small>
                 </p>
                 {displays.pendingCodes?.length > 0 && (
-                  <p style={{ margin: '0.35rem 0 0' }}>
-                    <small>
-                      Waiting TV codes:{' '}
-                      {displays.pendingCodes.map((p) => p.code).join(', ')}
-                    </small>
-                  </p>
+                  <div className="buttons" style={{ marginTop: '0.45rem' }}>
+                    <small className="muted">Waiting TVs (click to fill):</small>
+                    {displays.pendingCodes.map((p) => (
+                      <button
+                        key={p.code}
+                        type="button"
+                        onClick={() => setPairCode(p.code)}
+                      >
+                        Use {p.code}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -1177,7 +1464,7 @@ export default function FloorBoard({
             {fb?.isMain && displays?.lanDisplayOn && (
               <form onSubmit={approveTVCode} style={{ marginTop: '0.75rem' }}>
                 <h4>Pair a waiting TV (4-digit code)</h4>
-                <div className="row" style={{ gap: '0.6rem', flexWrap: 'wrap' }}>
+                <div className="row pair-form-row" style={{ gap: '0.6rem', flexWrap: 'wrap' }}>
                   <label>
                     4-digit code
                     <input
@@ -1294,7 +1581,7 @@ export default function FloorBoard({
                     <div>
                       <strong>{tv.name}</strong>{' '}
                       <small className="muted">
-                        ({tv.kind === 'mtls' ? 'mTLS station' : 'LAN TV'} ·{' '}
+                        ({tv.kind === 'mtls' ? 'Paired laptop TV' : 'LAN TV'} ·{' '}
                         {tv.config.layout}
                         {tv.config.screenMode !== 'live'
                           ? ` · ${tv.config.screenMode}`
