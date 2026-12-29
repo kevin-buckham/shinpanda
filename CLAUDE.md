@@ -12,11 +12,11 @@ Offline-first kendo tournament system.
 
 `AGENTS.md` points other coding agents (e.g. Codex) here; keep this file the single source of agent instructions.
 
-When a decision changes, update `DESIGN.md` and add or amend the entry in `DECISIONS.md`. Tick features in `ROADMAP.md` as they ship. Update `STATUS.md` at the end of each work session.
+When a decision changes, update `DESIGN.md` and add or amend the entry in `DECISIONS.md`. Tick features in `ROADMAP.md` as they ship. Update `STATUS.md` at the end of each work session. When a phase, major feature, or user-visible UI/workflow changes, also update `README.md` (status badge, roadmap table, architecture, and live screenshots when UI changes materially), `docs/VENUE-GUIDE.md`, `docs/GLOSSARY.md`, and check the GitHub Pages drafts under `docs/design-drafts/` (including `index.html` and `whiteboard.html`) so public links, status notices, and previews stay accurate.
 
 ## Current focus
 
-Phase 1 passed its replay gate. Phase 2 has a working single-laptop club desk for the UVic in-house workflow. The next milestone is a volunteer handoff rehearsal. First real tests run on the developer's own laptop: macOS or Pop!_OS (Linux). Windows becomes the primary target once volunteer laptops are involved (Phase 3+).
+Phases 1–5 software and live **915 MHz Waveshare SX1262 LoRa** hardware sync are implemented and verified under race testing and cross-builds. Next milestones are physical club/venue rehearsals (LAN, USB, 915 MHz LoRa, 8-hour browser TV soak, Windows verification & hardware-token signing) followed by Phase 6 features (formal team divisions UI, manual competitor seeding UI, shinpan rotation, bracket posters/certificates, TV kiosk apps, i18n). Development runs on macOS and Pop!_OS (Linux), with Windows as a primary target for volunteer laptops.
 
 ## Design principles (do not violate)
 
@@ -39,10 +39,14 @@ Phase 1 passed its replay gate. Phase 2 has a working single-laptop club desk fo
 
 ## Code layout and rules
 
-- Go module `github.com/kevin-buckham/shinpanda`, single binary.
-- `internal/core`: entities, events, derivations. Pure functions: no I/O, no `time.Now()`, no unseeded randomness, no goroutines.
-- `internal/store`: SQLite (WAL) persistence and backups via `modernc.org/sqlite` (pure Go, no cgo). No domain logic.
-- `internal/session` coordinates club sessions. `cmd/shinpanda` serves the loopback HTTP API and the React UI embedded from `web/`. `internal/startupcheck` and `internal/storagecheck` check the laptop. `internal/sim` generates tournament fixtures. Network sync and update-pack tooling belong to later phases.
+- Go module `github.com/kevin-buckham/shinpanda`, single binary (`cmd/shinpanda`) plus companion RF bench CLI (`cmd/lora-bench`).
+- `internal/core`: entities, events, Protocol v2/v3 authority/ownership derivations, canonical Review Inbox reconstruction. Pure functions: no I/O, no `time.Now()`, no unseeded randomness, no goroutines.
+- `internal/store`: SQLite (WAL) persistence, quarantine, forked-device isolation, atomic checked writes, and backups via `modernc.org/sqlite` (pure Go, no cgo). No domain logic.
+- `internal/session`: coordinates club/taikai sessions, Floor Board oversight, court moves, and LAN/USB/LoRa sync lifecycle.
+- `internal/sync`: opt-in mutual-TLS 1.3 LAN hub/client sync, 6-digit SAS pairing, pure-Go mDNS, `.ktpack` v2 & `.shinpanda-enroll` USB files, removable-drive scanner, and ECDSA TLS 1.3 Display LAN Server.
+- `internal/lora`: pure-Go (`CGO_ENABLED=0`) raw serial drivers (fail-closed CH343 discovery on macOS/Linux/Windows), Waveshare `Ver1.2` Canadian 915 MHz AT setup, COBS+CRC16 framing, X25519+AES-256-GCM star transport, and Radio Rescue Mode.
+- `internal/export`: zero-dependency pure-Go `.xlsx`, formula-safe `.csv`, custom export templates, and print HTML.
+- `cmd/shinpanda` serves the loopback HTTP API and the React UI embedded from `web/`. `internal/startupcheck` and `internal/storagecheck` check the laptop. `internal/sim` generates tournament fixtures.
 - Keep `CGO_ENABLED=0` builds working for every target; never add a cgo dependency.
 - Event types are a closed set: model them as a typed constant (or sealed interface) and switch over them exhaustively; the `exhaustive` linter enforces it.
 - Matches reference competitor IDs, never names. Names follow the international name model (full name, nafuda name, optional parts); never assume a Western given/family split.
