@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
+	"github.com/kevin-buckham/shinpanda/internal/lora"
 	"github.com/kevin-buckham/shinpanda/internal/store"
 	shsync "github.com/kevin-buckham/shinpanda/internal/sync"
 )
@@ -100,6 +101,8 @@ type Service struct {
 	lru            []string
 	hubs           map[string]*shsync.SyncHub
 	clients        map[string]*shsync.SyncClient
+	loras          map[string]*lora.RadioTransport
+	removing       map[string]bool
 	remoteDisplays map[string]*remoteDisplayConn
 	pendingPairs   map[string]*shsync.PairClientSession
 }
@@ -180,6 +183,8 @@ func Open(dir string) (*Service, error) {
 		logs:           make(map[string]*local),
 		hubs:           make(map[string]*shsync.SyncHub),
 		clients:        make(map[string]*shsync.SyncClient),
+		loras:          make(map[string]*lora.RadioTransport),
+		removing:       make(map[string]bool),
 		remoteDisplays: make(map[string]*remoteDisplayConn),
 		pendingPairs:   make(map[string]*shsync.PairClientSession),
 	}, nil
@@ -259,6 +264,11 @@ func (s *Service) Close() error {
 		clients = append(clients, c)
 	}
 	clear(s.clients)
+	loras := make([]*lora.RadioTransport, 0, len(s.loras))
+	for _, rt := range s.loras {
+		loras = append(loras, rt)
+	}
+	clear(s.loras)
 	clear(s.remoteDisplays)
 	clear(s.pendingPairs)
 	logs := make([]*local, 0, len(s.logs))
@@ -275,6 +285,9 @@ func (s *Service) Close() error {
 	var err error
 	for _, h := range hubs {
 		err = errors.Join(err, h.Stop())
+	}
+	for _, rt := range loras {
+		err = errors.Join(err, rt.Stop())
 	}
 	for _, l := range logs {
 		err = errors.Join(err, l.db.Close())
@@ -295,6 +308,9 @@ func (s *Service) touchLRU(id string) {
 				continue
 			}
 			if _, hasClient := s.clients[candidate]; hasClient {
+				continue
+			}
+			if _, hasLoRa := s.loras[candidate]; hasLoRa {
 				continue
 			}
 			evictIdx = i
@@ -553,6 +569,9 @@ func (s *Service) summarizeEntryLocked(id, name, date string, seed []byte, devic
 func (s *Service) openLocked(q interface {
 	QueryRow(string, ...any) *sql.Row
 }, id string, createIfNew bool, opts CreateOptions) (*local, error) {
+	if s.removing[id] {
+		return nil, conflictError("session is being removed")
+	}
 	if l := s.logs[id]; l != nil {
 		s.touchLRU(id)
 		return l, nil

@@ -17,23 +17,58 @@ func testEdKey(seed byte) (ed25519.PrivateKey, ed25519.PublicKey) {
 }
 
 type fakeRadioSerial struct {
-	replyEU bool
-	buf     bytes.Buffer
+	replyEU     bool
+	genericOnly bool   // simulates unrelated non-Waveshare serial device echoing "OK"
+	ignorePlus  bool   // simulates dongle that fails to enter AT mode on +++
+	plusReply   string // custom response to +++ (e.g. "+++\r\nERROR\r\n" or "NOT OK\r\n")
+	inAT        bool
+	writes      []string
+	txBeforeAT  bool
+	wroteSetCmd bool
+	buf         bytes.Buffer
 }
 
 func (f *fakeRadioSerial) Write(p []byte) (int, error) {
 	cmd := strings.TrimSpace(string(p))
+	f.writes = append(f.writes, cmd)
+	if f.ignorePlus {
+		return len(p), nil
+	}
+	if f.plusReply != "" && cmd == "+++" {
+		f.buf.WriteString(f.plusReply)
+		return len(p), nil
+	}
+	if !f.inAT && cmd != "+++" {
+		f.txBeforeAT = true
+		return len(p), nil
+	}
+	if strings.Contains(cmd, "=") {
+		f.wroteSetCmd = true
+	}
+	if f.genericOnly {
+		if cmd == "+++" {
+			f.inAT = true
+		}
+		f.buf.WriteString("OK\r\n")
+		return len(p), nil
+	}
 	switch {
 	case cmd == "+++":
-		f.buf.WriteString("OK\r\n")
-	case cmd == "AT+CFG?":
-		if f.replyEU {
-			f.buf.WriteString("FREQ=868.125,CH=18,SF=7,BW=125,PWR=22\r\n")
+		f.inAT = true
+		f.buf.WriteString("+++\r\n")
+	case cmd == "AT+VER":
+		f.buf.WriteString("AT+VER\r\nVer1.2\r\n\r\nOK\r\n")
+	case cmd == "AT+ALLP?":
+		if f.replyEU || !f.wroteSetCmd {
+			f.buf.WriteString("AT+ALLP?\r\n\r\n+ALLP=7,0,1,10,0,0,1,18,18,0,0,1,\"8N1\",115200,0\r\n\r\nOK\r\n")
 		} else {
-			f.buf.WriteString("FREQ=917.000,CH=10,SF=7,BW=250,CR=1,PWR=14,RSSI=0\r\n")
+			f.buf.WriteString("AT+ALLP?\r\n\r\n+ALLP=7,2,1,10,0,1,1,65,65,0,0,1,\"8N1\",115200,0\r\n\r\nOK\r\n")
 		}
+	case cmd == "AT+EXIT":
+		f.inAT = false
+		f.buf.WriteString("EXIT\r\n\r\nOK\r\n")
 	default:
-		f.buf.WriteString("OK\r\n")
+		f.buf.WriteString(cmd + "\r\n\r\nOK\r\n")
 	}
 	return len(p), nil
 }
@@ -57,13 +92,56 @@ func TestRadioProfileRefusesEU868AndVerifiesCanadianReadback(t *testing.T) {
 		t.Fatalf("CanadianIndoorProfile invalid: %v", err)
 	}
 
+	// If a dongle fails to confirm +++ AT-mode entry, MUST abort immediately without sending AT+VER!
+	silent := &fakeRadioSerial{ignorePlus: true}
+	if err := lora.ConfigureAndVerify(silent, ca); err == nil {
+		t.Fatal("expected failure when +++ gets no AT entry confirmation")
+	}
+	if len(silent.writes) != 1 || silent.writes[0] != "+++" {
+		t.Fatalf("must NOT send any command after unconfirmed +++, got writes=%v", silent.writes)
+	}
+
+	// If a dongle returns negative/ambiguous AT-entry replies ("+++\r\nERROR", "NOT OK", "ENTRY FAILED"),
+	// MUST abort immediately without sending AT+VER!
+	for _, badReply := range []string{"+++\r\nERROR\r\n", "NOT OK\r\n", "ENTRY FAILED\r\n"} {
+		bad := &fakeRadioSerial{plusReply: badReply}
+		if err := lora.ConfigureAndVerify(bad, ca); err == nil {
+			t.Fatalf("expected failure for +++ reply %q", badReply)
+		}
+		if len(bad.writes) != 1 || bad.writes[0] != "+++" {
+			t.Fatalf("must NOT send any command after rejected +++ reply %q, got writes=%v", badReply, bad.writes)
+		}
+	}
+
+	// Unrelated serial peripheral echoing generic "OK" MUST be refused BEFORE writing any AT+...= config!
+	generic := &fakeRadioSerial{genericOnly: true}
+	if err := lora.ConfigureAndVerify(generic, ca); err == nil {
+		t.Fatal("expected unrelated generic serial device to be refused")
+	}
+	if generic.wroteSetCmd {
+		t.Fatalf("must NOT send any AT+...= write commands to an unverified serial device: %v", generic.writes)
+	}
+
 	// Radio that still reports 868 MHz on readback MUST be refused!
-	if err := lora.ConfigureAndVerify(&fakeRadioSerial{replyEU: true}, ca); err == nil {
+	euRadio := &fakeRadioSerial{replyEU: true}
+	if err := lora.ConfigureAndVerify(euRadio, ca); err == nil {
 		t.Fatal("expected EU 868 readback to fail verification")
 	}
-	// Compliant Canadian 915 MHz readback passes!
-	if err := lora.ConfigureAndVerify(&fakeRadioSerial{replyEU: false}, ca); err != nil {
+	if euRadio.txBeforeAT {
+		t.Fatalf("sent bytes BEFORE +++ on factory EU 868 dongle: %v", euRadio.writes)
+	}
+
+	// Compliant Canadian 915 MHz readback passes AND sends +++ as the very first command!
+	okRadio := &fakeRadioSerial{replyEU: false}
+	st, err := lora.ConfigureAndVerifyStatus(okRadio, ca)
+	if err != nil {
 		t.Fatalf("expected compliant readback to pass: %v", err)
+	}
+	if okRadio.txBeforeAT || len(okRadio.writes) == 0 || okRadio.writes[0] != "+++" {
+		t.Fatalf("expected +++ as very first write before any AT command, got %v", okRadio.writes)
+	}
+	if st.Firmware != "Ver1.2" || st.FreqMHz != 915.0 || st.BWKHz != 500 || !st.LBT {
+		t.Fatalf("unexpected verified status: %+v", st)
 	}
 }
 

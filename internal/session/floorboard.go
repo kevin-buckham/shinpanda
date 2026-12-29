@@ -222,6 +222,10 @@ func (s *Service) CourtFreshness(sessionID string) map[core.EntityID]CourtFreshn
 			clientLastSync = stCli.LastSyncedAt
 		}
 	}
+	var loraPeerSeen map[core.DeviceID]int64
+	if loraSt := s.LoRaStatus(sessionID); loraSt != nil && loraSt.Running {
+		loraPeerSeen = loraSt.PeerLastSeen
+	}
 	nowMs := time.Now().UnixMilli()
 	out := make(map[core.EntityID]CourtFreshnessSnapshot, len(st.Courts))
 	for cid, c := range st.Courts {
@@ -234,6 +238,11 @@ func (s *Service) CourtFreshness(sessionID string) map[core.EntityID]CourtFreshn
 			lastAt = seen.LastExchangeAt
 		} else if hub == nil && clientLastSync > 0 && c.DeviceID == st.Authority.Main {
 			lastAt = clientLastSync
+		}
+		if ts, ok := loraPeerSeen[c.DeviceID]; ok && ts > lastAt {
+			if forked, ferr := l.db.IsDeviceForked(c.DeviceID); ferr == nil && !forked {
+				lastAt = ts
+			}
 		}
 		if lastAt > 0 {
 			ageMs := nowMs - lastAt
@@ -354,6 +363,11 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 		})
 	}
 
+	var loraPeerSeen map[core.DeviceID]int64
+	if loraSt := s.LoRaStatus(sessionID); loraSt != nil && loraSt.Running {
+		loraPeerSeen = loraSt.PeerLastSeen
+	}
+
 	// Per-court status cards.
 	courtIDs := slices.SortedFunc(maps.Keys(st.Courts), func(a, b core.EntityID) int {
 		return cmp.Or(cmp.Compare(st.Courts[a].Name, st.Courts[b].Name), cmp.Compare(a, b))
@@ -375,6 +389,11 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 				lastSeen = seen.LastExchangeAt
 			} else if hub == nil && clientLastSync > 0 && c.DeviceID == st.Authority.Main {
 				lastSeen = clientLastSync
+			}
+			if ts, ok := loraPeerSeen[c.DeviceID]; ok && ts > lastSeen {
+				if forked, ferr := l.db.IsDeviceForked(c.DeviceID); ferr == nil && !forked {
+					lastSeen = ts
+				}
 			}
 			if lastSeen > 0 {
 				ageMs := nowMs - lastSeen

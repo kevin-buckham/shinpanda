@@ -461,6 +461,7 @@ export function SyncStatusFooter({ sessionID, onOpenSync }) {
   const multiCourt =
     ov.hubRunning ||
     Boolean(ov.clientStatus) ||
+    Boolean(ov.lora?.running) ||
     (ov.stations && ov.stations.length > 1) ||
     Boolean(ov.authorityMovedTo) ||
     (ov.forks && ov.forks.length > 0)
@@ -513,6 +514,21 @@ export function SyncStatusFooter({ sessionID, onOpenSync }) {
                 : `Connected · All scores synced (${formatAge(ov.clientStatus.last_synced_at)})`
               : `Offline — keep scoring${ov.clientStatus.pending_count > 0 ? ` (${ov.clientStatus.pending_count} waiting to send)` : ''}`}
           </span>
+        ) : ov.lora?.running ? (
+          <span>
+            <strong>
+              {ov.isMain
+                ? 'Head Table · 915 MHz LoRa Radio'
+                : `${ov.stations?.find((s) => s.isSelf)?.courtName || 'Court station'} · 915 MHz LoRa Radio`}
+            </strong>{' '}
+            · {ov.lora.freqMHz || 915} MHz (Ch {ov.lora.channel})
+            {ov.lora.rescueMode ? ' · Radio Rescue Mode' : ''}
+            {ov.lora.lastSyncedAt
+              ? ` · Synced ${formatAge(ov.lora.lastSyncedAt)}`
+              : ov.isMain
+                ? ` · ${(ov.lora.connectedPeers || []).length} peer(s)`
+                : ' · Waiting for Head Table'}
+          </span>
         ) : (
           <span>
             Multi-court session · {(ov.stations || []).length} station(s) enrolled
@@ -535,6 +551,10 @@ export default function SyncPanel({
 }) {
   const [ov, setOv] = useState(null)
   const [usbDrives, setUsbDrives] = useState([])
+  const [loraPorts, setLoraPorts] = useState([])
+  const [loraPort, setLoraPort] = useState('')
+  const [loraChannel, setLoraChannel] = useState(65)
+  const [loraPower, setLoraPower] = useState(10)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -601,8 +621,21 @@ export default function SyncPanel({
     }
   }, [ov?.reviewInboxDetails, adoptSnap])
 
+  async function scanLoRaPorts() {
+    try {
+      const res = await apiJSON('/api/lora/ports')
+      const list = res.ports || []
+      setLoraPorts(list)
+      // Only auto-select when exactly 1 radio is detected; multiple ports require explicit choice.
+      if (!loraPort && list.length === 1) {
+        setLoraPort(list[0].Path || list[0].path || '')
+      }
+    } catch {}
+  }
+
   useEffect(() => {
     refresh()
+    scanLoRaPorts()
     const t = setInterval(refresh, 4000)
     return () => clearInterval(t)
   }, [session.id])
@@ -969,6 +1002,147 @@ export default function SyncPanel({
                       </div>
                     )
                   })}
+                </div>
+              )}
+            </div>
+          )}
+        </article>
+      )}
+
+      {/* 915 MHz LoRa Radio Sync (Head Table & Court stations — for venues without Wi-Fi) */}
+      {ov.role !== 'display' && (
+        <article className="session-card">
+          <div className="row spread">
+            <div>
+              <h3>LoRa Radio Sync (915 MHz Canadian ISM)</h3>
+              <p className="muted">
+                {ov.lora?.running
+                  ? `${ov.lora.mode === 'hub' ? 'Head Table Radio Hub' : 'Court Radio Link'} active · ${ov.lora.freqMHz} MHz (Ch ${ov.lora.channel}, SF${ov.lora.sf}, ${ov.lora.bwKHz} kHz, ${ov.lora.powerDBm} dBm, ${ov.lora.firmware || 'SX1262'})`
+                  : 'Optional encrypted 915 MHz radio link for venues without Wi-Fi. Seed new courts by USB first, then start 915 MHz radio here.'}
+              </p>
+            </div>
+            <div className="buttons">
+              {!ov.lora?.running ? (
+                <>
+                  <button type="button" disabled={busy} onClick={scanLoRaPorts}>
+                    Scan USB radios
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      runAction(
+                        () =>
+                          apiJSON(
+                            '/api/sessions/' + encodeURIComponent(session.id) + '/sync/lora/start',
+                            {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                port: loraPort,
+                                channel: Number(loraChannel) || 65,
+                                powerDBm: Number(loraPower) || 10,
+                              }),
+                            },
+                          ),
+                        ov.isMain
+                          ? '915 MHz LoRa Radio Hub started.'
+                          : '915 MHz LoRa Court Radio connected.',
+                      )
+                    }
+                  >
+                    {ov.isMain ? 'Start 915 MHz Radio Hub' : 'Connect via 915 MHz Radio'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    runAction(
+                      () =>
+                        apiJSON(
+                          '/api/sessions/' + encodeURIComponent(session.id) + '/sync/lora/stop',
+                          { method: 'POST' },
+                        ),
+                      '915 MHz LoRa radio stopped.',
+                    )
+                  }
+                >
+                  Stop LoRa radio
+                </button>
+              )}
+            </div>
+          </div>
+
+          {!ov.lora?.running ? (
+            <div className="row" style={{ marginTop: '0.6rem', gap: '0.65rem', flexWrap: 'wrap' }}>
+              <label style={{ minWidth: '220px' }}>
+                USB LoRa dongle
+                {loraPorts.length > 0 ? (
+                  <select
+                    value={loraPort}
+                    onChange={(e) => setLoraPort(e.target.value)}
+                  >
+                    <option value="">Choose detected radio…</option>
+                    {loraPorts.map((p) => {
+                      const pPath = p.Path || p.path || ''
+                      const pLabel = p.Label || p.label || pPath
+                      return (
+                        <option key={pPath} value={pPath}>
+                          {pLabel}
+                        </option>
+                      )
+                    })}
+                  </select>
+                ) : (
+                  <input
+                    value={loraPort}
+                    onChange={(e) => setLoraPort(e.target.value)}
+                    placeholder="e.g. COM4 or /dev/cu.usbmodem…"
+                  />
+                )}
+              </label>
+              <label>
+                Channel (Canadian 915 MHz)
+                <select
+                  value={loraChannel}
+                  onChange={(e) => setLoraChannel(Number(e.target.value))}
+                >
+                  <option value={65}>Ch 65 · 915 MHz (default)</option>
+                  <option value={67}>Ch 67 · 917 MHz</option>
+                  <option value={70}>Ch 70 · 920 MHz</option>
+                  <option value={73}>Ch 73 · 923 MHz</option>
+                </select>
+              </label>
+              <label>
+                Power
+                <select
+                  value={loraPower}
+                  onChange={(e) => setLoraPower(Number(e.target.value))}
+                >
+                  <option value={10}>10 dBm · Indoor / Desk</option>
+                  <option value={14}>14 dBm · Standard Gym</option>
+                  <option value={20}>20 dBm · Large Hall</option>
+                </select>
+              </label>
+            </div>
+          ) : (
+            <div style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>
+              <span>
+                Port: <code>{ov.lora.port}</code> · Sent: <strong>{ov.lora.txMessages || 0}</strong> · Received:{' '}
+                <strong>{ov.lora.rxMessages || 0}</strong> · Retries: {ov.lora.retries || 0}
+                {ov.lora.lastSyncedAt ? ` · Last synced ${formatAge(ov.lora.lastSyncedAt)}` : ''}
+              </span>
+              {ov.lora.rescueMode && (
+                <div className="warn-box" style={{ marginTop: '0.4rem' }}>
+                  <strong>Radio Rescue Mode active:</strong> prioritizing confirmed results and court moves while RF traffic is congested.
+                </div>
+              )}
+              {ov.lora.lastError && (
+                <div className="muted" style={{ marginTop: '0.3rem' }}>
+                  Radio status: {ov.lora.lastError}
                 </div>
               )}
             </div>

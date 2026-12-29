@@ -288,17 +288,24 @@ func (s *Service) RestoreBackup(filename string) (Summary, error) {
 	if err := os.MkdirAll(s.backupDir(), 0700); err != nil {
 		return Summary{}, err
 	}
-	// Detach active hub/client under lock, then stop them WITHOUT holding s.mu so
-	// callbacks never deadlock and all workers finish cleanly before replacing SQLite!
-	hub, hasHub := s.hubs[sessionID]
-	if hasHub {
-		delete(s.hubs, sessionID)
-	}
-	client, hasClient := s.clients[sessionID]
-	if hasClient {
-		delete(s.clients, sessionID)
-	}
-	if hasHub || hasClient {
+	// Detach active hub/client/LoRa under lock in a loop so any concurrently
+	// started transport is also drained before replacing SQLite.
+	for {
+		hub, hasHub := s.hubs[sessionID]
+		if hasHub {
+			delete(s.hubs, sessionID)
+		}
+		client, hasClient := s.clients[sessionID]
+		if hasClient {
+			delete(s.clients, sessionID)
+		}
+		loraRT, hasLoRa := s.loras[sessionID]
+		if hasLoRa {
+			delete(s.loras, sessionID)
+		}
+		if !hasHub && !hasClient && !hasLoRa {
+			break
+		}
 		s.mu.Unlock()
 		if hasClient {
 			client.Stop()
@@ -307,9 +314,12 @@ func (s *Service) RestoreBackup(filename string) (Summary, error) {
 		if hasHub {
 			stopErr = hub.Stop()
 		}
+		if hasLoRa {
+			stopErr = errors.Join(stopErr, loraRT.Stop())
+		}
 		s.mu.Lock()
 		if stopErr != nil {
-			return Summary{}, fmt.Errorf("could not quiesce LAN sync before restore: %w", stopErr)
+			return Summary{}, fmt.Errorf("could not quiesce sync before restore: %w", stopErr)
 		}
 		if s.closed {
 			return Summary{}, errors.New("session service is closed")

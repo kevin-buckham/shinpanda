@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
+	"github.com/kevin-buckham/shinpanda/internal/lora"
 	"github.com/kevin-buckham/shinpanda/internal/session"
 	shsync "github.com/kevin-buckham/shinpanda/internal/sync"
 )
@@ -66,6 +67,55 @@ func registerSyncRoutes(mux *http.ServeMux, service *session.Service, displayReg
 			"hubs":   hubs,
 			"lanIPs": shsync.LocalLANIPs(),
 		})
+	})
+
+	// On-demand safe WCH CH343 LoRa USB dongle scanner
+	mux.HandleFunc("GET /api/lora/ports", func(w http.ResponseWriter, _ *http.Request) {
+		ports, err := lora.DiscoverPorts()
+		if err != nil {
+			failure(w, http.StatusInternalServerError, session.CodeInternal, "Could not scan USB LoRa ports.")
+			return
+		}
+		if ports == nil {
+			ports = []lora.PortInfo{}
+		}
+		sendJSON(w, http.StatusOK, map[string]any{"ports": ports})
+	})
+
+	// Start/stop 915 MHz LoRa radio sync for a session
+	mux.HandleFunc("POST /api/sessions/{id}/sync/lora/start", func(w http.ResponseWriter, r *http.Request) {
+		body, ok := decodeJSONCommand[session.LoRaStartOptions](w, r)
+		if !ok {
+			return
+		}
+		sid := r.PathValue("id")
+		if _, err := service.StartLoRaSync(sid, body); err != nil {
+			code, msg := session.ClassifyError(err)
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		ov, err := service.SyncOverview(sid)
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		sendJSON(w, http.StatusOK, ov)
+	})
+	mux.HandleFunc("POST /api/sessions/{id}/sync/lora/stop", func(w http.ResponseWriter, r *http.Request) {
+		sid := r.PathValue("id")
+		if err := service.StopLoRaSync(sid); err != nil {
+			code, msg := session.ClassifyError(err)
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		ov, err := service.SyncOverview(sid)
+		if err != nil {
+			code, msg := session.ClassifyError(err)
+			failure(w, statusForErrorCode(code), code, msg)
+			return
+		}
+		sendJSON(w, http.StatusOK, ov)
 	})
 
 	// On-demand removable USB drive scanner (never runs in background on startup)

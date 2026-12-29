@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kevin-buckham/shinpanda/internal/core"
+	"github.com/kevin-buckham/shinpanda/internal/lora"
 	"github.com/kevin-buckham/shinpanda/internal/store"
 	shsync "github.com/kevin-buckham/shinpanda/internal/sync"
 )
@@ -102,6 +103,7 @@ type SyncOverview struct {
 	ReviewInboxDetails   []ReviewInboxDetail      `json:"reviewInboxDetails,omitempty"`
 	Forks                []store.ForkRecord       `json:"forks,omitempty"`
 	ClientStatus         *shsync.SyncClientStatus `json:"clientStatus,omitempty"`
+	LoRa                 *lora.TransportStatus    `json:"lora,omitempty"`
 	IsRemoteDisplay      bool                     `json:"isRemoteDisplay,omitempty"`
 	RemoteHostAddr       string                   `json:"remoteHostAddr,omitempty"`
 }
@@ -128,6 +130,7 @@ func (s *Service) notifySyncChanged(sessionID string, urgent bool) {
 	s.mu.Lock()
 	hub := s.hubs[sessionID]
 	client := s.clients[sessionID]
+	loraRT := s.loras[sessionID]
 	s.mu.Unlock()
 	if hub != nil {
 		hub.NotifyChanged()
@@ -138,6 +141,9 @@ func (s *Service) notifySyncChanged(sessionID string, urgent bool) {
 		} else {
 			client.NotifyChanged()
 		}
+	}
+	if loraRT != nil {
+		loraRT.TriggerSync()
 	}
 }
 
@@ -419,6 +425,14 @@ func (s *Service) SyncOverview(sessionID string) (SyncOverview, error) {
 	if client != nil {
 		cs := client.Status()
 		ov.ClientStatus = &cs
+	}
+	if loraSt := s.LoRaStatus(sessionID); loraSt != nil {
+		ov.LoRa = loraSt
+		for i := range ov.Stations {
+			if ts, ok := loraSt.PeerLastSeen[ov.Stations[i].DeviceID]; ok && ts > ov.Stations[i].LastSeenAt {
+				ov.Stations[i].LastSeenAt = ts
+			}
+		}
 	}
 	return ov, nil
 }
@@ -1756,10 +1770,43 @@ func (s *Service) RemoveSession(sessionID string) error {
 		s.mu.Unlock()
 		return notFoundError("session not found", nil)
 	}
-	hub := s.hubs[sessionID]
-	delete(s.hubs, sessionID)
-	client := s.clients[sessionID]
-	delete(s.clients, sessionID)
+	if s.removing[sessionID] {
+		s.mu.Unlock()
+		return conflictError("session removal is already in progress")
+	}
+	s.removing[sessionID] = true
+	clearRemoving := func() {
+		s.mu.Lock()
+		delete(s.removing, sessionID)
+		s.mu.Unlock()
+	}
+	for {
+		hub := s.hubs[sessionID]
+		delete(s.hubs, sessionID)
+		client := s.clients[sessionID]
+		delete(s.clients, sessionID)
+		loraRT := s.loras[sessionID]
+		delete(s.loras, sessionID)
+		if hub == nil && client == nil && loraRT == nil {
+			break
+		}
+		s.mu.Unlock()
+		if client != nil {
+			client.Stop()
+		}
+		if hub != nil {
+			_ = hub.Stop()
+		}
+		if loraRT != nil {
+			_ = loraRT.Stop()
+		}
+		s.mu.Lock()
+		if s.closed {
+			delete(s.removing, sessionID)
+			s.mu.Unlock()
+			return errors.New("session service is closed")
+		}
+	}
 	l := s.logs[sessionID]
 	delete(s.logs, sessionID)
 	if idx := slices.Index(s.lru, sessionID); idx >= 0 {
@@ -1767,20 +1814,18 @@ func (s *Service) RemoveSession(sessionID string) error {
 	}
 	s.mu.Unlock()
 
-	if client != nil {
-		client.Stop()
-	}
-	if hub != nil {
-		_ = hub.Stop()
-	}
 	if l != nil {
 		if err := l.db.Close(); err != nil {
+			clearRemoving()
 			return fmt.Errorf("close session database before removal: %w", err)
 		}
 	}
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer func() {
+		delete(s.removing, sessionID)
+		s.mu.Unlock()
+	}()
 	if s.closed {
 		return errors.New("session service is closed")
 	}

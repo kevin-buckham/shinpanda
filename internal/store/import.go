@@ -436,6 +436,25 @@ func (s *Store) IsDeviceForked(dev core.DeviceID) (bool, error) {
 	return true, nil
 }
 
+// ForkedDevices returns every device currently isolated in the uncapped
+// forked_devices table.
+func (s *Store) ForkedDevices() ([]core.DeviceID, error) {
+	rows, err := s.db.Query("SELECT device FROM forked_devices")
+	if err != nil {
+		return nil, fmt.Errorf("query forked devices: %w", err)
+	}
+	defer closeRows(rows)
+	var out []core.DeviceID
+	for rows.Next() {
+		var dev string
+		if err := rows.Scan(&dev); err != nil {
+			return nil, fmt.Errorf("scan forked device: %w", err)
+		}
+		out = append(out, core.DeviceID(dev))
+	}
+	return out, rows.Err()
+}
+
 // Forks returns all persisted fork records in detection order.
 func (s *Store) Forks() ([]ForkRecord, error) {
 	rows, err := s.db.Query("SELECT device, seq, reason, event_json, detected_at FROM forks ORDER BY id")
