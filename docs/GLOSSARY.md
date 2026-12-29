@@ -72,19 +72,24 @@ Kendo terms used in the design and code, plus project-specific terms. Code and U
 | HLC | Hybrid logical clock; orders events across devices without trusting wall clocks |
 | Version vector | Highest event sequence seen per device; exchanged to sync only missing events |
 | Update pack (`.ktpack`) | Signed file of events carried on a USB stick when there is no network |
+| Enrollment file (`.shinpanda-enroll`) | Single-trip USB invite created by Head Table so a court, standby, or helper laptop can join offline with its own fresh local signing key |
+| SAS code | 6-digit Short Authentication String verified aloud between Head Table and a joining laptop during LAN pairing |
 | Main table | The device (and people) that own tournament structure: divisions, draws, court assignments, flags |
+| Floor Board | Head Table's oversight view across all courts: live status, estimated finish times, Move Bouts, Fast Paper Check, Awards, and Paired TVs |
 | Court station | One laptop per shiaijo; scores the matches it owns |
-| Display | A read-only view (TV, browser, phone) |
-| Ownership | Exactly one court may write a match's result; transfers are a two-step handoff |
+| Display | A read-only view (`/display`: Court Score, Court Call List, Hall Overview, Brackets & Pools, Results & Awards) |
+| Ownership | Exactly one court may write a match's result; transfers increment the match's `OwnerGeneration` and auto-ack when unstarted |
+| Review Inbox | Queue on Head Table holding stranded or superseded offline results (e.g. after a forced court takeover) for human review and optional 1-click adoption |
+| Radio Rescue Mode | Automatic LoRa congestion fallback that prioritizes confirmed results and court moves over lower-priority background traffic |
 | Feed rule | Where a competitor goes next ("winner of match M → slot S"); brackets are derived from these |
 | Tie policy | Per division/stage/round rule for a level match: hikiwake allowed?, number of encho, then hantei or hikiwake |
 | Flag | An item for a human to review (conflict, out-of-rules result, quarantined event). Informational flags never block play |
 | Court authority | Court-level approvals by the court shunin, recorded with their initials |
-| Paper check | The main table marks a match as checked against the official paper sheet, or records a correction |
+| Paper check | The main table marks a match as checked against the official paper sheet via short match codes (`A-12`), or records a correction |
 | Whiteboard mode | Quick club workflow on one laptop. Start with two names or prepare divisions and draws in advance (D40) |
 | Club session | A club day: one roster, activities (round robin, kohaku-sen, bracket, free matches) added as the day goes |
 | Club record | Long-lived log of club members, levels, and links to past sessions |
 | Quick entry | Whiteboard-fast name entry: type, Enter, next |
 | Registration inbox | Imported entries awaiting organizer review before becoming competitors |
 | Nafuda name | The short name shown large on displays, matching the competitor's nafuda; stored explicitly |
-| Practice mode | Planned resettable sample tournament for teaching and rehearsal, visibly labelled as practice |
+| Practice mode | Resettable sample tournament for teaching and volunteer rehearsal, visibly labelled as practice |

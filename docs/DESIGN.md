@@ -175,9 +175,14 @@ The initial main-table device stays the bootstrap identity for replay. `BackupMa
 
 If a court laptop dies, any spare laptop can take over: enroll it as a replacement for court N, import the latest pack (or sync), and continue. The new device keeps its own device ID; ownership of court N's matches transfers to it.
 
-### Low-bandwidth links and LoRa (exploratory — deferred)
+### Low-bandwidth links and 915 MHz LoRa (implemented in Phase 3)
 
-Phase 3 LAN and USB sync use plain gzipped JSON of existing signed envelopes (see Network sync and USB update packs above). Compact wire encodings (CBOR/varint frames, 16-bit tournament-local UUID lookup tables, delta HLCs, MTU-aware priority queues, and per-device truncated MACs) are **deferred to Later / exploratory** and will only be built if a real venue radio deployment demands links of a few hundred bits per second (e.g. SX1262 LoRa). Stored and LAN/USB-relayed events always keep their full Ed25519 signatures.
+Phase 3 LAN and USB sync use plain gzipped JSON of existing signed envelopes (see Network sync and USB update packs above). In addition, **real 915 MHz Waveshare `USB-TO-LoRa-HF` (SX1262, WCH CH343, firmware `Ver1.2`) radio sync** is implemented in `internal/lora` and `internal/session/lora_sync.go` (D47):
+
+- **Pure-Go serial (`CGO_ENABLED=0`):** Raw `115200 8N1` serial drivers on macOS, Linux, and Windows with fail-closed CH343 (`VID 0x1A86 / PID 0x55D3`) port discovery so unrelated serial devices are never auto-probed.
+- **Regional compliance & safe startup:** Explicitly configures the dongle out of its EU 868 MHz factory default into the Canadian 902–928 MHz ISM band (`Ch 53–77`, default `Ch 65 = 915 MHz`, `BW=500 kHz`, `LBT=1`, `10 dBm` indoor default, verified via `AT+ALLP?` readback and a `1500 ms` post-`AT+EXIT` settle).
+- **Encrypted star topology:** Hub-and-spoke link between Head Table and enrolled courts using ephemeral X25519 + Ed25519 + HKDF-SHA256 + AES-256-GCM frames, COBS + CRC16 + SHA-256 durable ACKs, priority-ordered gzipped delta batches, 64-bit prefix-digest fork detection, and Radio Rescue Mode when RF traffic is congested. New court laptops are seeded via `.shinpanda-enroll` USB first so bulk draws do not saturate the radio link.
+- **Compact binary wire codecs** (CBOR/varint frames, 16-bit tournament-local UUID tables, delta HLCs, and per-device truncated MACs) remain **deferred to Later / exploratory**, since gzipped signed JSON envelopes already deliver confirmed match results in ~1.8 s RTT over 915 MHz RF (`cmd/lora-bench`). Stored and relayed events always keep their full Ed25519 signatures.
 
 ### Radio options and hardware cost
 
@@ -402,7 +407,7 @@ The main table sets up divisions, draws and initial court assignments, and resol
 
 The head table opens Awards from the Floor Board to see first, second and third across the tournament. Show each division once, even when several courts share it. List the team as the recipient in team divisions. In an elimination division with shared third, each confirmed semifinal can supply one bronze recipient while the final is still pending. If the organizer schedules a bronze playoff, use its confirmed result. Pool medals follow confirmed standings and the division’s tiebreak rules. A paper correction that changes a feeder for an already contested final flags the affected division for review before presentation.
 
-A future Spirit award (kantosho) can appear beside the placings. A court shunin often selects the competitor. Record the selection and who made it independently of match results. Organizers can choose to give one per division or omit it.
+An optional Spirit award (*kantosho*) appears beside the placings on the Floor Board Awards tab (`SpiritAwardRecorded`). A court shunin or head referee selects the competitor; the selection and who made it are recorded independently of match results and can be set or cleared per division.
 
 ### Registration
 
@@ -495,8 +500,8 @@ Design rules: readable at 10 m (large type, high contrast), red/white colours ma
 
 ### External displays per laptop
 
-- **Standard setup:** one HDMI TV per court laptop. The volunteer drags a single `/tv` browser tab onto the extended TV display once and clicks the in-page **Fullscreen** button (the display page auto-reconnects if the feed drops, requests Screen Wake Lock where supported, and stays legible even if an OS notification or HDMI blip exits browser fullscreen). Avoid fragile multi-TV `--app` browser-window positioning choreography (`--window-position` / `--user-data-dir`) and avoid introducing Wails v3 just for window placement.
-- **Hall / extra TVs:** drive additional hall, bracket, or results TVs from inexpensive browser-at-URL devices (e.g. Raspberry Pi or mini PC) connected to the local tournament LAN rather than juggling multiple external browser windows on a volunteer laptop.
+- **Standard setup:** one HDMI TV per court laptop. The volunteer drags a single `/display` browser tab onto the extended TV display once and clicks the in-page **Fullscreen** button (the display page auto-reconnects if the feed drops, requests Screen Wake Lock where supported, and stays legible even if an OS notification or HDMI blip exits browser fullscreen). Avoid fragile multi-TV `--app` browser-window positioning choreography (`--window-position` / `--user-data-dir`) and avoid introducing Wails v3 just for window placement.
+- **Hall / extra TVs:** drive additional hall, bracket, or results TVs from inexpensive browser-at-URL devices (e.g. Raspberry Pi or mini PC) connected to the opt-in TLS 1.3 Display LAN Server (`ECDSA P-256`, 4-digit pairing code → 256-bit Bearer capability token, server-enforced Privacy mode, D46) rather than juggling multiple external browser windows on a volunteer laptop.
 
 ### Streaming devices
 
@@ -592,10 +597,10 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 | --- | --- |
 | Core domain, events, derivations | Go, pure functions, no I/O (`internal/core`) |
 | Storage | SQLite via `modernc.org/sqlite` (pure Go, no cgo; WAL mode), event table plus materialized view caches |
-| Local server | The club desk uses Go `net/http` on a loopback port selected at launch. Network sync and live display connections are planned. |
-| Discovery | mDNS/DNS-SD via a pure-Go library (Phase 3) |
-| Crypto | Go standard library `crypto/ed25519` and `crypto/tls`; TLS with tournament-rooted certs |
-| App shell | The executable opens the system browser. Closing a tab leaves the local server running. Quit on the club desk or status page stops it. External TVs use a dragged `/tv` browser tab + Fullscreen (one HDMI TV per court laptop) or browser-at-URL boxes for hall/extra TVs (D22, D43). |
+| Local server | The club desk uses Go `net/http` on loopback `127.0.0.1` (default port `41905` with `:0` fallback). Opt-in mutual-TLS 1.3 LAN sync (`:41906`), TLS 1.3 Display LAN Server (`:41907`), and 915 MHz LoRa radio sync stay OFF in single-laptop mode. |
+| Discovery | Pure-Go mDNS/DNS-SD (`internal/sync`) plus manual IP + 6-character code fallback when venue Wi-Fi blocks mDNS |
+| Crypto | Go standard library `crypto/ed25519`, `crypto/ecdsa` (P-256 for browser-compatible Display TLS), `crypto/ecdh` (X25519), `crypto/aes` (AES-256-GCM), and `crypto/tls` |
+| App shell | The executable opens the system browser. Closing a tab leaves the local server running. Quit on the club desk or status page stops it. External TVs use a dragged `/display` browser tab + Fullscreen (one HDMI TV per court laptop) or browser-at-URL boxes paired by 4-digit code for hall/extra TVs (D22, D43, D46). |
 | Builds | `CGO_ENABLED=0` cross-compiles for Windows, macOS, and Linux from any machine; CI produces unsigned artifacts |
 | Signing | Locally: Windows with jsign and the hardware token (one signature per exe), macOS signed and notarized |
 | UI | React, bundled locally and embedded in the executable with `go:embed`, served by the local server so the laptop, TVs, and phones get the same pages |
@@ -604,15 +609,20 @@ Stack: a single Go executable per OS that embeds the web UI, runs a local web se
 
 ### Repository layout
 
-One Go module (`github.com/kevin-buckham/shinpanda`); packages are added when their phase starts.
+One Go module (`github.com/kevin-buckham/shinpanda`):
 
-- `cmd/shinpanda` serves the local HTTP API, opens the browser and provides laptop status and Quit.
-- `internal/session` coordinates club sessions, scoring, draws and the session catalog.
-- `internal/core` contains pure tournament rules and projections. `internal/store` persists signed history, current state and backups in SQLite.
+- `cmd/shinpanda` serves the local HTTP API, Floor Board, Sync & Display APIs, opens the browser, and provides laptop status and Quit.
+- `cmd/lora-bench` is a standalone pure-Go RF probe & encrypted benchmark CLI for Waveshare `USB-TO-LoRa-HF` (SX1262) dongles.
+- `internal/core` contains pure tournament rules, Protocol v2/v3 authority & `OwnerGeneration` replay, Review Inbox reconstruction, and projections (zero I/O).
+- `internal/store` persists signed history, current state, quarantine, forked-device isolation, atomic checked writes, and `VACUUM INTO` backups in SQLite.
+- `internal/session` coordinates club/taikai sessions, scoring, draws, Floor Board oversight, court moves, LAN/USB/LoRa sync lifecycle, and the session catalog.
+- `internal/sync` implements mutual-TLS 1.3 LAN hub/client sync, 6-digit SAS pairing, pure-Go mDNS discovery, signed `.ktpack` v2 & `.shinpanda-enroll` USB files, removable-drive scanning, and the ECDSA TLS 1.3 Display LAN Server.
+- `internal/lora` implements pure-Go (`CGO_ENABLED=0`) serial drivers (macOS/Linux/Windows CH343 discovery), Waveshare `Ver1.2` AT configuration, COBS+CRC16 framing, X25519+AES-256-GCM transport, and priority delta queues.
+- `internal/export` produces zero-dependency pure-Go `.xlsx` workbooks, formula-safe UTF-8 BOM `.csv`, custom export templates, and print-friendly HTML sheets.
 - `internal/startupcheck` and `internal/storagecheck` run the optional laptop rehearsal. `internal/sim` generates test tournaments.
-- `web/` contains the React club desk and its embedded build. `docs/design-drafts/` holds separate browser prototypes.
+- `web/` contains the React desk, Floor Board, Sync & Stations, and `/display` TV UI plus its embedded build (`web/assets/`). `docs/design-drafts/` holds separate browser prototypes.
 
-Planned packages include network sync and discovery, USB update packs and the Android TV kiosk app.
+Future packages include the Android TV kiosk app (Phase 6).
 
 ### Invariants to test
 
