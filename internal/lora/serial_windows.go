@@ -12,11 +12,98 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
-// DiscoverPorts returns nil on Windows (users enter COMx directly in the UI or -port COMx).
+// DiscoverPorts returns active Windows Waveshare USB-TO-LoRa (WCH CH343:
+// VID_1A86&PID_55D3) COM ports by intersecting HKLM\HARDWARE\DEVICEMAP\SERIALCOMM
+// with HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_1A86&PID_55D3*.
+// Fails closed (returns nil, nil) if registry queries fail so unrelated COM ports
+// are never auto-listed or probed; SyncPanel falls back to manual COMx entry.
 func DiscoverPorts() ([]PortInfo, error) {
-	return nil, nil
+	active := readWindowsActiveSerialPorts()
+	if len(active) == 0 {
+		return nil, nil
+	}
+	enumEntries := readWindowsCH343EnumPorts()
+	if len(enumEntries) == 0 {
+		return nil, nil
+	}
+	return filterWindowsCH343Ports(active, enumEntries), nil
+}
+
+func readWindowsActiveSerialPorts() map[string]string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `HARDWARE\DEVICEMAP\SERIALCOMM`, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+
+	names, err := k.ReadValueNames(0)
+	if err != nil || len(names) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(names))
+	for _, name := range names {
+		val, _, err := k.GetStringValue(name)
+		if err != nil {
+			continue
+		}
+		if com := strings.TrimSpace(val); com != "" {
+			out[name] = com
+		}
+	}
+	return out
+}
+
+func readWindowsCH343EnumPorts() []winUSBEnumPort {
+	usbKey, err := registry.OpenKey(
+		registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Enum\USB`,
+		registry.ENUMERATE_SUB_KEYS,
+	)
+	if err != nil {
+		return nil
+	}
+	defer usbKey.Close()
+
+	hwKeys, err := usbKey.ReadSubKeyNames(0)
+	if err != nil {
+		return nil
+	}
+	var out []winUSBEnumPort
+	for _, hw := range hwKeys {
+		if !isWindowsCH343HardwareKey(hw) {
+			continue
+		}
+		hwSub, err := registry.OpenKey(usbKey, hw, registry.ENUMERATE_SUB_KEYS)
+		if err != nil {
+			continue
+		}
+		instances, err := hwSub.ReadSubKeyNames(0)
+		if err != nil {
+			hwSub.Close()
+			continue
+		}
+		for _, inst := range instances {
+			dp, err := registry.OpenKey(hwSub, inst+`\Device Parameters`, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			portName, _, err := dp.GetStringValue("PortName")
+			dp.Close()
+			if err != nil || strings.TrimSpace(portName) == "" {
+				continue
+			}
+			out = append(out, winUSBEnumPort{
+				HardwareKey: hw,
+				Instance:    inst,
+				PortName:    portName,
+			})
+		}
+		hwSub.Close()
+	}
+	return out
 }
 
 type winDCB struct {

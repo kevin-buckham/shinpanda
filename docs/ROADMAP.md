@@ -107,6 +107,7 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 - [x] Device enrollment by 6-character LAN pairing code or `.shinpanda-enroll` USB file (Device enrollment, D43)
 - [x] Pre-enrolled standby main laptop with one-click promotion to main (Durable entry and recovery, D32)
 - [x] mDNS discovery, connect by code, hub-and-spoke sync with version vectors using gzipped JSON signed envelopes (Network sync, D19, D20)
+- [x] 915 MHz Waveshare SX1262 LoRa radio sync (Canadian ISM Ch 53–77, X25519 + Ed25519 + AES-256-GCM, priority delta sync, Radio Rescue Mode, live hardware verified macOS ↔ Linux)
 - [x] USB update packs: export, on-demand "Sync with USB" scan + file picker, idempotent import (USB update packs, D43)
 - [x] Device replacement (Device replacement)
 - [x] Whiteboard "Attach later" to reconcile an offline fallback court back into a running tournament (Whiteboard mode)
@@ -142,10 +143,10 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 
 - [ ] Formal team divisions: team registration, order modes, substitutions (Team matches)
 - [ ] Consolation ladders and feed-rules UI, including live reporting order between main rounds (Feed rules, D9, D37)
-- [ ] Dojo separation and seeding in draws (Draw rules)
+- [ ] Dojo separation and seeding in draws (Draw rules) *(dojo separation & re-shuffle shipped in UI; manual competitor seeding UI pending)*
 - [ ] Shinpan assignment and rotation; youth name privacy; day-of check-in desk; phone results page; shinai inspection log (Additional features)
-- [ ] Optional Spirit award (kantosho) selection by division, including who selected the competitor (Awards)
-- [ ] Printing: court sheets, pool sheets, bracket posters, placings, certificates
+- [x] Optional Spirit award (kantosho) selection by division, including who selected the competitor (Awards)
+- [ ] Printing: court sheets, pool sheets, bracket posters, placings, certificates *(blank court sheets and print-friendly results/placings shipped; bracket posters and certificates pending)*
 - [ ] Fire TV / Google TV kiosk app; Raspberry Pi image (Streaming devices)
 - [ ] Internationalized UI: French, then Japanese (D14)
 - [ ] Statistics and audit export
@@ -167,4 +168,4 @@ Goal: several laptops run courts and stay in sync, with or without a network.
 - Recording individual shinpan flags against decisions, for training
 - Native Go PDF generation without a browser (D27)
 - Federation results formats beyond export templates (D17)
-- Backup links outside Wi-Fi bands: powerline, Wi-Fi HaLow, SX1262 FSK/LoRa (D21)
+- Backup links outside Wi-Fi bands: powerline, Wi-Fi HaLow *(915 MHz Waveshare SX1262 LoRa shipped in Phase 3, D21)*
