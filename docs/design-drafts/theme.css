@@ -30,6 +30,27 @@ header .top > a {
   outline: 3px solid #6cb4ff;
   outline-offset: 2px;
 }
+.prototype-banner {
+  margin: 1rem 0 1.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #c9b57e;
+  background: #fdf7e6;
+  color: #2d2614;
+  font: 0.92rem/1.45 system-ui, -apple-system, sans-serif;
+}
+.prototype-banner a {
+  color: #1b355e;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .prototype-banner {
+  border-color: #7c6430;
+  background: #1b1812;
+  color: #f3e6c4;
+}
+:root[data-theme="dark"] .prototype-banner a {
+  color: #9ec5ff;
+}
 
 /* Dark theme variables across all draft pages — Kendo Aizome (Indigo / Bogu Navy) */
 :root[data-theme="dark"] {

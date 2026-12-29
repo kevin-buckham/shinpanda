@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://kevin-buckham.github.io/shinpanda/"><img alt="Try Live UI Preview" src="https://img.shields.io/badge/Live%20UI%20Preview-Open%20in%20Browser-165a45?style=for-the-badge"></a>
-  <a href="https://github.com/kevin-buckham/shinpanda/releases"><img alt="Download Releases" src="https://img.shields.io/badge/Releases-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-285449?style=for-the-badge"></a>
+  <a href="https://github.com/kevin-buckham/shinpanda/releases"><img alt="Download Releases" src="https://img.shields.io/badge/Download%20Releases-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-165a45?style=for-the-badge"></a>
+  <a href="docs/VENUE-GUIDE.md"><img alt="Venue Quick-Start Guide" src="https://img.shields.io/badge/Venue%20Guide-LAN%20%C2%B7%20USB%20%C2%B7%20LoRa-285449?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ Real kendo tournaments (*taikai*) run in noisy gyms with flaky Wi-Fi, volunteer 
 
 ## Screen Tour
 
-> **[Try the interactive UI preview in your browser →](https://kevin-buckham.github.io/shinpanda/)** (no install required; fictional competitors and scores). Every screenshot below is captured directly from the live compiled Shinpanda binary (`cmd/shinpanda`).
+> Every screenshot below is captured directly from the live compiled Shinpanda binary (`cmd/shinpanda`) using fictional competitors and scores. *(Early standalone browser-only UI prototypes from initial design exploration are also archived on [GitHub Pages](https://kevin-buckham.github.io/shinpanda/), without the Go/SQLite backend, Floor Board, or sync.)*
 
 ### External Court & Hall TVs (`/display`)
 Designed to be read in a two-second glance from across a gym—with nafuda names large, compact duplicate disambiguators (`#1` / dojo), circled opening ippon (`◯`), `△` hansoku, `BOUT COMPLETE` hold, auto-paginated 720p **Brackets & Pools**, **Results & Awards**, **Hall Overview**, persistent Standby privacy screen, and the bout countdown kept at the desk (locked off in formal tournaments).
@@ -189,5 +189,6 @@ cd web && npm ci && npm test && npm run build
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phased feature checklists and human-tested release gates |
 | [docs/STATUS.md](docs/STATUS.md) | Current implementation status, measurements, and next steps |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Kendo terminology and project vocabulary |
+| [Early Design Prototypes](https://kevin-buckham.github.io/shinpanda/) | Archived Nov/Dec static HTML mockups ([Whiteboard draft](https://kevin-buckham.github.io/shinpanda/whiteboard.html), browser-only — see Releases for the live app) |
 
 Licensed under the [Apache License 2.0](LICENSE).
