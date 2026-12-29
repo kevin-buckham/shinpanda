@@ -468,7 +468,7 @@ func appHandler(s *scan, host, path string, prefs settings, configErr error, qui
 			failure(w, statusForErrorCode(code), code, msg)
 			return
 		}
-		sendJSON(w, http.StatusOK, projectPublicDisplayWithScope(v, r.URL.Query().Get("court"), r.URL.Query().Get("layout"), service.CourtFreshness(id), nil))
+		sendJSON(w, http.StatusOK, projectPublicDisplayWithScope(v, r.URL.Query().Get("court"), r.URL.Query().Get("layout"), service.CourtFreshness(id), nil, r.URL.Query().Get("division")))
 	})
 	registerSyncRoutes(mux, service, displayRegistry)
 	registerFloorBoardAndDisplayRoutes(mux, service, displayRegistry, lanDisplay)

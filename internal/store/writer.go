@@ -59,6 +59,18 @@ type WriteRequest struct {
 // WriteBatch commits all signed events, receipts and bout projections together.
 // A later draft in the command sees the earlier drafts' tentative state.
 func (s *Store) WriteBatch(device core.DeviceID, key ed25519.PrivateKey, requests []WriteRequest, physical int64) ([]core.Event, error) {
+	return s.WriteBatchChecked(device, key, requests, physical, nil)
+}
+
+// WriteBatchChecked runs check atomically inside the store write lock and SQLite
+// transaction against the current durable log and folded state before committing.
+func (s *Store) WriteBatchChecked(
+	device core.DeviceID,
+	key ed25519.PrivateKey,
+	requests []WriteRequest,
+	physical int64,
+	check func(log *core.Log, st core.TournamentState) error,
+) ([]core.Event, error) {
 	if len(requests) == 0 {
 		return nil, nil
 	}
@@ -69,6 +81,35 @@ func (s *Store) WriteBatch(device core.DeviceID, key ed25519.PrivateKey, request
 		return nil, fmt.Errorf("begin durable write: %w", err)
 	}
 	defer rollback(tx)
+	if check != nil {
+		// Preserve idempotent retries: if every request in the batch already has a
+		// persisted local receipt for this writer, skip re-running check so a retry
+		// after a dropped response returns the original committed event.
+		allCached := true
+		for _, r := range requests {
+			var existingSeq uint64
+			err := tx.QueryRow("SELECT seq FROM requests WHERE request_id=? AND device=?", r.ID, device).Scan(&existingSeq)
+			if err != nil {
+				allCached = false
+				break
+			}
+		}
+		if !allCached {
+			bootstrap, keys, err := publicTrust(tx)
+			if err != nil {
+				return nil, err
+			}
+			rawEvents, err := eventsFrom(tx)
+			if err != nil {
+				return nil, fmt.Errorf("load durable events for write check: %w", err)
+			}
+			log, _ := rebuildLog(rawEvents, keys)
+			st := core.FoldTournament(log, bootstrap)
+			if err := check(log, st); err != nil {
+				return nil, err
+			}
+		}
+	}
 	events := make([]core.Event, 0, len(requests))
 	for _, r := range requests {
 		event, err := s.writeTx(tx, device, key, r.ID, r.Draft, physical)

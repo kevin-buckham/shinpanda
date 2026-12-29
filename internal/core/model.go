@@ -287,6 +287,7 @@ type TournamentState struct {
 	Stages             map[EntityID]Stage
 	Teams              map[EntityID]Team
 	Matches            map[EntityID]Match
+	AcceptedEvents     map[EventID]bool
 	Diagnostics        []Diagnostic
 }
 

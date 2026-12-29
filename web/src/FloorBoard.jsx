@@ -74,6 +74,7 @@ export default function FloorBoard({
   const [recoverTarget, setRecoverTarget] = useState(null) // { fromCourtID, fromCourtName, matchID, matchCode, red, white, score }
   const [recoverTo, setRecoverTo] = useState('')
   const [recoverConfirmed, setRecoverConfirmed] = useState(false)
+  const [dismissedOutcomes, setDismissedOutcomes] = useState({})
 
   // Paper code lookup
   const [codeQuery, setCodeQuery] = useState('')
@@ -610,6 +611,50 @@ export default function FloorBoard({
                 </div>
               )}
             </aside>
+          )}
+
+          {(fb?.recentTransferOutcomes || []).filter((o) => !dismissedOutcomes[o.transferID]).length > 0 && (
+            <section className="card" role="status" aria-label="Recent court move outcomes">
+              <h3>Recent move outcomes</h3>
+              {(fb.recentTransferOutcomes || [])
+                .filter((o) => !dismissedOutcomes[o.transferID])
+                .map((o) => (
+                  <div
+                    key={o.transferID}
+                    className="row spread"
+                    style={{ padding: '0.45rem 0', borderTop: '1px solid var(--border)', gap: '0.5rem' }}
+                  >
+                    <div>
+                      <strong>
+                        {o.fromCourtName} → {o.toCourtName}:
+                      </strong>{' '}
+                      {o.movedCodes?.length > 0 && (
+                        <span>
+                          {o.movedCodes.length} moved ({o.movedCodes.join(', ')}) ·{' '}
+                        </span>
+                      )}
+                      <span>
+                        {o.declined.length} not moved (
+                        {o.declined
+                          .map((d) => `${d.matchCode}: ${d.reason}`)
+                          .join('; ')}
+                        )
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDismissedOutcomes((cur) => ({
+                          ...cur,
+                          [o.transferID]: true,
+                        }))
+                      }
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ))}
+            </section>
           )}
 
           {(fb?.pendingTransfers || []).length > 0 && (
@@ -1605,7 +1650,9 @@ export default function FloorBoard({
                               layout: nextLayout,
                               courtID: nextCourt,
                               division:
-                                nextLayout === 'bracket'
+                                nextLayout === 'bracket' ||
+                                nextLayout === 'score' ||
+                                nextLayout === 'call'
                                   ? tv.config.division || ''
                                   : '',
                             })
@@ -1637,7 +1684,9 @@ export default function FloorBoard({
                               ))}
                             </select>
                           )}
-                        {tv.config.layout === 'bracket' &&
+                        {(tv.config.layout === 'bracket' ||
+                          tv.config.layout === 'score' ||
+                          tv.config.layout === 'call') &&
                           (session.activities || []).length > 0 && (
                             <select
                               aria-label={`Division for ${tv.name}`}

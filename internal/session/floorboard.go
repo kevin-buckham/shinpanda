@@ -141,21 +141,42 @@ type FloorFlagsSummary struct {
 	OutOfRulesCodes      []string           `json:"outOfRulesCodes,omitempty"`
 }
 
+// DeclinedMatchView describes one match that stayed on its source court during a move.
+type DeclinedMatchView struct {
+	MatchID   core.EntityID `json:"matchID"`
+	MatchCode string        `json:"matchCode"`
+	Reason    string        `json:"reason"`
+}
+
+// TransferOutcomeView summarizes a recently completed or partially declined court move.
+type TransferOutcomeView struct {
+	TransferID     core.EntityID       `json:"transferID"`
+	FromCourtID    core.EntityID       `json:"fromCourtID"`
+	FromCourtName  string              `json:"fromCourtName"`
+	ToCourtID      core.EntityID       `json:"toCourtID"`
+	ToCourtName    string              `json:"toCourtName"`
+	ResolutionKind string              `json:"resolutionKind"` // "acked", "partial", "declined", "forced"
+	MovedCodes     []string            `json:"movedCodes,omitempty"`
+	Declined       []DeclinedMatchView `json:"declined,omitempty"`
+	TimestampMs    int64               `json:"timestampMs,omitempty"`
+}
+
 // FloorBoardView is the complete Phase 5 Head-Table Oversight projection.
 type FloorBoardView struct {
-	SessionID        string                 `json:"sessionID"`
-	SessionName      string                 `json:"sessionName"`
-	IsMain           bool                   `json:"isMain"`
-	SelfDeviceID     core.DeviceID          `json:"selfDeviceID"`
-	Revision         int64                  `json:"revision"`
-	ServerTimeMs     int64                  `json:"serverTimeMs"`
-	Courts           []CourtFloorStatus     `json:"courts"`
-	PendingTransfers []PendingTransferView  `json:"pendingTransfers,omitempty"`
-	RecentMoves      []MoveNoticeView       `json:"recentMoves,omitempty"`
-	Flags            FloorFlagsSummary      `json:"flags"`
-	Awards           []DivisionAwardSummary `json:"awards"`
-	PaperGrid        []PaperCheckDivision   `json:"paperGrid"`
-	Announcements    []AnnouncementView     `json:"announcements,omitempty"`
+	SessionID              string                 `json:"sessionID"`
+	SessionName            string                 `json:"sessionName"`
+	IsMain                 bool                   `json:"isMain"`
+	SelfDeviceID           core.DeviceID          `json:"selfDeviceID"`
+	Revision               int64                  `json:"revision"`
+	ServerTimeMs           int64                  `json:"serverTimeMs"`
+	Courts                 []CourtFloorStatus     `json:"courts"`
+	PendingTransfers       []PendingTransferView  `json:"pendingTransfers,omitempty"`
+	RecentTransferOutcomes []TransferOutcomeView  `json:"recentTransferOutcomes,omitempty"`
+	RecentMoves            []MoveNoticeView       `json:"recentMoves,omitempty"`
+	Flags                  FloorFlagsSummary      `json:"flags"`
+	Awards                 []DivisionAwardSummary `json:"awards"`
+	PaperGrid              []PaperCheckDivision   `json:"paperGrid"`
+	Announcements          []AnnouncementView     `json:"announcements,omitempty"`
 }
 
 // CourtFreshnessSnapshot reports per-court liveness from the hub's perspective
@@ -481,24 +502,82 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 		})
 	}
 
-	// Open Pending Transfers.
+	// Open Pending Transfers & Recent Closed/Declined Transfer Outcomes.
 	var pendingTransfers []PendingTransferView
+	var recentOutcomes []TransferOutcomeView
 	for _, tid := range slices.Sorted(maps.Keys(st.PendingTransfers)) {
 		tr := st.PendingTransfers[tid]
+		matchCodeFor := func(mid core.EntityID) string {
+			if c := queueByID[mid].MatchCode; c != "" {
+				return c
+			}
+			if c := st.Matches[mid].MatchCode; c != "" {
+				return c
+			}
+			if len(mid) >= 8 {
+				return string(mid)[:8]
+			}
+			return string(mid)
+		}
 		if tr.Closed {
+			var moved []string
+			var declined []DeclinedMatchView
+			for _, mid := range tr.MatchIDs {
+				code := matchCodeFor(mid)
+				status := tr.MatchStatuses[mid]
+				if status == "declined" || tr.DeclineReasons[mid] != "" {
+					reason := strings.TrimSpace(tr.DeclineReasons[mid])
+					switch reason {
+					case "already_started":
+						reason = "already started"
+					case "already_called":
+						reason = "already called"
+					case "already_completed":
+						reason = "already completed"
+					case "court_changed":
+						reason = "already moved to another court"
+					case "generation_mismatch":
+						reason = "court assignment changed"
+					case "missing_match":
+						reason = "bout no longer pending"
+					case "":
+						reason = "could not be moved"
+					}
+					declined = append(declined, DeclinedMatchView{
+						MatchID:   mid,
+						MatchCode: code,
+						Reason:    reason,
+					})
+				} else if status == "accepted" || status == "acked" || status == "forced" {
+					moved = append(moved, code)
+				}
+			}
+			// Anchor the 60-minute visibility window and sort order to resolution time
+			// (falling back to request time for legacy logs) so late reconnect declines appear.
+			resolvedMs := tr.ResolutionHLC.Wall
+			if resolvedMs == 0 {
+				resolvedMs = tr.RequestHLC.Wall
+			}
+			ageMs := nowMs - resolvedMs
+			if len(declined) > 0 && (resolvedMs == 0 || ageMs <= 60*60*1000) {
+				recentOutcomes = append(recentOutcomes, TransferOutcomeView{
+					TransferID:     tr.TransferID,
+					FromCourtID:    tr.FromCourtID,
+					FromCourtName:  st.Courts[tr.FromCourtID].Name,
+					ToCourtID:      tr.ToCourtID,
+					ToCourtName:    st.Courts[tr.ToCourtID].Name,
+					ResolutionKind: tr.ResolutionKind,
+					MovedCodes:     moved,
+					Declined:       declined,
+					TimestampMs:    resolvedMs,
+				})
+			}
 			continue
 		}
 		codes := make([]string, 0, len(tr.MatchIDs))
 		anyStartedOrCalled := false
 		for _, mid := range tr.MatchIDs {
-			code := queueByID[mid].MatchCode
-			if code == "" {
-				code = st.Matches[mid].MatchCode
-			}
-			if code == "" {
-				code = string(mid)[:8]
-			}
-			codes = append(codes, code)
+			codes = append(codes, matchCodeFor(mid))
 			if m, ok := st.Matches[mid]; ok && (m.Started || m.Called) {
 				anyStartedOrCalled = true
 			} else if sm, ok := st.Schedule[mid]; ok && sm.Called {
@@ -519,6 +598,12 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 			AnyStartedOrCalled: anyStartedOrCalled,
 			CreatedAtMs:        tr.RequestHLC.Wall,
 		})
+	}
+	slices.SortFunc(recentOutcomes, func(a, b TransferOutcomeView) int {
+		return cmp.Or(cmp.Compare(b.TimestampMs, a.TimestampMs), cmp.Compare(a.TransferID, b.TransferID))
+	})
+	if len(recentOutcomes) > 5 {
+		recentOutcomes = recentOutcomes[:5]
 	}
 
 	// Paper Check Grid + Flag counters.
@@ -647,15 +732,16 @@ func (s *Service) FloorBoard(sessionID string) (FloorBoardView, error) {
 	})
 
 	return FloorBoardView{
-		SessionID:        sessionID,
-		SessionName:      st.Tournament.Name,
-		IsMain:           st.Authority.Main == l.device,
-		SelfDeviceID:     l.device,
-		Revision:         rev,
-		ServerTimeMs:     nowMs,
-		Courts:           courts,
-		PendingTransfers: pendingTransfers,
-		RecentMoves:      allMoves,
+		SessionID:              sessionID,
+		SessionName:            st.Tournament.Name,
+		IsMain:                 st.Authority.Main == l.device,
+		SelfDeviceID:           l.device,
+		Revision:               rev,
+		ServerTimeMs:           nowMs,
+		Courts:                 courts,
+		PendingTransfers:       pendingTransfers,
+		RecentTransferOutcomes: recentOutcomes,
+		RecentMoves:            allMoves,
 		Flags: FloorFlagsSummary{
 			ReviewInbox:          st.ReviewInbox,
 			Forks:                forks,

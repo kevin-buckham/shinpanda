@@ -335,15 +335,25 @@ func registerSyncRoutes(mux *http.ServeMux, service *session.Service, displayReg
 	// Adopt stranded ReviewInbox or external result
 	mux.HandleFunc("POST /api/sessions/{id}/sync/adopt", func(w http.ResponseWriter, r *http.Request) {
 		type req struct {
-			RequestID string              `json:"requestID"`
-			Operator  string              `json:"operator,omitempty"`
-			Adoption  core.ResultAdoption `json:"adoption"`
+			RequestID  string              `json:"requestID"`
+			Operator   string              `json:"operator,omitempty"`
+			Adoption   core.ResultAdoption `json:"adoption"`
+			Supersedes string              `json:"supersedes,omitempty"`
 		}
 		body, ok := decodeJSONCommand[req](w, r)
 		if !ok {
 			return
 		}
-		v, err := service.AdoptResult(r.PathValue("id"), body.RequestID, body.Operator, body.Adoption)
+		var sup []core.EventID
+		if strings.TrimSpace(body.Supersedes) != "" {
+			parsed, err := core.ParseEventID(body.Supersedes)
+			if err != nil {
+				failure(w, http.StatusBadRequest, session.CodeValidation, "Invalid supersedes event revision.")
+				return
+			}
+			sup = append(sup, parsed)
+		}
+		v, err := service.AdoptResult(r.PathValue("id"), body.RequestID, body.Operator, body.Adoption, sup...)
 		if err != nil {
 			code, msg := session.ClassifyError(err)
 			failure(w, statusForErrorCode(code), code, msg)

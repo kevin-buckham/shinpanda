@@ -66,6 +66,7 @@ type PendingTransfer struct {
 	DeclineReasons      map[EntityID]string  `json:"decline_reasons,omitempty"`
 	Closed              bool                 `json:"closed"`
 	ResolutionEvent     EventID              `json:"resolution_event,omitzero"`
+	ResolutionHLC       HLC                  `json:"resolution_hlc,omitzero"`
 	ResolutionKind      string               `json:"resolution_kind,omitempty"`
 }
 
@@ -393,6 +394,7 @@ func (s *TournamentState) applyOwnershipTransferAcked(e Event, main DeviceID) er
 	tr.DeclineReasons = reasons
 	tr.Closed = true
 	tr.ResolutionEvent = e.ID
+	tr.ResolutionHLC = e.HLC
 	tr.ResolutionKind = "acked"
 	s.PendingTransfers[p.TransferID] = tr
 	return nil
@@ -589,6 +591,7 @@ func (s *TournamentState) applyOwnershipForced(e Event, main DeviceID) error {
 	if linkedTransfer != nil {
 		linkedTransfer.Closed = true
 		linkedTransfer.ResolutionEvent = e.ID
+		linkedTransfer.ResolutionHLC = e.HLC
 		linkedTransfer.ResolutionKind = "forced"
 		s.PendingTransfers[p.TransferID] = *linkedTransfer
 	}

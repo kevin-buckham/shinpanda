@@ -54,6 +54,30 @@ type CourtAssignmentInfo struct {
 	AssignmentEvent string        `json:"assignmentEvent,omitempty"`
 }
 
+// ReviewInboxDetail enriches one stranded ReviewInbox item with its reported
+// scorecard and the current official match status so Head Table can compare
+// side-by-side against paper and adopt it in place when verified.
+type ReviewInboxDetail struct {
+	core.InboxItem
+	EventIDStr        string               `json:"eventID"`
+	EventType         string               `json:"eventType,omitempty"`
+	StationName       string               `json:"stationName,omitempty"`
+	MatchCode         string               `json:"matchCode,omitempty"`
+	Group             string               `json:"group,omitempty"`
+	Red               string               `json:"red,omitempty"`
+	White             string               `json:"white,omitempty"`
+	StrandedSummary   string               `json:"strandedSummary,omitempty"`
+	StrandedMarks     string               `json:"strandedMarks,omitempty"`
+	StrandedOperator  string               `json:"strandedOperator,omitempty"`
+	CurrentStatus     string               `json:"currentStatus,omitempty"`
+	CurrentResultID   string               `json:"currentResultID,omitempty"`
+	CurrentInProgress bool                 `json:"currentInProgress,omitempty"`
+	SupersededWarning string               `json:"supersededWarning,omitempty"`
+	CanAdopt          bool                 `json:"canAdopt,omitempty"`
+	AlreadyAdopted    bool                 `json:"alreadyAdopted,omitempty"`
+	ProposedAdoption  *core.ResultAdoption `json:"proposedAdoption,omitempty"`
+}
+
 // SyncOverview provides the full multi-court sync status for a session.
 type SyncOverview struct {
 	SessionID            string                   `json:"sessionID"`
@@ -75,6 +99,7 @@ type SyncOverview struct {
 	Stations             []StationInfo            `json:"stations"`
 	Courts               []CourtAssignmentInfo    `json:"courts"`
 	ReviewInbox          []core.InboxItem         `json:"reviewInbox,omitempty"`
+	ReviewInboxDetails   []ReviewInboxDetail      `json:"reviewInboxDetails,omitempty"`
 	Forks                []store.ForkRecord       `json:"forks,omitempty"`
 	ClientStatus         *shsync.SyncClientStatus `json:"clientStatus,omitempty"`
 	IsRemoteDisplay      bool                     `json:"isRemoteDisplay,omitempty"`
@@ -356,6 +381,12 @@ func (s *Service) SyncOverview(sessionID string) (SyncOverview, error) {
 		return stations[i].Name < stations[j].Name
 	})
 
+	var inboxDetails []ReviewInboxDetail
+	if len(st.ReviewInbox) > 0 {
+		board, labels := boardAndLabelsFor(st)
+		inboxDetails = buildReviewInboxDetails(log, st, board, labels)
+	}
+
 	ov := SyncOverview{
 		SessionID:            sessionID,
 		DeviceID:             l.device,
@@ -370,6 +401,7 @@ func (s *Service) SyncOverview(sessionID string) (SyncOverview, error) {
 		Stations:             stations,
 		Courts:               courts,
 		ReviewInbox:          st.ReviewInbox,
+		ReviewInboxDetails:   inboxDetails,
 		Forks:                forks,
 	}
 	if hub != nil {
@@ -1203,17 +1235,271 @@ func (s *Service) RevokeStation(sessionID, requestID, operator string, target co
 }
 
 // AdoptResult lets Main explicitly adopt a stranded inbox result or external bout result.
-func (s *Service) AdoptResult(sessionID, requestID, operator string, adoption core.ResultAdoption) (View, error) {
-	return s.change(sessionID, func(l *local) error {
-		return l.writeBatch([]store.WriteRequest{{
-			ID: requestID,
-			Draft: store.EventDraft{
-				Type:     core.ResultAdopted,
-				Payload:  adoption,
-				Operator: operator,
-			},
-		}})
+// When supersedes is provided and valid, it supersedes the active official result on that match.
+func (s *Service) AdoptResult(sessionID, requestID, operator string, adoption core.ResultAdoption, supersedes ...core.EventID) (View, error) {
+	isSuperseding := len(supersedes) > 0 && supersedes[0].Valid()
+	v, err := s.change(sessionID, func(l *local) error {
+		st, err := l.state()
+		if err != nil {
+			return err
+		}
+		if st.Authority.Main != l.device {
+			return conflictError("only the active Head Table can adopt results")
+		}
+		op, attr, err := resolveOperator(st, operator, true, isSuperseding)
+		if err != nil {
+			return err
+		}
+		draft := store.EventDraft{
+			Type:        core.ResultAdopted,
+			Payload:     adoption,
+			Operator:    op,
+			Attribution: attr,
+		}
+		if isSuperseding {
+			sup := supersedes[0]
+			draft.Supersedes = &sup
+		}
+		// Run inbox-backed eligibility + exact proposal revalidation atomically inside
+		// the store's write lock and SQLite transaction so concurrent LAN imports cannot
+		// interleave between validation and commit.
+		check := func(log *core.Log, curSt core.TournamentState) error {
+			if curSt.Authority.Main != l.device {
+				return conflictError("only the active Head Table can adopt results")
+			}
+			if !adoption.SourceEventID.Valid() {
+				return nil
+			}
+			allEvs := log.Ordered()
+			var srcEv core.Event
+			foundSrc := false
+			var matchEvs []core.Event
+			for _, ev := range allEvs {
+				if ev.ID == adoption.SourceEventID {
+					srcEv = ev
+					foundSrc = true
+				}
+				if slices.Contains(core.MatchIDsForEvent(ev), adoption.MatchID) {
+					matchEvs = append(matchEvs, ev)
+				}
+			}
+			if !foundSrc {
+				return nil
+			}
+			inInbox := false
+			for _, item := range curSt.ReviewInbox {
+				if item.EventID == adoption.SourceEventID {
+					inInbox = true
+					break
+				}
+			}
+			if !inInbox {
+				return nil
+			}
+			prev := core.ReconstructStrandedResult(curSt, matchEvs, srcEv)
+			if prev.SupersededBySource {
+				return conflictError("this station later updated or erased that report — refresh Review Inbox before adopting")
+			}
+			if !prev.CanAdopt || prev.Adoption == nil {
+				msg := prev.Warning
+				if msg == "" {
+					msg = "stranded report is no longer eligible for automatic adoption"
+				}
+				return conflictError(msg)
+			}
+			if !core.SameAdoptionProposal(adoption, *prev.Adoption) {
+				return conflictError("stranded result proposal changed while you were reviewing it — refresh Review Inbox and re-check against paper")
+			}
+			return nil
+		}
+		return l.writeBatchChecked([]store.WriteRequest{{
+			ID:    requestID,
+			Draft: draft,
+		}}, check)
 	})
+	if err == nil {
+		s.autoBackupBestEffort(sessionID)
+	}
+	return v, err
+}
+
+func buildReviewInboxDetails(log *core.Log, st core.TournamentState, board Board, labels map[core.EntityID]string) []ReviewInboxDetail {
+	events := log.Ordered()
+	evByID := make(map[core.EventID]core.Event, len(events))
+	eventsByMatch := make(map[core.EntityID][]core.Event)
+	for _, ev := range events {
+		evByID[ev.ID] = ev
+		for _, mid := range core.MatchIDsForEvent(ev) {
+			eventsByMatch[mid] = append(eventsByMatch[mid], ev)
+		}
+	}
+	queueByID := make(map[core.EntityID]QueueRow, len(board.Queue))
+	for _, q := range board.Queue {
+		queueByID[q.ID] = q
+	}
+	kikenCauseLabel := func(c core.KikenCause) string {
+		switch c {
+		case core.KikenOpponentFoul:
+			return "opponent foul"
+		case core.KikenSelf:
+			return "self / injury"
+		case core.KikenUnclear:
+			return "unclear cause"
+		default:
+			return string(c)
+		}
+	}
+	formatDerived := func(redID, whiteID core.EntityID, res core.MatchResult, out core.RecordedOutcome, sc core.BoutScore, unreported bool) string {
+		winner := "Draw"
+		if res.Winner == redID && labels[redID] != "" {
+			winner = labels[redID] + " wins"
+		} else if res.Winner == whiteID && labels[whiteID] != "" {
+			winner = labels[whiteID] + " wins"
+		} else if out.Kind == core.OutcomeHikiwake {
+			winner = "Draw (hikiwake)"
+		}
+		switch out.Kind {
+		case core.OutcomeFusen:
+			affected := labels[out.Affected]
+			if affected != "" {
+				return fmt.Sprintf("%s (%d–%d, Fusen · %s absent)", winner, res.RedIppon, res.WhiteIppon, affected)
+			}
+			return fmt.Sprintf("%s (%d–%d, Fusen)", winner, res.RedIppon, res.WhiteIppon)
+		case core.OutcomeKiken:
+			detail := "Kiken"
+			if out.Cause != "" {
+				detail += ", " + kikenCauseLabel(out.Cause)
+			}
+			if affected := labels[out.Affected]; affected != "" {
+				detail += " · " + affected
+			}
+			if unreported {
+				return fmt.Sprintf("%s (%s)", winner, detail)
+			}
+			r, w := sc.Totals()
+			if res.RedIppon != r || res.WhiteIppon != w {
+				return fmt.Sprintf("%s (awarded %d–%d, earned %d–%d · %s)", winner, res.RedIppon, res.WhiteIppon, r, w, detail)
+			}
+			return fmt.Sprintf("%s (%d–%d · %s)", winner, res.RedIppon, res.WhiteIppon, detail)
+		case core.OutcomeHantei:
+			if unreported {
+				return winner + " (Hantei)"
+			}
+			r, w := sc.Totals()
+			return fmt.Sprintf("%s (%d–%d, Hantei)", winner, r, w)
+		default:
+			if unreported {
+				return winner + " (winner only)"
+			}
+			r, w := sc.Totals()
+			return fmt.Sprintf("%s (%d–%d)", winner, r, w)
+		}
+	}
+	formatMarks := func(redID, whiteID core.EntityID, marks []core.ScoreMark) string {
+		if len(marks) == 0 {
+			return ""
+		}
+		parts := make([]string, 0, len(marks))
+		for _, mk := range marks {
+			if mk.Kind == core.EnchoStarted {
+				parts = append(parts, "Encho")
+				continue
+			}
+			side := "Red"
+			if mk.CompetitorID == whiteID {
+				side = "White"
+			}
+			label := side
+			if mk.Kind == core.HansokuGiven {
+				label += " △"
+			} else if mk.Target != "" {
+				label += " " + mk.Target
+			}
+			if mk.Torikeshi {
+				label += " (torikeshi)"
+			}
+			parts = append(parts, label)
+		}
+		return strings.Join(parts, " · ")
+	}
+
+	out := make([]ReviewInboxDetail, 0, len(st.ReviewInbox))
+	for _, item := range st.ReviewInbox {
+		det := ReviewInboxDetail{
+			InboxItem:  item,
+			EventIDStr: item.EventID.String(),
+			EventType:  string(item.Type),
+		}
+		if enr, ok := st.Devices[item.Device]; ok && enr.Name != "" {
+			det.StationName = enr.Name
+		} else {
+			det.StationName = string(item.Device)
+		}
+		if q, ok := queueByID[item.MatchID]; ok {
+			det.MatchCode = q.MatchCode
+			det.Group = q.Group
+			det.Red = q.Red
+			det.White = q.White
+		}
+		m, hasMatch := st.Matches[item.MatchID]
+		if hasMatch {
+			if det.MatchCode == "" {
+				det.MatchCode = m.MatchCode
+			}
+			if det.Red == "" {
+				det.Red = labels[m.RedID]
+			}
+			if det.White == "" {
+				det.White = labels[m.WhiteID]
+			}
+			if m.Result != nil && m.Outcome != nil {
+				det.CurrentResultID = m.ResultEvent.String()
+				det.CurrentStatus = "Official result: " + formatDerived(m.RedID, m.WhiteID, *m.Result, *m.Outcome, m.Score, m.Result.ScoreUnreported)
+			} else if m.Started {
+				r, w := m.LiveScore.Totals()
+				det.CurrentInProgress = true
+				det.CurrentStatus = fmt.Sprintf("Currently in progress (%d–%d)", r, w)
+			} else {
+				det.CurrentStatus = "No official result yet"
+			}
+		} else if item.MatchID.Valid() {
+			det.CurrentStatus = "No official result yet"
+		}
+
+		// Check if already adopted.
+		dedupKey := "|" + item.EventID.String()
+		if st.AdoptedSources != nil && st.AdoptedSources[dedupKey].Valid() {
+			det.AlreadyAdopted = true
+		}
+
+		ev, hasEv := evByID[item.EventID]
+		if !hasEv {
+			out = append(out, det)
+			continue
+		}
+		det.StrandedOperator = strings.TrimSpace(ev.Operator)
+
+		isRes := ev.Type == core.MatchEnded || ev.Type == core.HanteiDecided || ev.Type == core.Fusen || ev.Type == core.Kiken || ev.Type == core.ResultCorrected
+		if !isRes || !item.MatchID.Valid() {
+			out = append(out, det)
+			continue
+		}
+
+		preview := core.ReconstructStrandedResult(st, eventsByMatch[item.MatchID], ev)
+		if preview.Warning != "" {
+			det.SupersededWarning = preview.Warning
+		}
+		if preview.CanAdopt && preview.Adoption != nil {
+			det.StrandedSummary = formatDerived(preview.RedID, preview.WhiteID, preview.Result, preview.Outcome, preview.Score, preview.ScoreUnreported)
+			if len(preview.Scorecard) > 0 {
+				det.StrandedMarks = formatMarks(preview.RedID, preview.WhiteID, preview.Scorecard)
+			}
+			det.CanAdopt = true
+			det.ProposedAdoption = preview.Adoption
+		}
+		out = append(out, det)
+	}
+	return out
 }
 
 // AttachWhiteboard imports completed bouts and their competitors from an isolated

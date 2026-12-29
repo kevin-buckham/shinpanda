@@ -99,6 +99,10 @@ func (r *WriteReducer) Admit(e Event) error {
 		if err != nil {
 			return err
 		}
+		if r.tournament.AcceptedEvents == nil {
+			r.tournament.AcceptedEvents = map[EventID]bool{}
+		}
+		r.tournament.AcceptedEvents[e.ID] = true
 	}
 	r.log.accepted[e.ID] = e
 	if e.HLC.Wall <= MaxImportedHLCWall && e.HLC.Compare(r.maximum) > 0 {

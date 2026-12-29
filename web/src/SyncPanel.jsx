@@ -552,6 +552,11 @@ export default function SyncPanel({
   // Standby promotion & station revoke confirms
   const [confirmPromote, setConfirmPromote] = useState(false)
   const [confirmReassign, setConfirmReassign] = useState(null) // { courtID, courtName, deviceID, stationName }
+  const [adoptSnap, setAdoptSnap] = useState(null) // { eventID, currentResultID, currentStatus, currentInProgress, strandedSummary, proposedAdoption }
+  const [adoptNote, setAdoptNote] = useState('')
+  const [adoptPaperChecked, setAdoptPaperChecked] = useState(false)
+  const [adoptStaleNotice, setAdoptStaleNotice] = useState('')
+  const loadSeqRef = React.useRef(0)
   const [confirmRevoke, setConfirmRevoke] = useState('')
 
   // Add court form (Head Table)
@@ -562,13 +567,39 @@ export default function SyncPanel({
   const [wbDivision, setWbDivision] = useState('Imported fallback')
 
   async function refresh() {
+    const seq = ++loadSeqRef.current
     try {
       const data = await apiJSON('/api/sessions/' + encodeURIComponent(session.id) + '/sync')
+      if (seq !== loadSeqRef.current) return
       setOv(data)
     } catch (e) {
-      setError(e.message)
+      if (seq === loadSeqRef.current) setError(e.message)
     }
   }
+
+  // Invalidate any open Review Inbox adoption confirmation if the bout's official
+  // status, revision, eligibility, or reconstructed proposal changed during polling.
+  useEffect(() => {
+    if (!adoptSnap || !ov?.reviewInboxDetails) return
+    const cur = ov.reviewInboxDetails.find((d) => d.eventID === adoptSnap.eventID)
+    const curSummary = cur ? cur.strandedSummary || cur.summary || '' : ''
+    const curProposalJSON = cur ? JSON.stringify(cur.proposedAdoption || null) : ''
+    if (
+      !cur ||
+      !cur.canAdopt ||
+      Boolean(cur.alreadyAdopted) ||
+      (cur.currentResultID || '') !== (adoptSnap.currentResultID || '') ||
+      (cur.currentStatus || '') !== (adoptSnap.currentStatus || '') ||
+      curSummary !== (adoptSnap.strandedSummary || '') ||
+      curProposalJSON !== (adoptSnap.proposalJSON || '')
+    ) {
+      setAdoptPaperChecked(false)
+      setAdoptSnap(null)
+      setAdoptStaleNotice(
+        'This bout or stranded report changed while you were reviewing it — re-check against paper before confirming adoption.',
+      )
+    }
+  }, [ov?.reviewInboxDetails, adoptSnap])
 
   useEffect(() => {
     refresh()
@@ -1450,33 +1481,226 @@ export default function SyncPanel({
       )}
 
       {/* Main Review Inbox */}
-      {(ov.reviewInbox || []).length > 0 && (
+      {((ov.reviewInboxDetails || []).length > 0 || (ov.reviewInbox || []).length > 0) && (
         <article className="session-card">
-          <h3>Main Review Inbox ({ov.reviewInbox.length})</h3>
+          <h3>
+            Main Review Inbox (
+            {(ov.reviewInboxDetails || ov.reviewInbox || []).length})
+          </h3>
           <p className="muted">
-            Signed events received after a handoff cutoff, stale court assignment, or duplicate
-            enrollment claim are preserved here and never silently dropped.
+            Signed reports received after a handoff cutoff, stale court assignment, or duplicate
+            enrollment claim are preserved here and never silently dropped. Check the paper
+            scoresheet before adopting any stranded result.
           </p>
-          <ul>
-            {ov.reviewInbox.map((item, i) => (
-              <li key={i} style={{ marginBottom: '0.5rem' }}>
+          {adoptStaleNotice && (
+            <p role="alert" style={{ marginTop: '0.5rem' }}>
+              {adoptStaleNotice}
+            </p>
+          )}
+          {(ov.reviewInboxDetails || ov.reviewInbox || []).map((item, i) => {
+            const itemKey = item.eventID || `inbox-${i}`
+            const isAdopting = Boolean(adoptSnap && adoptSnap.eventID === itemKey)
+            return (
+              <div
+                key={itemKey}
+                style={{
+                  padding: '0.65rem 0',
+                  borderTop: '1px solid var(--border, #ddd)',
+                }}
+              >
                 <div className="row spread" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <span>
-                    <strong>{item.summary}</strong>: {item.reason}
-                  </span>
-                  {ov.isMain && item.match_id && onInspectBout && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onInspectBout(item.match_id)}
-                    >
-                      Check paper &amp; review bout
-                    </button>
-                  )}
+                  <div>
+                    {item.matchCode && (
+                      <span className="code-badge">{item.matchCode}</span>
+                    )}{' '}
+                    <strong>
+                      {item.red && item.white
+                        ? `${item.red} vs ${item.white}`
+                        : item.summary}
+                    </strong>
+                    {item.group && <small className="muted"> · {item.group}</small>}
+                    {item.eventType && (
+                      <small className="muted"> · {item.eventType}</small>
+                    )}
+                    <p className="muted" style={{ margin: '0.25rem 0 0' }}>
+                      From <strong>{item.stationName || item.device}</strong>: {item.reason}
+                    </p>
+                    {item.supersededWarning && (
+                      <p className="flag-notice" style={{ margin: '0.35rem 0 0' }}>
+                        {item.supersededWarning}
+                      </p>
+                    )}
+                  </div>
+                  <div className="buttons">
+                    {ov.isMain && item.match_id && onInspectBout && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onInspectBout(item.match_id)}
+                      >
+                        Check paper &amp; review bout
+                      </button>
+                    )}
+                    {ov.isMain &&
+                      item.canAdopt &&
+                      !item.alreadyAdopted &&
+                      !isAdopting && (
+                        <button
+                          type="button"
+                          className="primary"
+                          disabled={busy}
+                          onClick={() => {
+                            setAdoptStaleNotice('')
+                            setAdoptSnap({
+                              eventID: itemKey,
+                              currentResultID: item.currentResultID || '',
+                              currentStatus: item.currentStatus || '',
+                              currentInProgress: Boolean(item.currentInProgress),
+                              strandedSummary: item.strandedSummary || item.summary || '',
+                              proposedAdoption: item.proposedAdoption,
+                              proposalJSON: JSON.stringify(item.proposedAdoption || null),
+                            })
+                            setAdoptNote('')
+                            setAdoptPaperChecked(false)
+                          }}
+                        >
+                          Adopt stranded result
+                        </button>
+                      )}
+                    {item.alreadyAdopted && (
+                      <span className="paper-ok-pill">✓ Adopted</span>
+                    )}
+                  </div>
                 </div>
-              </li>
-            ))}
-          </ul>
+
+                {(item.strandedSummary || item.currentStatus) && (
+                  <div
+                    className="columns"
+                    style={{ marginTop: '0.5rem', gap: '0.65rem' }}
+                  >
+                    {item.strandedSummary && (
+                      <div className="notice-box" style={{ margin: 0 }}>
+                        <small className="muted">Stranded report</small>
+                        <div>
+                          <strong>{item.strandedSummary}</strong>
+                        </div>
+                        {item.strandedMarks && (
+                          <small className="muted">{item.strandedMarks}</small>
+                        )}
+                        {item.strandedOperator && (
+                          <div>
+                            <small className="muted">
+                              Volunteer: {item.strandedOperator}
+                            </small>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {item.currentStatus && (
+                      <div className="notice-box" style={{ margin: 0 }}>
+                        <small className="muted">Current official status</small>
+                        <div>
+                          <strong>{item.currentStatus}</strong>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {isAdopting && adoptSnap?.proposedAdoption && (
+                  <div className="warn-box" style={{ marginTop: '0.6rem' }}>
+                    {adoptSnap.currentInProgress && (
+                      <p style={{ marginTop: 0 }}>
+                        <strong>Warning:</strong> This bout is currently being fought on a court.
+                        Adopting this result will end it and reject further marks from that court.
+                      </p>
+                    )}
+                    <label>
+                      Adoption note (optional)
+                      <input
+                        value={adoptNote}
+                        onChange={(e) => setAdoptNote(e.target.value)}
+                        placeholder="e.g. Verified against Court B paper scoresheet"
+                      />
+                    </label>
+                    <label className="check" style={{ marginTop: '0.45rem' }}>
+                      <input
+                        type="checkbox"
+                        checked={adoptPaperChecked}
+                        onChange={(e) => setAdoptPaperChecked(e.target.checked)}
+                      />
+                      I checked the paper scoresheet and confirm adopting{' '}
+                      <strong>{adoptSnap.strandedSummary}</strong>
+                      {adoptSnap.currentResultID
+                        ? ` (replacing ${adoptSnap.currentStatus})`
+                        : ''}
+                      .
+                    </label>
+                    <div className="buttons" style={{ marginTop: '0.55rem' }}>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy || !adoptPaperChecked}
+                        onClick={async () => {
+                          const payload = {
+                            requestID: newReqID('adopt'),
+                            operator: operatorName || '',
+                            adoption: {
+                              ...adoptSnap.proposedAdoption,
+                              note:
+                                adoptNote.trim() ||
+                                adoptSnap.proposedAdoption.note ||
+                                '',
+                            },
+                            ...(adoptSnap.currentResultID
+                              ? { supersedes: adoptSnap.currentResultID }
+                              : {}),
+                          }
+                          setBusy(true)
+                          setError('')
+                          setNotice('')
+                          try {
+                            await apiJSON(
+                              '/api/sessions/' +
+                                encodeURIComponent(session.id) +
+                                '/sync/adopt',
+                              {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(payload),
+                              },
+                            )
+                            setAdoptSnap(null)
+                            setAdoptPaperChecked(false)
+                            setNotice(
+                              `Adopted stranded result for ${item.matchCode || item.summary}.`,
+                            )
+                            await refresh()
+                            if (onSessionRefresh) onSessionRefresh()
+                          } catch (err) {
+                            setError(err.message)
+                          } finally {
+                            setBusy(false)
+                          }
+                        }}
+                      >
+                        Confirm adoption
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdoptSnap(null)
+                          setAdoptPaperChecked(false)
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </article>
       )}
     </section>

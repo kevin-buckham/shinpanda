@@ -217,12 +217,17 @@ func projectPublicDisplayWithScope(
 	requestedLayout string,
 	freshness map[core.EntityID]session.CourtFreshnessSnapshot,
 	assigned *shsync.DisplayAssignment,
+	requestedDivision ...string,
 ) displayViewDTO {
 	nowMs := time.Now().UnixMilli()
 	var assignedDTO *displayAssignedDTO
 	effectiveLayout := requestedLayout
 	effectiveCourt := requestedCourt
-	assignedDivision := ""
+	courtFocusDivision := ""
+	bracketDivision := ""
+	if len(requestedDivision) > 0 {
+		courtFocusDivision = strings.TrimSpace(requestedDivision[0])
+	}
 	if assigned != nil {
 		assignedDTO = &displayAssignedDTO{
 			DisplayID:      assigned.DisplayID,
@@ -233,7 +238,8 @@ func projectPublicDisplayWithScope(
 		// Server-side scope enforcement: paired displays NEVER inherit client query params!
 		effectiveLayout = assigned.Config.Layout
 		effectiveCourt = string(assigned.Config.CourtID)
-		assignedDivision = assigned.Config.Division
+		courtFocusDivision = assigned.Config.Division
+		bracketDivision = assigned.Config.Division
 	}
 
 	targetCourt := core.EntityID(effectiveCourt)
@@ -331,7 +337,7 @@ func projectPublicDisplayWithScope(
 
 		// Fresh hub, stale court: suppress reporting calls if this court's remote laptop is stale!
 		if courtFreshStatus != "stale" {
-			order = buildCourtQueueDTO(v, targetCourt, activeID)
+			order = buildCourtQueueDTO(v, targetCourt, activeID, courtFocusDivision)
 		}
 
 		// Strictly public court-move notices (no operator initials or private notes).
@@ -362,6 +368,13 @@ func projectPublicDisplayWithScope(
 		}
 	}
 
+	effectiveActiveDiv := courtFocusDivision
+	if effectiveActiveDiv == "" && len(v.Courts) <= 1 {
+		effectiveActiveDiv = v.ActiveDivisionName
+	}
+	if !includeCourtFields {
+		effectiveActiveDiv = bracketDivision
+	}
 	dto := displayViewDTO{
 		SessionID:          v.ID,
 		SessionName:        v.Name,
@@ -373,7 +386,7 @@ func projectPublicDisplayWithScope(
 		Formal:             v.Mode == "taikai",
 		MarkNotation:       notation,
 		CircleRule:         circleRule,
-		ActiveDivisionName: v.ActiveDivisionName,
+		ActiveDivisionName: effectiveActiveDiv,
 		Revision:           v.Revision,
 		ServerTimeMs:       nowMs,
 		Assigned:           assignedDTO,
@@ -389,7 +402,7 @@ func projectPublicDisplayWithScope(
 		dto.HallCourts = buildHallCourtsDTO(v, queueMeta, freshness, nowMs)
 	}
 	if effectiveLayout == "" || effectiveLayout == "bracket" {
-		dto.Divisions = buildDivisionBoardsDTO(v, queueMeta, assignedDivision)
+		dto.Divisions = buildDivisionBoardsDTO(v, queueMeta, bracketDivision)
 	}
 	if effectiveLayout == "" || effectiveLayout == "results" {
 		dto.Awards = buildPublicAwardsDTO(v)
@@ -397,7 +410,7 @@ func projectPublicDisplayWithScope(
 	return dto
 }
 
-func buildCourtQueueDTO(v session.View, targetCourt, activeID core.EntityID) []displayQueueDTO {
+func buildCourtQueueDTO(v session.View, targetCourt, activeID core.EntityID, focusDivision string) []displayQueueDTO {
 	matchesCourt := func(c core.EntityID) bool {
 		return targetCourt == "" || c == "" || c == targetCourt
 	}
@@ -408,14 +421,26 @@ func buildCourtQueueDTO(v session.View, targetCourt, activeID core.EntityID) []d
 		}
 		candidates = append(candidates, q)
 	}
-	if v.ActiveDivisionName != "" {
+	// Apply explicit per-court focus division when set (or tournament-wide
+	// ActiveDivisionName ONLY in single-court mode), matching Desk's exact
+	// readiness fallback: only narrow to the focused division if it has at
+	// least one ready, non-conflicted bout on this court.
+	effectiveFocus := strings.TrimSpace(focusDivision)
+	if effectiveFocus == "" && len(v.Courts) <= 1 {
+		effectiveFocus = v.ActiveDivisionName
+	}
+	if effectiveFocus != "" {
 		var focused []session.QueueRow
+		hasFocusedReady := false
 		for _, q := range candidates {
-			if q.Group == v.ActiveDivisionName {
+			if q.Group == effectiveFocus {
 				focused = append(focused, q)
+				if q.Ready && !q.Conflict {
+					hasFocusedReady = true
+				}
 			}
 		}
-		if len(focused) > 0 {
+		if hasFocusedReady {
 			candidates = focused
 		}
 	}
@@ -503,7 +528,7 @@ func buildHallCourtsDTO(
 		}
 		var reportNow, onDeck *displayQueueDTO
 		if fresh != "stale" {
-			rows := buildCourtQueueDTO(v, cid, activeID)
+			rows := buildCourtQueueDTO(v, cid, activeID, "")
 			for i := range rows {
 				if rows[i].State == "report_now" && reportNow == nil {
 					cp := rows[i]

@@ -89,6 +89,7 @@ func cloneTournamentState(s TournamentState) TournamentState {
 	}
 	out.ReviewInbox = slices.Clone(s.ReviewInbox)
 	out.AdoptedSources = maps.Clone(s.AdoptedSources)
+	out.AcceptedEvents = maps.Clone(s.AcceptedEvents)
 	if s.PendingTransfers != nil {
 		out.PendingTransfers = make(map[EntityID]PendingTransfer, len(s.PendingTransfers))
 		for id, tr := range s.PendingTransfers {

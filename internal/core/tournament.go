@@ -30,6 +30,7 @@ func replayTournament(log *Log, main DeviceID, receipts appliedRequests, edits f
 			err = state.applyVerified(event, state.Authority.Main, edits, log.keys)
 			if err == nil {
 				receipts.recordScoped(event, state.Tournament.ProtocolVersion >= 2)
+				state.AcceptedEvents[event.ID] = true
 			}
 		}
 		if err != nil {
@@ -123,6 +124,7 @@ func mapsEqualCutoffs(a, b map[matchForceCutoffKey]uint64) bool {
 
 func newTournamentState(main DeviceID, cutoffs authorityCutoffs) TournamentState {
 	return TournamentState{
+		AcceptedEvents:   map[EventID]bool{},
 		Authority:        TableAuthority{Main: main},
 		Devices:          make(map[DeviceID]DeviceEnrollment),
 		Invites:          make(map[EntityID]IssuedInvite),

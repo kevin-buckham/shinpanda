@@ -155,6 +155,8 @@ type InboxItem struct {
 // with durable source deduplication and full audit provenance.
 type ResultAdoption struct {
 	MatchID            EntityID        `json:"match_id"`
+	RedID              EntityID        `json:"red_id,omitempty"`
+	WhiteID            EntityID        `json:"white_id,omitempty"`
 	SourceTournamentID EntityID        `json:"source_tournament_id,omitempty"`
 	SourceEventID      EventID         `json:"source_event_id"`
 	SourceMatchID      EntityID        `json:"source_match_id,omitempty"`
@@ -738,6 +740,7 @@ func (s *TournamentState) applyResultAdoption(e Event, main DeviceID) error {
 	}
 	m.ResultEvent = e.ID
 	m.ResultHLC = e.HLC
+	m.InterruptedTakeover = false
 	if !superseding {
 		m.FirstResultEvent = e.ID
 		m.FirstResultHLC = e.HLC

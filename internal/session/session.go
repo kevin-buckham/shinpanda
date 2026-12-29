@@ -640,6 +640,11 @@ func (l *local) writeBatch(requests []store.WriteRequest) error {
 	return classifyStoreErr(err)
 }
 
+func (l *local) writeBatchChecked(requests []store.WriteRequest, check func(log *core.Log, st core.TournamentState) error) error {
+	_, err := l.db.WriteBatchChecked(l.device, l.key, requests, time.Now().UnixMilli(), check)
+	return classifyStoreErr(err)
+}
+
 func classifyStoreErr(err error) error {
 	if err == nil {
 		return nil

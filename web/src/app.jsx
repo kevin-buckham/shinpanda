@@ -917,6 +917,8 @@ function App() {
   const [paper, setPaper] = useState(null)
   const [review, setReview] = useState('')
   const [selectedActiveID, setSelectedActiveID] = useState('')
+  const [courtFocusMap, setCourtFocusMap] = useState({})
+  const [selectedFocusCourtID, setSelectedFocusCourtID] = useState('')
   const [group, setGroup] = useState('Juniors')
   const [drawGroup, setDrawGroup] = useState('')
   const [quickBout, setQuickBout] = useState(false)
@@ -1301,19 +1303,122 @@ function App() {
       : undefined,
   })
 
+  const myOwnedCourts = (() => {
+    const owned = (session?.courts || []).filter((c) => c.isMine)
+    if (owned.length > 0) return owned
+    if (session?.courtID) {
+      return [{ courtID: session.courtID, name: session.court || 'Court' }]
+    }
+    return []
+  })()
+  const myOwnedCourtKey =
+    (session?.id || '') + '|' + myOwnedCourts.map((c) => c.courtID).join(',')
+
+  useEffect(() => {
+    if (!session?.id || myOwnedCourts.length === 0) {
+      setCourtFocusMap({})
+      return
+    }
+    const next = {}
+    for (const c of myOwnedCourts) {
+      try {
+        const saved = localStorage.getItem(
+          `shinpanda.courtFocus.${session.id}.${c.courtID}`,
+        )
+        if (saved) next[c.courtID] = saved
+      } catch {}
+    }
+    setCourtFocusMap(next)
+  }, [myOwnedCourtKey])
+
+  const effectiveFocusCourtID = (() => {
+    if (
+      selectedFocusCourtID &&
+      myOwnedCourts.some((c) => c.courtID === selectedFocusCourtID)
+    ) {
+      return selectedFocusCourtID
+    }
+    if (
+      active?.courtID &&
+      myOwnedCourts.some((c) => c.courtID === active.courtID)
+    ) {
+      return active.courtID
+    }
+    if (
+      session?.courtID &&
+      myOwnedCourts.some((c) => c.courtID === session.courtID)
+    ) {
+      return session.courtID
+    }
+    return myOwnedCourts[0]?.courtID || ''
+  })()
+  const effectiveFocusCourtName =
+    myOwnedCourts.find((c) => c.courtID === effectiveFocusCourtID)?.name ||
+    session?.court ||
+    ''
+
+  function setCourtFocusDivision(divID, divName, courtIDOverride) {
+    const cid = courtIDOverride || effectiveFocusCourtID || session?.courtID || ''
+    if (cid) {
+      setCourtFocusMap((cur) => {
+        const next = { ...cur }
+        if (divName) next[cid] = divName
+        else delete next[cid]
+        return next
+      })
+      if (session?.id) {
+        try {
+          const key = `shinpanda.courtFocus.${session.id}.${cid}`
+          if (divName) localStorage.setItem(key, divName)
+          else localStorage.removeItem(key)
+        } catch {}
+      }
+    }
+    try {
+      const ch = new BroadcastChannel('shinpanda.live')
+      ch.postMessage({
+        type: 'court-focus',
+        sessionID: session?.id || '',
+        courtID: cid,
+        divisionName: divName || '',
+      })
+      ch.close()
+    } catch {}
+    // In single-court mode on Head Table, also persist to server settings.
+    if (isMainStation && !isMultiCourt) {
+      send({ action: 'active-division', activeDivision: divID || '' })
+    }
+  }
+
   const activeDivName =
-    isMainStation && (session?.activities || []).length >= 2
-      ? session?.activeDivisionName || ''
+    (session?.activities || []).length >= 2
+      ? isMultiCourt
+        ? courtFocusMap[effectiveFocusCourtID] || ''
+        : courtFocusMap[effectiveFocusCourtID] ||
+          session?.activeDivisionName ||
+          ''
       : ''
-  const readyQueue = (session?.queue || []).filter(
-    (q) => q.ready && !q.done && q.id !== active?.id && ownsQueueRow(q),
-  )
-  const focusedQueue = activeDivName
-    ? readyQueue.filter((q) => q.group === activeDivName)
-    : readyQueue
-  const divisionFallback = Boolean(
-    activeDivName && focusedQueue.length === 0 && readyQueue.length > 0,
-  )
+  const readyQueue = (session?.queue || []).filter((q) => {
+    if (!q.ready || q.done || q.id === active?.id || !ownsQueueRow(q)) {
+      return false
+    }
+    // When one laptop owns multiple courts, scope Up next to the selected court
+    // so selecting Court B + Juniors never shows Court A's Adults bouts.
+    if (isMultiCourt && myOwnedCourts.length > 1 && effectiveFocusCourtID) {
+      return (q.courtID || effectiveFocusCourtID) === effectiveFocusCourtID
+    }
+    return true
+  })
+  const { focusedQueue, divisionFallback } = (() => {
+    if ((session?.activities || []).length < 2 || !activeDivName) {
+      return { focusedQueue: readyQueue, divisionFallback: false }
+    }
+    const fq = readyQueue.filter((q) => q.group === activeDivName)
+    return {
+      focusedQueue: fq.length > 0 ? fq : readyQueue,
+      divisionFallback: Boolean(fq.length === 0 && readyQueue.length > 0),
+    }
+  })()
   const upcoming = (focusedQueue.length > 0 ? focusedQueue : readyQueue).slice(
     0,
     3,
@@ -2045,54 +2150,123 @@ function App() {
                         lastBout={lastCompleted}
                       />
                     ) : null}
-                    {isMainStation && (session.activities || []).length >= 2 && (
-                      <div
-                        className="running-now-bar row"
-                        role="region"
-                        aria-label="Division currently running on this court"
-                      >
-                        <small className="confirm-label">Running now:</small>
-                        <div className="buttons">
-                          <button
-                            type="button"
-                            className={
-                              !session.activeDivision ? 'primary' : undefined
-                            }
-                            onClick={() =>
-                              send({
-                                action: 'active-division',
-                                activeDivision: '',
-                              })
-                            }
-                          >
-                            All divisions
-                          </button>
-                          {(session.activities || []).map((a) => (
-                            <button
-                              key={a.id}
-                              type="button"
-                              className={
-                                session.activeDivision === a.id
-                                  ? 'primary'
-                                  : undefined
-                              }
-                              onClick={() =>
-                                send({
-                                  action: 'active-division',
-                                  activeDivision: a.id,
-                                })
+                    {(() => {
+                      const acts = session.activities || []
+                      const anyFocusActive =
+                        Boolean(activeDivName) ||
+                        Object.values(courtFocusMap).some(Boolean)
+                      if (
+                        myOwnedCourts.length <= 1 &&
+                        acts.length < 2 &&
+                        !anyFocusActive
+                      ) {
+                        return null
+                      }
+                      // Scope divisions to the selected owned court when this laptop
+                      // owns multiple courts, or to all owned rows when single-court.
+                      const matchesSelectedCourt = (q) => {
+                        if (!isMultiCourt) return true
+                        if (myOwnedCourts.length > 1 && effectiveFocusCourtID) {
+                          return (q.courtID || effectiveFocusCourtID) === effectiveFocusCourtID
+                        }
+                        return ownsQueueRow(q)
+                      }
+                      const courtDivs = isMultiCourt
+                        ? acts.filter((a) =>
+                            (session.queue || []).some(
+                              (q) =>
+                                !q.done &&
+                                matchesSelectedCourt(q) &&
+                                q.group === a.group,
+                            ),
+                          )
+                        : acts
+                      if (
+                        myOwnedCourts.length <= 1 &&
+                        courtDivs.length < 2 &&
+                        !anyFocusActive
+                      ) {
+                        return null
+                      }
+                      return (
+                        <div
+                          className="running-now-bar row"
+                          role="region"
+                          aria-label="Division currently running on this court"
+                          title="Filters Up next on this court and its local Court TV"
+                        >
+                          <small className="confirm-label">
+                            Running now
+                            {myOwnedCourts.length <= 1 && effectiveFocusCourtName
+                              ? ` (${effectiveFocusCourtName})`
+                              : ''}
+                            :
+                          </small>
+                          {myOwnedCourts.length > 1 && (
+                            <select
+                              aria-label="Court for division focus"
+                              value={effectiveFocusCourtID}
+                              onChange={(e) =>
+                                setSelectedFocusCourtID(e.target.value)
                               }
                             >
-                              {a.group}
-                            </button>
-                          ))}
+                              {myOwnedCourts.map((c) => (
+                                <option key={c.courtID} value={c.courtID}>
+                                  {c.name}
+                                  {courtFocusMap[c.courtID]
+                                    ? ` · ${courtFocusMap[c.courtID]}`
+                                    : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {(courtDivs.length >= 2 || Boolean(activeDivName)) && (
+                            <div className="buttons">
+                              <button
+                                type="button"
+                                className={!activeDivName ? 'primary' : undefined}
+                                onClick={() =>
+                                  setCourtFocusDivision(
+                                    '',
+                                    '',
+                                    effectiveFocusCourtID,
+                                  )
+                                }
+                              >
+                                All divisions
+                              </button>
+                              {courtDivs.map((a) => (
+                                <button
+                                  key={a.id}
+                                  type="button"
+                                  className={
+                                    activeDivName === a.group
+                                      ? 'primary'
+                                      : undefined
+                                  }
+                                  onClick={() =>
+                                    setCourtFocusDivision(
+                                      a.id,
+                                      a.group,
+                                      effectiveFocusCourtID,
+                                    )
+                                  }
+                                >
+                                  {a.group}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
+                      )
+                    })()}
                     {upcoming.length > 0 && (
                       <section>
                         <h2>
                           Up next
+                          {myOwnedCourts.length > 1 && effectiveFocusCourtName
+                            ? ` · ${effectiveFocusCourtName}`
+                            : ''}
                           {activeDivName && !divisionFallback
                             ? ` · ${activeDivName}`
                             : ''}

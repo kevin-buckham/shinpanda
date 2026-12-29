@@ -445,16 +445,115 @@ function HallOverviewView({ courts, leftSide, feedOutage }) {
 }
 
 function BracketPoolView({ divisions, selectedDivision, onSelectDivision, lockedDivision }) {
-  const [autoIdx, setAutoIdx] = useState(0)
+  const [cursor, setCursor] = useState({ divIdx: 0, subPage: 0 })
   const list = divisions || []
 
-  useEffect(() => {
-    if (selectedDivision || lockedDivision || list.length <= 1) return
-    const id = setInterval(() => setAutoIdx((i) => (i + 1) % list.length), 20000)
-    return () => clearInterval(id)
-  }, [selectedDivision, lockedDivision, list.length])
+  const fixedName = lockedDivision || selectedDivision
+  const activeDivIdx = fixedName
+    ? Math.max(
+        0,
+        list.findIndex((d) => d.group === fixedName),
+      )
+    : list.length > 0
+      ? cursor.divIdx % list.length
+      : 0
+  const current = list[activeDivIdx] || null
 
-  if (list.length === 0) {
+  // Separate pool standings pages and bracket match pages so every page fits
+  // cleanly inside 1280x720 (even with notices/overscan) with zero scrolling.
+  const POOL_ROWS_PER_PAGE = 7
+  const ROUNDS_PER_PAGE = 3
+  const MATCHES_PER_ROUND_PAGE = 4
+
+  const { pages } = useMemo(() => {
+    if (!current) return { pages: [] }
+    const pools = current.pools || []
+    const roundsMap = new Map()
+    for (const m of current.matches || []) {
+      const key = m.stage ? `${m.stage} · Round ${m.round}` : `Round ${m.round}`
+      if (!roundsMap.has(key)) roundsMap.set(key, [])
+      roundsMap.get(key).push(m)
+    }
+    const allRounds = Array.from(roundsMap.entries())
+    const built = []
+
+    // If a small division (<=4 pool rows and <=3 rounds with <=2 matches each)
+    // fits comfortably on a single 720p screen, show both together on 1 page;
+    // otherwise paginate standings and match rounds onto separate pages.
+    const smallCombined =
+      pools.length > 0 &&
+      pools.length <= 4 &&
+      allRounds.length > 0 &&
+      allRounds.length <= 3 &&
+      allRounds.every(([, ms]) => ms.length <= 2)
+
+    if (smallCombined) {
+      built.push({ pools, rounds: allRounds })
+      return { pages: built }
+    }
+
+    for (let i = 0; i < pools.length; i += POOL_ROWS_PER_PAGE) {
+      built.push({
+        pools: pools.slice(i, i + POOL_ROWS_PER_PAGE),
+        rounds: [],
+      })
+    }
+
+    for (let r = 0; r < allRounds.length; r += ROUNDS_PER_PAGE) {
+      const slice = allRounds.slice(r, r + ROUNDS_PER_PAGE)
+      const maxLen = Math.max(...slice.map(([, ms]) => ms.length), 1)
+      const verticalPages = Math.ceil(maxLen / MATCHES_PER_ROUND_PAGE)
+      for (let v = 0; v < verticalPages; v++) {
+        const start = v * MATCHES_PER_ROUND_PAGE
+        const end = start + MATCHES_PER_ROUND_PAGE
+        // Omit empty trailing columns so a 1-match Final never renders as "Final (2/3)".
+        const cols = slice
+          .map(([title, ms]) => {
+            const chunk = ms.slice(start, end)
+            if (chunk.length === 0) return null
+            const colPages = Math.ceil(ms.length / MATCHES_PER_ROUND_PAGE)
+            return [colPages > 1 ? `${title} (${v + 1}/${colPages})` : title, chunk]
+          })
+          .filter(Boolean)
+        if (cols.length > 0) {
+          built.push({ pools: [], rounds: cols })
+        }
+      }
+    }
+
+    if (built.length === 0) {
+      built.push({ pools: [], rounds: [] })
+    }
+    return { pages: built }
+  }, [current])
+
+  const totalPages = Math.max(1, pages.length)
+
+  useEffect(() => {
+    setCursor((c) => (c.subPage === 0 ? c : { ...c, subPage: 0 }))
+  }, [fixedName])
+
+  // Pure single-state rotation: step through every sub-page of the current
+  // division every 12s, then advance cleanly to the next division.
+  useEffect(() => {
+    const canCycleDiv = !selectedDivision && !lockedDivision && list.length > 1
+    if (totalPages <= 1 && !canCycleDiv) return
+    const ms = totalPages > 1 ? 12000 : 20000
+    const id = setInterval(() => {
+      setCursor((cur) => {
+        if (cur.subPage + 1 < totalPages) {
+          return { divIdx: cur.divIdx, subPage: cur.subPage + 1 }
+        }
+        return {
+          divIdx: canCycleDiv ? (cur.divIdx + 1) % list.length : cur.divIdx,
+          subPage: 0,
+        }
+      })
+    }, ms)
+    return () => clearInterval(id)
+  }, [selectedDivision, lockedDivision, list.length, totalPages])
+
+  if (list.length === 0 || !current) {
     return (
       <section className="tv-idle">
         <div className="tv-idle-inner">
@@ -465,24 +564,20 @@ function BracketPoolView({ divisions, selectedDivision, onSelectDivision, locked
     )
   }
 
-  const fixedName = lockedDivision || selectedDivision
-  const current =
-    (fixedName && list.find((d) => d.group === fixedName)) ||
-    list[autoIdx % list.length] ||
-    list[0]
-
-  const roundsMap = new Map()
-  for (const m of current.matches || []) {
-    const key = m.stage ? `${m.stage} · Round ${m.round}` : `Round ${m.round}`
-    if (!roundsMap.has(key)) roundsMap.set(key, [])
-    roundsMap.get(key).push(m)
-  }
-  const rounds = Array.from(roundsMap.entries())
+  const pageNum = cursor.subPage % totalPages
+  const activePage = pages[pageNum] || { pools: [], rounds: [] }
 
   return (
     <section className="tv-board-wrap" aria-label="Live bracket and pool standings">
       <div className="tv-board-head">
-        <h2>{current.group}</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <h2>{current.group}</h2>
+          {totalPages > 1 && (
+            <span className="tv-status-badge on_deck">
+              Page {pageNum + 1}/{totalPages}
+            </span>
+          )}
+        </div>
         {!lockedDivision && list.length > 1 && (
           <label>
             Division{' '}
@@ -500,7 +595,7 @@ function BracketPoolView({ divisions, selectedDivision, onSelectDivision, locked
           </label>
         )}
       </div>
-      {current.pools && current.pools.length > 0 && (
+      {activePage.pools.length > 0 && (
         <table className="tv-deck-table">
           <thead>
             <tr>
@@ -516,7 +611,7 @@ function BracketPoolView({ divisions, selectedDivision, onSelectDivision, locked
             </tr>
           </thead>
           <tbody>
-            {current.pools.map((r, idx) => (
+            {activePage.pools.map((r, idx) => (
               <tr key={idx} className={r.rank === 1 ? 'next-up' : ''}>
                 <td>{r.pool}</td>
                 <td>{r.rank}</td>
@@ -534,9 +629,9 @@ function BracketPoolView({ divisions, selectedDivision, onSelectDivision, locked
           </tbody>
         </table>
       )}
-      {rounds.length > 0 && (
+      {activePage.rounds.length > 0 && (
         <div className="tv-bracket-rounds">
-          {rounds.map(([roundTitle, matches]) => (
+          {activePage.rounds.map(([roundTitle, matches]) => (
             <div key={roundTitle} className="tv-bracket-col">
               <h3>{roundTitle}</h3>
               {matches.map((m) => (
@@ -753,6 +848,8 @@ function DisplayApp() {
 
   const sessionIDRef = useRef(sessionID)
   sessionIDRef.current = sessionID
+  const viewCourtIDRef = useRef('')
+  if (view?.courtID) viewCourtIDRef.current = view.courtID
   const reqSeqRef = useRef(0)
   const lastScopeKeyRef = useRef('')
   const lastConfigRevRef = useRef(0)
@@ -983,6 +1080,25 @@ function DisplayApp() {
         } else {
           const qs = new URLSearchParams()
           if (requestedCourt) qs.set('court', requestedCourt)
+          // Apply per-court desk focus ONLY to court layouts (score / call),
+          // never to Brackets & Pools or Hall Overview TVs.
+          const isCourtView =
+            layoutRef.current === 'score' || layoutRef.current === 'call'
+          if (isCourtView) {
+            let courtFocusDiv = initialQuery.get('division') || ''
+            if (!courtFocusDiv) {
+              try {
+                const effectiveCID = requestedCourt || viewCourtIDRef.current || ''
+                if (effectiveCID) {
+                  courtFocusDiv =
+                    localStorage.getItem(
+                      `shinpanda.courtFocus.${id}.${effectiveCID}`,
+                    ) || ''
+                }
+              } catch {}
+            }
+            if (courtFocusDiv) qs.set('division', courtFocusDiv)
+          }
           const suffix = qs.toString() ? '?' + qs.toString() : ''
           res = await fetch('/api/display/' + encodeURIComponent(id) + suffix, {
             signal: ctrl.signal,
@@ -1121,6 +1237,13 @@ function DisplayApp() {
         if (msg.type === 'tv-ping') {
           if (!msg.sessionID || msg.sessionID === sessionIDRef.current) {
             sendAck(ch)
+          }
+        } else if (msg.type === 'court-focus') {
+          if (
+            (!msg.sessionID || msg.sessionID === sessionIDRef.current) &&
+            (!requestedCourt || !msg.courtID || msg.courtID === requestedCourt)
+          ) {
+            fetchDisplay(msg.sessionID || sessionIDRef.current)
           }
         } else if (msg.type === 'session') {
           if (!sessionIDRef.current || msg.sessionID === sessionIDRef.current) {
